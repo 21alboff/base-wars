@@ -63,6 +63,25 @@ for _, help in pairs(T.HELP) do
 	check(utf8.len(T.text("regrow", true, { help = help })) <= 75, "«Звери вернутся» на телефоне коротко: " .. help)
 end
 
+-- Золото сдаётся само на базе: ни один текст не зовёт нажимать или держать кнопку казны, к сундуку подходить не нужно
+do
+	local function clean(where, s)
+		for _, word in ipairs({ "зажмите G", "(G ", "зажмите Y", "(Y ", "«В казну»", "сундук", "сдайте", "Сдайте" }) do
+			check(not string.find(s, word, 1, true), "казна без кнопки, " .. where .. ": " .. s)
+		end
+	end
+	for _, list in ipairs({ T.STEPS, T.POCKET }) do
+		for id, s in pairs(list) do
+			for _, k in ipairs({ "text", "pc", "pad", "touch" }) do
+				clean(id, s[k] or "")
+			end
+		end
+	end
+	for _, id in ipairs({ "deposit", "carry" }) do
+		check(utf8.len(T.text(id, true)) <= 80 and string.find(T.text(id, true), "на базу", 1, true) ~= nil, "«" .. id .. "» на телефоне коротко")
+	end
+end
+
 -- Подстановки в передышке
 local pauseText = T.text("pause", false, { turn = 1, pause = Config.Army.pause })
 check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
@@ -77,17 +96,14 @@ end
 check(Config.HeroClasses.unlock.Q == 1, "первая способность с 1 уровня")
 check(string.find(T.text("skillF", false), tostring(Config.HeroClasses.unlock.E), 1, true) ~= nil, "уровень пассивной в тексте")
 
--- Цели стрелки: на своей половине карты, казна и гоблин по разные стороны от алтаря
+-- Цели стрелки: на своей половине карты
 for side = 1, 2 do
 	local own = side == 1 and -1 or 1 -- синие слева (X < 0), красные справа
-	for _, name in ipairs({ "camp1", "camp2", "treasury", "goblin" }) do
+	for _, name in ipairs({ "camp1", "camp2", "treasury" }) do
 		local x, z = T.place(Config, side, name)
 		check(x ~= nil and z ~= nil, "есть место цели " .. name)
 		check(x ~= nil and x * own > 0, name .. " на своей половине, сторона " .. side)
 	end
-	local _, tz = T.place(Config, side, "treasury")
-	local _, gz = T.place(Config, side, "goblin")
-	check(tz * gz < 0, "казна и гоблин по разные стороны алтаря")
 end
 
 -- Пушка: дверь внешней башни, как в Server.LaneDefense (башня в BattleSim.buildBases, дверь на 7 стадов ближе к своему замку)
@@ -127,7 +143,7 @@ for id in pairs(T.STEPS) do
 	end
 end
 check(string.find(T.text("fight", true, nil, true, true), "R2", 1, true) ~= nil, "телефон с геймпадом: кнопки геймпада")
-check(string.find(T.pocketText("ready", false, {}, true), "зажмите Y", 1, true) ~= nil, "карман: кнопка геймпада")
+check(string.find(T.pocketText("horn", false, {}, true), "крестовину", 1, true) ~= nil, "полоса советов: кнопка геймпада")
 
 -- Порядок шагов
 local done, dropped = {}, {}
@@ -175,6 +191,11 @@ do
 	check(at(paid, { campsEmpty = true, strong = true }) == "strong", "ближние пусты, голем по силам — к нему")
 	check(at(paid, { towerHurt = true, cannon = true }) == "defense" and at(paid, { towerHurt = true, cannon = false }) == "fortify",
 		"свободной пушки нет — только укрепить башню")
+	local hurt = { phase = "pause", towerHurt = true, cannon = true, campsEmpty = true, strong = true }
+	local paused = { intro = true, move = true, fight = true, deposit = true, skill = true, pause = true }
+	check(at(paused, hurt) == "rest" and at({ intro = true, pause = true }, { phase = "pause" }) == "rest", "передышка: за ворота не зовём")
+	check(at(paused, { phase = "pause", pocket = 5, campsEmpty = true }) == "deposit", "передышка: золото на руках — в казну")
+	check(T.target("rest", true) == nil and utf8.len(T.text("rest", true)) <= 75, "«Ворота закрыты»: без стрелки и коротко")
 	check(T.isEvent("fortify"), "«Укрепите башню» уходит по времени, как «Защитите башню»")
 	for level = 3, #Config.Creeps.levels do
 		check(utf8.len(T.text("strong", true, { camp = level, name = Config.Creeps.levels[level].name })) <= 75, "«Лагерь по силам» коротко: " .. level)
@@ -195,6 +216,10 @@ snap.pocket = 5
 check(T.pick(snap, done) ~= "shop", "золото на руках — сначала казна")
 snap.pocket = 0
 check(T.pick(snap, done) == "shop", "куски реликвии — лавка")
+snap.shopPrice = 3
+check(T.pick(snap, done) ~= "shop", "на вещь ещё не хватает — в магазин не зовём")
+snap.shards = 3
+check(T.pick(snap, done) == "shop" and T.target("shop", true) == nil and T.target("shop", false) == nil, "хватает — в магазин, стрелки в мире нет")
 dropped.shop = true
 check(T.pick(snap, done, dropped) == nil, "убранная подсказка не возвращается")
 check(T.finished(done), "основное пройдено")

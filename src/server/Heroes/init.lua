@@ -15,6 +15,7 @@ local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
+local ShopList = require(Shared:WaitForChild("ShopList"))
 local HeroMotion = require(Shared:WaitForChild("HeroMotion"))
 local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Motion = HeroMotion.new(Config)
@@ -53,7 +54,7 @@ local function makeRemote(name)
 end
 
 local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, цели, { falling, sprint, look = { x, z } }
-local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff" / "depositOn" / "depositOff"
+local ActionEvent = makeRemote("Action") -- клиент -> сервер: "potion" / "breakFree"
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
 local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun } или { cancel = true }: снять толчок после переноса
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
@@ -356,6 +357,14 @@ local function altarPosition(side)
 	return x, 0
 end
 
+-- стол алтаря расы: глубина, ширина, сдвиг назад от середины (модели из Tripo, скрипт pravka_altarey.py)
+local ALTAR_TOP = {
+	Kingdom = { 2.5, 5, 0.1 },
+	Midnight = { 2, 4.4, 0 },
+	Temple = { 2, 4.6, 0.1 },
+	Pirates = { 3, 5.6, 0.1 },
+}
+
 local function buildAltar(side)
 	local old = altarFolder:FindFirstChild("Altar" .. side)
 	if old then
@@ -382,36 +391,35 @@ local function buildAltar(side)
 	pillar.Material = Enum.Material.Slate
 	pillar.Color = stone
 	pillar.Parent = model
-	local crystal = Instance.new("Part")
-	crystal.Name = "Crystal"
-	crystal.Anchored = true
-	crystal.CanCollide = false
-	crystal.Size = Vector3.new(1.2, 2, 1.2)
-	crystal.CFrame = CFrame.new(x, y + 5.2, z) * CFrame.Angles(0, math.rad(45), 0)
-	crystal.Material = Enum.Material.Neon
-	crystal.Color = side == 1 and Color3.fromRGB(90, 150, 255) or Color3.fromRGB(255, 90, 80)
-	crystal.Parent = model
+	-- свет цвета стороны из невидимой точки; кристаллов над алтарями нет (ilias, 27.12.2026: «не нужны»)
+	local glow = Instance.new("Part")
+	glow.Name = "Glow"
+	glow.Anchored = true
+	glow.CanCollide = false
+	glow.CanTouch = false
+	glow.CanQuery = false
+	glow.CastShadow = false
+	glow.Transparency = 1
+	glow.Size = Vector3.new(0.5, 0.5, 0.5)
+	glow.CFrame = CFrame.new(x, y + 6.4, z)
+	glow.Parent = model
 	local light = Instance.new("PointLight")
-	light.Color = crystal.Color
-	light.Range = 14
+	light.Color = side == 1 and Color3.fromRGB(90, 150, 255) or Color3.fromRGB(255, 90, 80)
+	light.Range = 16
 	light.Brightness = 1.5
-	light.Parent = crystal
+	light.Parent = glow
 	model.PrimaryPart = base
 	local race = sideRace(side)
 	if race then
 		local f = facingOf(side)
 		local at = Vector3.new(x, y, z)
-		-- алтарь расы лицом к воротам, как сундук казны; кристалл стороны (цвет команды) светится над ним
+		-- алтарь расы лицом к воротам, как сундук казны
 		if dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 }) then
-			crystal.Transparency = 0.15
-			crystal.CFrame = CFrame.new(x, y + 7.4, z) * CFrame.Angles(0, math.rad(45), 0)
-			crystal.Size = Vector3.new(0.8, 1.3, 0.8)
+			-- твёрдым остаётся весь стол, а не столбик посередине: иначе герой входит в него
+			local top = ALTAR_TOP[race] or ALTAR_TOP.Midnight
+			pillar.Size = Vector3.new(top[1], 2.2, top[2])
+			pillar.CFrame = CFrame.new(x - f * top[3], y + 2, z)
 		end
-	end
-	-- огранённый камень в золотой оправе вместо неонового блока; блок остаётся невидимым, в нём свет
-	local bottom = CFrame.new(x, crystal.Position.Y - 1, z)
-	if dressHD(model, side == 1 and "Altar_CrystalBlue" or "Altar_CrystalRed", bottom, { 2.4, 2.4, 2.4 }, { Crystal = true }) then
-		light.Range = 16
 	end
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
@@ -623,6 +631,32 @@ local function applyItems(player)
 end
 Heroes.applyStats = applyItems
 
+-- Сколько вещей у игрока, на герое и купленных на базе: зелья места не занимают
+local function carriedItems(player)
+	local n = 0
+	for _, it in ipairs(GC.items) do
+		if not it.stack and (player:GetAttribute("Item_" .. it.id) or ShopList.count(player:GetAttribute("Stash"), it.id) > 0) then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Можно ли взять ещё этот товар: класс, место, не куплен ли уже. Возвращает причину отказа или nil.
+local function cannotCarry(player, item)
+	local stashed = ShopList.count(player:GetAttribute("Stash"), item.id)
+	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
+		return "это предмет другого класса"
+	elseif item.stack then
+		return (player:GetAttribute("Potions") or 0) + stashed >= item.stack and "больше не унести" or nil
+	elseif player:GetAttribute("Item_" .. item.id) or stashed > 0 then
+		return "уже куплено"
+	elseif carriedItems(player) >= GC.maxItems then
+		return "больше " .. GC.maxItems .. " предметов не унести"
+	end
+	return nil
+end
+
 local function shopItem(id)
 	for _, it in ipairs(GC.items) do
 		if it.id == id then
@@ -632,56 +666,43 @@ local function shopItem(id)
 	return nil
 end
 
--- Покупка у гоблина. Возвращает причину отказа или nil.
+-- Товар попал к герою: с этой минуты действует
+local function giveItem(player, item)
+	if item.stack then
+		player:SetAttribute("Potions", (player:GetAttribute("Potions") or 0) + 1)
+	else
+		player:SetAttribute("Item_" .. item.id, true)
+		applyItems(player)
+	end
+end
+
+-- Покупка в лавке: откуда угодно, пока хватает реликвий (правило ilias 27.12.2026). На своей базе вещь сразу на герое,
+-- вдали ложится на базе (Stash) и ждёт, пока герой придёт. Возвращает причину отказа или nil.
 function Heroes.buy(player, id)
 	local item = shopItem(id)
 	if not item then
 		return "нет такого товара"
 	end
-	local side = player:GetAttribute("MatchSide")
-	local character = player.Character
-	local root = character and rootOf(character)
-	if not workspace:GetAttribute("BattleTurn") or workspace:GetAttribute("MatchOver") then
+	if not player:GetAttribute("MatchSide") or not workspace:GetAttribute("BattleTurn") or workspace:GetAttribute("MatchOver") then
 		return "лавка открыта только во время матча" -- после итога не торгуют (отчёт dot 74)
-	end
-	if not side or not root or not aliveHumanoid(character) then
-		return "покупать можно только в матче"
-	end
-	local goblin = Heroes.goblinPosition(side)
-	if (flat(root.Position - goblin)).Magnitude > GC.radius + 4 or math.abs(root.Position.Y - goblin.Y) > 12 then
-		return "подойдите к гоблину" -- и по высоте: со стены или крыши над лавкой не купить
-	end
-	if player:GetAttribute("Teleporting") then
-		return "подождите, пока вас перенесут"
 	end
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
 		return "не хватает реликвий"
 	end
-	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
-		return "это предмет другого класса"
+	local why = cannotCarry(player, item)
+	if why then
+		return why
 	end
-	local carried = 0
-	for _, it in ipairs(GC.items) do
-		if not it.stack and player:GetAttribute("Item_" .. it.id) then
-			carried += 1
-		end
-	end
-	if not item.stack and carried >= GC.maxItems and not player:GetAttribute("Item_" .. id) then
-		return "больше " .. GC.maxItems .. " предметов не унести"
-	end
-	if item.stack then
-		local n = player:GetAttribute("Potions") or 0
-		if n >= item.stack then
-			return "больше не унести"
-		end
-		player:SetAttribute("Potions", n + 1)
+	if player:GetAttribute("AtBase") then
+		giveItem(player, item)
 	else
-		if player:GetAttribute("Item_" .. id) then
-			return "уже куплено"
-		end
-		player:SetAttribute("Item_" .. id, true)
-		applyItems(player)
+		local stash = ShopList.parse(player:GetAttribute("Stash"))
+		table.insert(stash, id)
+		player:SetAttribute("Stash", ShopList.text(stash))
+	end
+	if player:GetAttribute("Wish") == id then
+		player:SetAttribute("Wish", nil)
 	end
 	player:SetAttribute("Shards", shards - item.price)
 	return nil
@@ -730,11 +751,85 @@ function Heroes.sell(player, id)
 	return nil, refund
 end
 
+-- Список покупок: в нём один товар (правило ilias). Новый заменяет прежний, тот же снимается.
+-- Возвращает причину отказа или nil.
+function Heroes.wish(player, id)
+	local item = shopItem(id)
+	if not item then
+		return "нет такого товара"
+	end
+	if not player:GetAttribute("MatchSide") or not workspace:GetAttribute("BattleTurn") or workspace:GetAttribute("MatchOver") then
+		return "лавка открыта только во время матча"
+	end
+	if player:GetAttribute("Wish") == id then
+		player:SetAttribute("Wish", nil)
+		return nil
+	end
+	local why = cannotCarry(player, item)
+	if not why then
+		player:SetAttribute("Wish", id)
+	end
+	return why
+end
+
+-- Ответ гоблина: движение за прилавком (GoblinLife) и надпись над героем со звуком кассы или отказа (клиент Audio)
+local function goblinSays(player, note, refused)
+	local shop = altarFolder:FindFirstChild("Goblin" .. tostring(player:GetAttribute("MatchSide")))
+	if shop then
+		shop:SetAttribute(refused and "RefuseAt" or "SaleAt", workspace:GetServerTimeNow())
+	end
+	local root = player.Character and rootOf(player.Character)
+	if root then
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = note, shop = refused and "no" or "ok" })
+	end
+end
+
+local function boughtNote(player, item)
+	return "куплено: " .. item.name .. (player:GetAttribute("AtBase") and "" or ", ждёт на базе")
+end
+
+-- Реликвий хватило на товар из списка — покупаем, где бы герой ни был
+local function serveWish(player)
+	local item = shopItem(player:GetAttribute("Wish"))
+	if item and (player:GetAttribute("Shards") or 0) >= item.price and Heroes.buy(player, item.id) == nil then
+		goblinSays(player, boughtNote(player, item))
+	end
+end
+
+-- Герой на своей базе: забирает всё, что купил вдали
+local function takeStash(player)
+	local names = {}
+	for _, id in ipairs(ShopList.parse(player:GetAttribute("Stash"))) do
+		local item = shopItem(id)
+		if item then
+			giveItem(player, item)
+			table.insert(names, item.name)
+		end
+	end
+	player:SetAttribute("Stash", nil)
+	if #names > 0 then
+		Heroes.notify(player, "Забрали с базы: " .. table.concat(names, ", "))
+	end
+end
+
 local lastBuyAt = {}
--- id — товар для покупки; "sell:<id>" — продать его гоблину за полцены
+-- id — товар для покупки; "sell:<id>" — продать его гоблину за полцены; "wish:<id>" — отметить в списке покупок или снять
 ShopEvent.OnServerEvent:Connect(function(player, id)
 	local now = os.clock()
-	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" or #id > 64 then
+	if type(id) ~= "string" or #id > 64 then
+		return
+	end
+	local wishId = string.match(id, "^wish:(.+)$")
+	if wishId then
+		if allow("wish", player, 10, 10) then
+			local refused = Heroes.wish(player, wishId)
+			if refused then
+				Heroes.notify(player, refused)
+			end
+		end
+		return
+	end
+	if now - (lastBuyAt[player] or 0) < 0.25 then
 		return
 	end
 	lastBuyAt[player] = now
@@ -746,18 +841,9 @@ ShopEvent.OnServerEvent:Connect(function(player, id)
 		note = why or string.format("продано: +%d реликв.", refund)
 	else
 		why = Heroes.buy(player, id)
-		note = why or "куплено"
+		note = why or boughtNote(player, shopItem(id))
 	end
-	-- гоблин радуется покупке или продаже, качает головой на отказ: клиент (GoblinLife) видит отметку и играет движение
-	local shop = altarFolder:FindFirstChild("Goblin" .. tostring(player:GetAttribute("MatchSide")))
-	if shop then
-		shop:SetAttribute(why and "RefuseAt" or "SaleAt", workspace:GetServerTimeNow())
-	end
-	local character = player.Character
-	local root = character and rootOf(character)
-	if root then
-		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = note, shop = why and "no" or "ok" }) -- shop: звук кассы или отказа (клиент Audio)
-	end
+	goblinSays(player, note, why ~= nil)
 end)
 
 -- Короткая надпись над своим героем (видит только он)
@@ -1006,6 +1092,7 @@ function Heroes.teleport(player, cf, stillValid)
 	local seq = (teleportSeq[player] or 0) + 1
 	teleportSeq[player] = seq
 	OgreFight.letGo(player)
+	Skills.stopDrain(player)
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
@@ -1216,8 +1303,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = stateOf(player)
 	local now = os.clock()
-	-- меч опущен, только пока золото правда уходит в казну: вдали от сундука ("away") удар не блокируется
-	if st.stunUntil > now or (st.depositing and player:GetAttribute("Depositing") == "near") or Heroes.choosing(player) then
+	if st.stunUntil > now or Heroes.choosing(player) then
 		return
 	end
 
@@ -1424,7 +1510,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 end)
 
-local ACTIONS = { potion = true, depositOn = true, depositOff = true }
+local ACTIONS = { potion = true }
 ActionEvent.OnServerEvent:Connect(function(player, action)
 	if action == "breakFree" then -- частые нажатия в лапах огра: свой счёт, мелкие дребезги отсеет OgreRules.tap
 		if allow("breakFree", player, 16, 16) then
@@ -1432,22 +1518,10 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		end
 		return
 	end
-	if not ACTIONS[action] or (action ~= "depositOff" and not allow("action", player, 10, 10)) then
+	if not ACTIONS[action] or not allow("action", player, 10, 10) then
 		return -- неизвестное действие или поток запросов
 	end
-	local st = stateOf(player)
-	if action == "depositOn" and not (player:GetAttribute("MatchSide") and aliveHumanoid(player.Character)) then
-		return -- сдавать золото может только живой герой в матче
-	end
-	if action == "potion" then
-		Heroes.drinkPotion(player)
-	elseif action == "depositOn" then
-		st.depositing = true
-		st.blocking = false
-	elseif action == "depositOff" then
-		st.depositing = false
-		player:SetAttribute("Depositing", nil)
-	end
+	Heroes.drinkPotion(player)
 end)
 
 ------------------------------------------------------------------
@@ -1537,9 +1611,15 @@ local function onPlayer(player)
 	-- матч кончился или игрок из него вышел: щит, облик Арумагуса, копии, скелеты и карточки остаются в нём
 	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
 		if player:GetAttribute("MatchSide") == nil then
+			player:SetAttribute("Wish", nil)
+			player:SetAttribute("Stash", nil)
 			Skills.reset(player)
 			applyItems(player)
 		end
+	end)
+	player:GetAttributeChangedSignal("HeroClass"):Connect(function()
+		player:SetAttribute("Wish", nil) -- у другого класса другие вещи
+		player:SetAttribute("Stash", nil)
 	end)
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
@@ -1584,14 +1664,26 @@ end)
 ------------------------------------------------------------------
 -- Сдача золота в казну и выпавшее золото
 ------------------------------------------------------------------
--- Скорость сдачи в этой точке. Правило ilias: сдавать можно только у сундука казны на своей базе,
--- в любом другом месте — никак ("away": клиент подсказывает бежать к казне).
-function Heroes.depositRate(side, position)
-	local t = Heroes.treasuryPosition(side)
-	if (flat(position - t)).Magnitude <= AC.deposit.radius and math.abs(position.Y - t.Y) <= (AC.deposit.height or 14) then
-		return AC.deposit.near, "near"
+-- Золото уходит в казну само, пока живой герой внутри стен своего замка (решение ilias 27.12.2026: кнопки «В казну»
+-- нет, у сундука стоять не нужно). Уходит постепенно, Config.Army.depositRate в секунду: видно, как летят монеты.
+-- Атрибут Depositing = "near", пока карман тает: по нему клиент показывает полёт, счётчик и открытый сундук.
+local function bankGold(player, st, side, home, step)
+	local pocket = home and Heroes.onDeposit and not workspace:GetAttribute("MatchOver") and Heroes.pocket(player) or 0
+	if pocket <= 0 then
+		st.depositAcc = 0
+		if player:GetAttribute("Depositing") then
+			player:SetAttribute("Depositing", nil)
+		end
+		return
 	end
-	return 0, "away"
+	player:SetAttribute("Depositing", "near")
+	st.depositAcc = (st.depositAcc or 0) + AC.depositRate * step
+	local amount = math.min(pocket, math.floor(st.depositAcc))
+	if amount > 0 then
+		st.depositAcc -= amount
+		Heroes.addPocket(player, -amount)
+		Heroes.onDeposit(player, side, amount)
+	end
 end
 
 local swordCheck = 0
@@ -1658,6 +1750,8 @@ local function resetHero(p)
 	p:SetAttribute("Upgrades", nil)
 	p:SetAttribute("Cards", nil)
 	p:SetAttribute("Potions", 0)
+	p:SetAttribute("Wish", nil)
+	p:SetAttribute("Stash", nil)
 	for _, it in ipairs(GC.items) do
 		p:SetAttribute("Item_" .. it.id, nil)
 	end
@@ -1940,34 +2034,17 @@ RunService.Heartbeat:Connect(function(dt)
 		if (p:GetAttribute("AtBase") == true) ~= home then
 			p:SetAttribute("AtBase", home or nil)
 		end
-		-- у казны: на телефоне появляется кнопка «В казну»
-		local near = home and select(2, Heroes.depositRate(side, root.Position)) == "near" or nil
-		if p:GetAttribute("AtTreasury") ~= near then
-			p:SetAttribute("AtTreasury", near)
-		end
-	end
-	-- Сдача в казну
-	for player, st in pairs(state) do
-		if st.depositing then
-			local side = player:GetAttribute("MatchSide")
-			local character = player.Character
-			local root = character and rootOf(character)
-			local pocket = Heroes.pocket(player)
-			if not side or not root or not aliveHumanoid(character) or pocket <= 0 or not Heroes.onDeposit then
-				player:SetAttribute("Depositing", nil)
-				st.depositAcc = 0
-				st.depositing = false -- сдача закончилась: золото кончилось, герой погиб или вышел из матча
-			else
-				local rate, where = Heroes.depositRate(side, root.Position)
-				player:SetAttribute("Depositing", where)
-				st.depositAcc = (st.depositAcc or 0) + rate * step
-				local amount = math.min(pocket, math.floor(st.depositAcc))
-				if amount > 0 then
-					st.depositAcc -= amount
-					Heroes.addPocket(player, -amount)
-					Heroes.onDeposit(player, side, amount)
-				end
+		if side and hum and root then
+			local st = stateOf(p)
+			bankGold(p, st, side, home, step)
+			if home and p:GetAttribute("Stash") then
+				takeStash(p)
 			end
+		elseif p:GetAttribute("Depositing") then
+			p:SetAttribute("Depositing", nil)
+		end
+		if side and p:GetAttribute("Wish") then
+			serveWish(p)
 		end
 	end
 	-- Выпавшее золото: подбирает любой живой герой рядом, через минуту оно исчезает

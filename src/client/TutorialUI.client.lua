@@ -326,7 +326,7 @@ local function phoneStrip()
 	local c = UiFitCard.phoneTop(gui).card
 	-- на планшете верхняя плашка боя широкая: полоса под ней, а не на ней
 	local y = UiFitCard.compact(gui) and c.y or UiFitCard.headerBottom + 6
-	-- и правее мини-карты со значком пассивного (до 284): под новостью в две строки она доставала до карты
+	-- и правее мини-карты: под новостью в две строки она доставала до карты
 	local x = UiFitCard.compact(gui) and c.x or 292
 	return x + inset.X, y + inset.Y, c.w
 end
@@ -586,6 +586,13 @@ local function atCamp(level)
 	return x ~= nil and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP
 end
 
+local CHEAPEST = math.huge -- цена самой дешёвой вещи: с неё урок зовёт в магазин, зелье не в счёт
+for _, item in ipairs(Config.Goblin.items) do
+	if not item.stack then
+		CHEAPEST = math.min(CHEAPEST, item.price)
+	end
+end
+
 local function snapshot()
 	local towerHurt = false
 	if state and state.myTowers then
@@ -611,6 +618,7 @@ local function snapshot()
 		towerHurt = towerHurt,
 		level = player:GetAttribute("HeroLevel") or 1,
 		shards = player:GetAttribute("Shards") or 0,
+		shopPrice = CHEAPEST,
 		skillWLevel = Config.HeroClasses.unlock.W,
 	}
 end
@@ -625,7 +633,7 @@ anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
 local CAMP_LIFT = (74 / 2 + 64 / 2 + 6) / 64 -- половина надписи лагеря, половина стрелки и зазор, в высотах стрелки
-local ANCHOR_HEIGHT = { treasury = 3, goblin = 3, cannon = 4 }
+local ANCHOR_HEIGHT = { treasury = 3, cannon = 4 }
 
 local function placedAnchor(name)
 	local lane, slot = nil, nil
@@ -741,8 +749,6 @@ end
 local function screenTarget(name)
 	if name == "attack" then
 		return ContextActionService:GetButton("HeroAttack")
-	elseif name == "deposit" then
-		return ContextActionService:GetButton("HeroDeposit")
 	elseif name == "skillQ" or name == "skillW" then
 		local skills = playerGui:FindFirstChild("SkillsUI")
 		-- способность ещё не выбрана: сначала круг уровня, потом светящаяся кнопка; окно открыто — указывать не на что
@@ -757,6 +763,9 @@ local function screenTarget(name)
 			return up and up.Visible and slot or skills:FindFirstChild("Level")
 		end
 		return skills and skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
+	elseif name == "shop" then
+		local row = playerGui:FindFirstChild("ShopRow")
+		return row and row:FindFirstChild("OpenShop")
 	elseif name == "horn" then
 		local horn = playerGui:FindFirstChild("HornUI")
 		return horn and horn:FindFirstChild("Horn")
@@ -993,11 +1002,20 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
-	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
+	elseif pocket < lastPocket and (player:GetAttribute("Depositing") ~= nil or player:GetAttribute("AtBase")) then
 		depositSeenAt = os.clock()
 		pocketSince = os.clock()
 	end
 	lastPocket = pocket
+end)
+-- Покупают из любого места, а отмеченное покупается само: реликвий стало меньше — покупка была
+local lastShards = player:GetAttribute("Shards") or 0
+player:GetAttributeChangedSignal("Shards"):Connect(function()
+	local shards = player:GetAttribute("Shards") or 0
+	if shards < lastShards and done.deposit then
+		markDone("shop")
+	end
+	lastShards = shards
 end)
 -- «Бейте волков» закрывает не опыт и не золото (их дают и башни), а зачищенный лагерь: его считает сервер (camps)
 local lastXp = player:GetAttribute("XP") or 0
@@ -1039,9 +1057,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		end
 		return
 	end
-	if prompt.Name == "GoblinShop" then
-		markDone("shop")
-	end
 end)
 -- Укрепление засчитано по личному ответу сервера: общую кнопку мог погасить напарник (отчёт dot 393)
 player:GetAttributeChangedSignal("Fortified"):Connect(function()
@@ -1068,6 +1083,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		lootAt, tip = os.clock(), nil
 		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
 			tipMatch, tipsShown = s.matchId, {}
+			strongTurn = nil -- новый матч начинается с того же хода: срок похода в лагерь считаем заново
 			readyAt, restTurn, campBack = os.clock(), nil, false
 		end
 		-- начался матч: обучение, если игрок просил или ещё не проходил
@@ -1215,6 +1231,7 @@ local function placeRing(target)
 	end
 	ring.Position = UDim2.fromOffset(pos.X - 6, pos.Y - 6)
 	ring.Size = UDim2.fromOffset(size.X + 12, size.Y + 12)
+	ringArrow.Visible = pos.Y >= 56 -- выше экрана стрелку не видно, хватит обводки
 	ring.Visible = true
 end
 
@@ -1270,14 +1287,6 @@ end
 local function skillWindowOpen()
 	local modal = playerGui:FindFirstChild("SkillsModal")
 	return modal ~= nil and (shownOnScreen(modal:FindFirstChild("Upgrade")) or shownOnScreen(modal:FindFirstChild("Pick")))
-end
-
--- Телефон: над шаром уровня висит его подсказка «Выберите, что прокачать» (SkillsUI). Полоса про карман и советы
--- стоят на том же месте, особенно под раскрытой карточкой урока, и ждут несколько секунд
-local function orbTipShown()
-	local skills = touch and playerGui:FindFirstChild("SkillsUI")
-	local tip = skills and skills:FindFirstChild("OrbTip")
-	return tip and tip.Visible or false
 end
 
 -- Раскрыта плашка хода на телефоне (DraftUI)
@@ -1400,17 +1409,13 @@ RunService.RenderStepped:Connect(function()
 	local worldName, screenName = nil, nil
 	if active and inMatch() then
 		worldName, screenName = coachFrame(now, root)
-		-- в передышке ворота замка закрыты: к лагерям и пушкам не ведём, шаг ждёт начала хода (отчёт dot 387)
-		if worldName and state and state.phase == "pause" and (worldName == "cannon" or string.sub(worldName, 1, 4) == "camp") then
-			worldName = nil
-		end
 	elseif current then
 		stop()
 	end
 	letSkill()
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen()
 		or (choosing or screenTarget("choice") ~= nil) and current ~= "choice") -- и на компьютере карточка ждёт выбор армии
-	if current == "strong" and not covered and state and state.phase ~= "pause" and not atCamp(strongCamp()) then
+	if current == "strong" and not covered and not atCamp(strongCamp()) then
 		strongLeft -= dt
 	end
 	if covered then
@@ -1446,14 +1451,15 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and not choosing and not skillWindowOpen() and not orbTipShown() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
-		and player:GetAttribute("Depositing") == nil then
+	if inMatch() and not choosing and not skillWindowOpen() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
+		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
 	-- Советы первых боёв: уроку нечего показать (закончен или ждёт следующего решения армии), окон поверх нет, строка вожака не занимает место полосы
-	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and not orbTipShown() and state ~= nil
+	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
+		and not (player:GetAttribute("AtBase") and (player:GetAttribute("Pocket") or 0) > 0)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
 	nudge = advice or nudge
 	if nudge and not nudgeSince then
@@ -1542,10 +1548,9 @@ RunService.RenderStepped:Connect(function()
 		elseif nudge == "small" then
 			worldName = worldName or "treasury"
 		end
-		-- хватает на уровень: стрелка к казне и обводка кнопки, если обучение сейчас ни на что не указывает
+		-- хватает на уровень: стрелка на базу, если обучение сейчас ни на что не указывает
 		if nudge == "ready" and not worldName and not screenName then
 			worldName = "treasury"
-			screenName = touch and "deposit" or nil
 		end
 	end
 
@@ -1597,7 +1602,17 @@ RunService.RenderStepped:Connect(function()
 		ringCaption.Position = UDim2.new(0, 0, 1, 6)
 		ringCaption.Size = UDim2.new(1, 0, 0, 30)
 		ringCaption.TextSize = 16
-		placeRing(screenTarget(screenName))
+		local target = screenTarget(screenName)
+		placeRing(target)
+		if ring.Visible and ringCaption.Visible and ring.Position.Y.Offset + ring.Size.Y.Offset + 40 > gui.AbsoluteSize.Y then
+			-- маленький телефон: под окном места нет, подпись встаёт в нём на строку совета (отчёт dot 397)
+			local line = target:FindFirstChild("Focus")
+			if line then
+				ringCaption.Position = UDim2.fromOffset(6, line.AbsolutePosition.Y - target.AbsolutePosition.Y + 6)
+				ringCaption.Size = UDim2.new(1, -12, 0, math.max(18, line.AbsoluteSize.Y))
+				ringCaption.TextSize = 14
+			end
+		end
 	else
 		ring.Visible = false
 	end

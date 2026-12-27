@@ -154,6 +154,21 @@ for race, land in pairs(LANDS) do
 				end
 				return -math.huge
 			end
+			-- у трёх ворот земля вровень с каменным полом (0): ни канавы, ни ступеньки, в которую упирается герой. Roblox сглаживает
+			-- рельеф на клетку, поэтому глубокая земля двора должна кончаться под полом (до 70) хотя бы за клетку до его края
+			if race ~= "Pirates" then -- замок пиратов стоит на настиле
+				for _, phi in ipairs({ -60, 0, 60 }) do
+					local a = math.rad(phi)
+					for d = 66, 88 do
+						for w = -7, 7, 3.5 do
+							local x, z = d * math.sin(a) + w * math.cos(a), -d * math.cos(a) + w * math.sin(a)
+							local cx, cz = math.floor(x / 4) * 4 + 2, math.floor(z / 4) * 4 + 2 -- середина клетки рельефа
+							local h = seen(cx, cz, false)
+							say(h > -0.45 and h < 0.45, string.format("у ворот %d в %d от центра земля на %.1f", phi, d, h))
+						end
+					end
+				end
+			end
 			local points = { land.arrive, land.spawn, land.sawmill, land.quarry }
 			for _, n in ipairs(land.nodes) do
 				table.insert(points, { x = n[1], z = n[2] })

@@ -11,7 +11,7 @@
 --   onGround(root) → стоит ли герой на земле, а не на стене; say(место, подпись) — удар видят и слышат игроки
 --   rage() → множитель пауз
 --   Только Арена: sharp — короткие замахи, что идут за героем (OgreRules.Sharp); ahead(герой, секунд) → где он будет;
---   aim(место, замер ли) — передвинуть красный круг
+--   aim(место, замер ли) — передвинуть красный круг; flash() — огр вспыхнул: пора уходить
 -- Клиенту (CreepLife, OgrePose) приём называют атрибуты: Act — движение, ActAt — когда началось (время сервера),
 -- ActLen — за сколько его сыграть (у замаха). CaneAt, CaneLen, CaneTo — трость летит; CaneBack — вернулась в руку.
 -- HeldId — кого держит.
@@ -302,6 +302,9 @@ function Ogre:aim(now, heroes)
 	end
 	if act.to then
 		host.aim(act.to, locked)
+	end
+	if locked then
+		host.flash()
 	end
 end
 

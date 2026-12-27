@@ -19,10 +19,13 @@ local TweenService = game:GetService("TweenService")
 
 local Theme = {}
 
-Theme.PALETTE = "ink"
+Theme.PALETTE = "glass"
 -- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
 -- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
 Theme.STYLE = "sigil"
+-- «Стекло и свет» (выбор ilias, 27.12.2026): те же правила, что у "sigil", но окна и кнопки из тёмного стекла, как панель
+-- героя, лавка и Арена (Glass): без цветных плиток под иконками, цвет кнопки виден обводкой и лёгким тоном.
+Theme.GLASS = true
 -- "sigil" — «Знаки и цвет расы» (выбор ilias, 21.12): тёмные чистые плашки со скруглением, без золота,
 -- лёгкий отсвет цвета расы на окнах и рисованные иконки на цветных плитках у кнопок (картинки в Theme.Icons).
 -- Оформленные плашки (просьба ilias: «задизайненные плашки, а не блоки разных цветов»): у окон двойная
@@ -33,6 +36,7 @@ Theme.ORNATE = Theme.STYLE == "heraldic" -- украшения только у �
 Theme.TITLE_SERIF = false -- проверка в Studio: антиква рядом с рубленым текстом смотрелась как два разных стиля
 
 local PALETTES = {
+	glass = { hue = 0.57, sat = 0.34, dim = 0.55, trim = Color3.fromRGB(196, 214, 226), title = Color3.new(1, 1, 1) },
 	ink = { hue = 0.64, sat = 0.38, trim = Color3.fromRGB(212, 168, 75), title = Color3.fromRGB(246, 217, 140) },
 	wood = { hue = 0.075, sat = 0.52, trim = Color3.fromRGB(222, 190, 120), title = Color3.fromRGB(255, 227, 163) },
 	stone = { hue = 0.6, sat = 0.12, trim = Color3.fromRGB(200, 208, 220), title = Color3.fromRGB(232, 238, 247) },
@@ -43,7 +47,7 @@ local P = PALETTES[Theme.PALETTE] or PALETTES.ink
 -- Цвета
 ------------------------------------------------------------------
 local function ink(v)
-	return Color3.fromHSV(P.hue, P.sat, v)
+	return Color3.fromHSV(P.hue, P.sat, v * (P.dim or 1))
 end
 
 Theme.Colors = {
@@ -69,20 +73,30 @@ Theme.Colors = {
 	Xp = Color3.fromRGB(233, 185, 73),
 }
 local C = Theme.Colors
+local EDGE = nil -- обводка кнопки по её цвету
+if Theme.GLASS then
+	C.Text, C.Muted = Color3.fromRGB(236, 241, 245), Color3.fromRGB(176, 186, 198)
+	C.Primary, C.Blue, C.Danger = Color3.fromRGB(20, 66, 54), Color3.fromRGB(18, 50, 78), Color3.fromRGB(74, 30, 32)
+	C.Gold = Color3.fromRGB(70, 50, 16)
+	C.Xp = Color3.fromRGB(124, 245, 196)
+	EDGE = { primary = Color3.fromRGB(124, 245, 196), blue = Color3.fromRGB(76, 201, 255), danger = Color3.fromRGB(255, 120, 104),
+		violet = Color3.fromRGB(165, 139, 255), gold = Color3.fromRGB(255, 196, 92) }
+end
 
 local HERALDIC = Theme.STYLE == "heraldic"
 local SIGIL = Theme.STYLE == "sigil"
 local R = HERALDIC and { panel = 3, chip = 3, track = 2, button = 3 }
+	or Theme.GLASS and { panel = 18, chip = 12, track = 6, button = 14 }
 	or SIGIL and { panel = 12, chip = 10, track = 3, button = 12 }
 	or { panel = 8, chip = 6, track = 6, button = 8 }
-C.Plate = Color3.fromRGB(16, 18, 30) -- тёмная плашка кнопки с иконкой (стиль «Знаки»)
+C.Plate = Theme.GLASS and Color3.fromRGB(17, 23, 28) or Color3.fromRGB(16, 18, 30) -- тёмная плашка кнопки с иконкой (стиль «Знаки»)
 C.Edge = Color3.new(1, 1, 1) -- тонкая светлая кромка окон и кнопок (стиль «Знаки»)
 if SIGIL then
 	C.Title = Color3.new(1, 1, 1) -- заголовки белые: золота в этом стиле нет
 end
 C.Gilt = Color3.fromRGB(240, 200, 103) -- светлое золото рамок кнопок и ромбов
 
-local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral }
+local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral, violet = Color3.fromRGB(44, 35, 78) }
 
 -- Старые цвета кнопок из скриптов -> цвета темы. Сравнение по 0..255 с допуском, ключ — "r,g,b".
 local REMAP = {
@@ -124,6 +138,15 @@ function Theme.remap(c, role)
 			return ink(math.clamp(v * 1.1 + 0.08, 0.24, 0.45))
 		end
 		return ink(math.clamp(v * 1.05 + 0.1, 0.16, 0.34))
+	end
+	if Theme.GLASS and role == "button" then
+		-- любой плотный цвет кнопки становится тоном стекла того же оттенка; светлые яркие кнопки (слайды) остаются собой
+		local h, s, v = c:ToHSV()
+		if v < 0.85 and s >= 0.25 then
+			return (h < 0.09 or h >= 0.9) and C.Danger or h < 0.2 and C.Gold or h < 0.47 and C.Primary or h < 0.655 and C.Blue or KIND.violet
+		elseif v < 0.6 then
+			return ink(0.45)
+		end
 	end
 	return c
 end
@@ -230,7 +253,8 @@ local function keepColor(inst, role, after)
 			return
 		end
 		applying[inst] = true
-		local c = Theme.remap(inst.BackgroundColor3, role)
+		-- OwnColor ставит скрипт: у цвета свой смысл (карточка расы), палитра его не трогает
+		local c = inst:GetAttribute("OwnColor") and inst.BackgroundColor3 or Theme.remap(inst.BackgroundColor3, role)
 		if c ~= inst.BackgroundColor3 then
 			inst.BackgroundColor3 = c
 		end
@@ -662,7 +686,7 @@ end
 
 -- Ближайший цвет кнопок темы. Своих цветов (карточки рас, клетки карты) картинка не заменяет.
 local function buttonKind(c)
-	local best, bestD = nil, 0.02
+	local best, bestD = nil, Theme.GLASS and 0.002 or 0.02 -- у стекла тона тёмные и близкие, запас меньше
 	for kind, k in pairs(KIND) do
 		local d = (c.R - k.R) ^ 2 + (c.G - k.G) ^ 2 + (c.B - k.B) ^ 2
 		if d < bestD then
@@ -808,98 +832,100 @@ end
 ------------------------------------------------------------------
 -- Знаки (стиль «Знаки и цвет расы»): рисованные иконки на цветной плитке слева у широких кнопок,
 -- гербы рас на карточках выбора расы и иконки на кнопках действий героя.
--- Иконки нарисованы в ChatGPT (папка assets/icons). Номер картинки пустой — знака нет, кнопка обычная.
+-- Иконки «стекло и свет» (выбор ilias 27.12.2026) нарисованы в ChatGPT (папка assets/icons). Номер картинки пустой — знака нет, кнопка обычная.
 ------------------------------------------------------------------
 Theme.Icons = {
-	battle = "rbxassetid://94943303010127", -- скрещённые мечи: бой с ботом, бой
-	sword = "rbxassetid://137384120827314", -- меч: бой с игроком, удар
-	potion = "rbxassetid://89626587884678", -- зелье
-	coins = "rbxassetid://115707071663877", -- монеты: магазин, покупка, «в казну»
-	castle = "rbxassetid://134545342361295", -- замок: моя база
-	book = "rbxassetid://120943432844920", -- книга: обучение
-	hat = "rbxassetid://89959432828056", -- шляпа мага: класс
-	boot = "rbxassetid://97898118211400", -- крылатый сапог: скачок
-	heart = "rbxassetid://137439854001165", -- сердце: здоровье
-	mana = "rbxassetid://93809152457847", -- кристалл маны
-	hourglass = "rbxassetid://104544199969940", -- песочные часы: таймер
-	friends = "rbxassetid://102745110412587", -- два рыцаря: друзья
-	trophy = "rbxassetid://105162235686456", -- кубок: коллекция
-	stats = "rbxassetid://98215170347261", -- свиток с графиком: статистика
-	pouch = "rbxassetid://112185767599628", -- кошель: золото в кармане
-	army = "rbxassetid://112760455659430", -- шлем: армия
-	exit = "rbxassetid://133281728394850", -- дверь: выйти
-	gear = "rbxassetid://109296640415671", -- шестерня: графика
-	bell = "rbxassetid://115065359643515", -- колокол: сообщение боя
-	chest = "rbxassetid://125164212426871", -- сундук: казна
+	battle = "rbxassetid://129788561869986", -- скрещённые мечи: бой с ботом, бой
+	sword = "rbxassetid://118152944781361", -- меч: бой с игроком, удар
+	potion = "rbxassetid://89280357876475", -- зелье
+	coins = "rbxassetid://102501805183187", -- монеты: магазин, покупка, «в казну»
+	castle = "rbxassetid://130557224159972", -- замок: моя база
+	book = "rbxassetid://112810602904963", -- книга: обучение
+	hat = "rbxassetid://138290150770493", -- шляпа мага: класс
+	boot = "rbxassetid://139440629825046", -- крылатый сапог: скачок
+	heart = "rbxassetid://116540068975885", -- сердце: здоровье
+	mana = "rbxassetid://81297737140260", -- кристалл маны
+	hourglass = "rbxassetid://87316277629419", -- песочные часы: таймер
+	friends = "rbxassetid://121410213769664", -- два рыцаря: друзья
+	trophy = "rbxassetid://130545927903661", -- кубок: коллекция
+	stats = "rbxassetid://122110945825934", -- свиток с графиком: статистика
+	pouch = "rbxassetid://138287949038890", -- кошель: золото в кармане
+	army = "rbxassetid://109065559795112", -- шлем: армия
+	exit = "rbxassetid://87086109058624", -- дверь: выйти
+	gear = "rbxassetid://82703778277362", -- шестерня: графика
+	bell = "rbxassetid://112972542732982", -- колокол: сообщение боя
+	chest = "rbxassetid://140109631384981", -- сундук: казна
 	race_kingdom = "rbxassetid://94868663395866", -- гербы рас
 	race_midnight = "rbxassetid://127605442367238",
 	race_lotus = "rbxassetid://102195086530022",
 	race_brotherhood = "rbxassetid://124765768716522",
 	-- способности: Тайная магия (8) и Лиходей (начало)
-	sk_blink = "rbxassetid://113198027838521",
-	sk_shield = "rbxassetid://96257135817541",
-	sk_warp = "rbxassetid://128553853762444",
-	sk_arrow = "rbxassetid://78722696629626",
-	sk_eclipse = "rbxassetid://93929373186106",
-	sk_refund = "rbxassetid://127539400623906",
-	sk_resonance = "rbxassetid://120612566882365",
-	sk_spellblade = "rbxassetid://79465991717929",
-	sk_clones = "rbxassetid://101008231753426",
-	sk_anigmus = "rbxassetid://94120840441541",
-	sk_nova = "rbxassetid://73241637384963",
-	sk_drain = "rbxassetid://138429329543760",
-	sk_collapse = "rbxassetid://126710897527226",
-	sk_dash = "rbxassetid://107204282626426",
-	sk_smoke = "rbxassetid://128962078316785",
-	sk_poison = "rbxassetid://83477092995993",
-	sk_kick = "rbxassetid://138975452273524",
+	sk_blink = "rbxassetid://89298881079516",
+	sk_shield = "rbxassetid://73383411498041",
+	sk_warp = "rbxassetid://123292695636031",
+	sk_arrow = "rbxassetid://114836464943111",
+	sk_eclipse = "rbxassetid://71968600102615",
+	sk_refund = "rbxassetid://109756906798684",
+	sk_resonance = "rbxassetid://94165720514121",
+	sk_spellblade = "rbxassetid://140452955878862",
+	sk_clones = "rbxassetid://90584256820035",
+	sk_anigmus = "rbxassetid://97129687885788",
+	sk_nova = "rbxassetid://80252153128142",
+	sk_drain = "rbxassetid://79352560981718",
+	sk_collapse = "rbxassetid://118143658134829",
+	sk_dash = "rbxassetid://94316648719690",
+	sk_smoke = "rbxassetid://103647318229373",
+	sk_poison = "rbxassetid://89020432208837",
+	sk_kick = "rbxassetid://90155986787086",
 	-- способности: Лиходей (конец) и Повелитель мёртвых
-	sk_mark = "rbxassetid://127708369656281",
-	sk_backstab = "rbxassetid://124884122950141",
-	sk_luck = "rbxassetid://134544322904032",
-	sk_lightfeet = "rbxassetid://82281862787731",
-	sk_bonewall = "rbxassetid://123574706693534",
-	sk_deadgrip = "rbxassetid://94846856249002",
-	sk_skeletons = "rbxassetid://138896195722407",
-	sk_lifesteal = "rbxassetid://73893656734385",
-	sk_fallen = "rbxassetid://92049969107800",
-	sk_decay = "rbxassetid://113950943308883",
-	sk_undying = "rbxassetid://92187488886532",
-	sk_heavystep = "rbxassetid://94328388404927",
+	sk_mark = "rbxassetid://72268400457983",
+	sk_backstab = "rbxassetid://138244240097030",
+	sk_luck = "rbxassetid://137790384923599",
+	sk_lightfeet = "rbxassetid://78459440100703",
+	sk_bonewall = "rbxassetid://112047776687704",
+	sk_deadgrip = "rbxassetid://130803092174022",
+	sk_skeletons = "rbxassetid://103215041519078",
+	sk_lifesteal = "rbxassetid://115868741411504",
+	sk_fallen = "rbxassetid://116103368475643",
+	sk_decay = "rbxassetid://110068905532054",
+	sk_undying = "rbxassetid://103477825560083",
+	sk_heavystep = "rbxassetid://139904967120474",
 	-- классы, замок, реликвия, башня, уровень, бойцы, рог, печать
-	class_rogue = "rbxassetid://133022630730684",
-	class_necro = "rbxassetid://77351533616079",
-	lock = "rbxassetid://85670074478328",
-	relic = "rbxassetid://99617126412540",
-	tower = "rbxassetid://124821578092199",
-	star = "rbxassetid://123994203054002",
-	unit_archer = "rbxassetid://75687095752084",
-	unit_spear = "rbxassetid://102638819854575",
-	unit_cavalry = "rbxassetid://81189399409289",
-	unit_siege = "rbxassetid://90443240163467",
-	horn = "rbxassetid://129788769422367",
-	seal = "rbxassetid://104556380675248",
+	class_rogue = "rbxassetid://100215625592819",
+	class_necro = "rbxassetid://71659859917111",
+	lock = "rbxassetid://112189835410031",
+	relic = "rbxassetid://88228884299401",
+	tower = "rbxassetid://132788345637479",
+	star = "rbxassetid://87452850064717",
+	unit_archer = "rbxassetid://137632831918000",
+	unit_spear = "rbxassetid://94630594970391",
+	unit_cavalry = "rbxassetid://133144945527686",
+	unit_siege = "rbxassetid://71408947894524",
+	horn = "rbxassetid://95030793821253",
+	seal = "rbxassetid://101576768295791",
 	-- товары лавки гоблина (item_ + номер товара из Config), ветераны, карта
-	item_sparkRing = "rbxassetid://132039442233756",
-	item_apprentice = "rbxassetid://126950533722714",
-	item_starMantle = "rbxassetid://121286280122117",
-	item_stormStaff = "rbxassetid://92646029347216",
-	item_stormEye = "rbxassetid://93013425394433",
-	item_eclipseCrown = "rbxassetid://140561483969891",
-	item_shadowDagger = "rbxassetid://82817957454795",
-	item_lightBoots = "rbxassetid://117811017660061",
-	item_windCloak = "rbxassetid://93350478897039",
-	item_twinBlades = "rbxassetid://88479559928106",
-	item_poisonBelt = "rbxassetid://109848269713319",
-	item_hunterMask = "rbxassetid://102649727745890",
-	item_boneAmulet = "rbxassetid://102230144814534",
-	item_heavyBracer = "rbxassetid://74107071664469",
-	item_skullLantern = "rbxassetid://78388846356846",
-	item_ribArmor = "rbxassetid://115130118979514",
-	item_decayShroud = "rbxassetid://114427140009519",
-	item_boneCrown = "rbxassetid://120477060636956",
-	veterans = "rbxassetid://80772213722624",
-	map = "rbxassetid://106989991897417",
+	item_sparkRing = "rbxassetid://134670848517088",
+	item_apprentice = "rbxassetid://89198594575017",
+	item_starMantle = "rbxassetid://107385161058559",
+	item_stormStaff = "rbxassetid://73410742974996",
+	item_stormEye = "rbxassetid://79880233289993",
+	item_eclipseCrown = "rbxassetid://135468875756897",
+	item_shadowDagger = "rbxassetid://96173963490541",
+	item_lightBoots = "rbxassetid://120467819593255",
+	item_windCloak = "rbxassetid://121807910946379",
+	item_twinBlades = "rbxassetid://88823466362199",
+	item_poisonBelt = "rbxassetid://97866134638223",
+	item_hunterMask = "rbxassetid://72663233350017",
+	item_boneAmulet = "rbxassetid://134948458422180",
+	item_heavyBracer = "rbxassetid://91809835362101",
+	item_skullLantern = "rbxassetid://125618128691190",
+	item_ribArmor = "rbxassetid://71058391274990",
+	item_decayShroud = "rbxassetid://101727124270329",
+	item_boneCrown = "rbxassetid://107291774126881",
+	veterans = "rbxassetid://71593083210477",
+	map = "rbxassetid://91303537889971",
+	goblin = "rbxassetid://113830272542576", -- лицо гоблина: заголовок лавки
+	list = "rbxassetid://91734030023053", -- список покупок
 }
 -- Иконка способности: класс, слот, вариант
 Theme.SkillIcons = {
@@ -1076,6 +1102,7 @@ function Theme.sign(btn)
 		local tile = btn:FindFirstChild("ThemeStackTile")
 		if not tile then
 			tile = deco("Frame", { Name = "ThemeStackTile", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), ZIndex = btn.ZIndex }, btn)
+			tile.BackgroundTransparency = Theme.GLASS and 1 or 0
 			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
 			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.6, 0.6, 0.6)) }, tile)
 			img.Parent = nil -- иконка должна лечь поверх плитки: при равном ZIndex выше тот, кто добавлен позже
@@ -1145,12 +1172,13 @@ function Theme.sign(btn)
 				Position = UDim2.new(0, 5, 0.5, 0),
 				ZIndex = btn.ZIndex,
 			}, btn)
+			tile.BackgroundTransparency = Theme.GLASS and 1 or 0
 			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
 			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.72, 0.72, 0.72)) }, tile)
 			iconImage(key, tile, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.4),
-				Size = UDim2.fromScale(1.2, 1.2),
+				Position = UDim2.fromScale(0.5, Theme.GLASS and 0.5 or 0.4),
+				Size = UDim2.fromScale(Theme.GLASS and 1 or 1.2, Theme.GLASS and 1 or 1.2),
 				ZIndex = btn.ZIndex,
 			})
 		end
@@ -1166,6 +1194,9 @@ function Theme.sign(btn)
 		pad.PaddingLeft = UDim.new(0, t + 8)
 		-- отступ двигает и плитку, она тоже внутри кнопки: возвращаем её к левому краю
 		tile.Position = UDim2.new(0, 5 - (t + 8), 0.5, 0)
+		if Theme.GLASS then
+			return -- стекло: плитки под иконкой нет, тон остаётся у самой кнопки
+		end
 		if not plated[btn] then
 			accent[btn] = btn.BackgroundColor3
 			plated[btn] = true
@@ -1262,15 +1293,21 @@ function Theme.panel(frame, nested)
 	keepColor(frame, nested and "chip" or "panel")
 	if Theme.ORNATE then
 		sheen(frame, nested and 1.25 or 1.35, 1, 0.66)
-	else
+	elseif not Theme.GLASS then
 		shade(frame, 1, 0.68)
+	elseif not nested and frame.BackgroundTransparency < 0.12 then
+		frame.BackgroundTransparency = 0.12
 	end
 	corner(frame, nested and R.chip or R.panel)
 	if SIGIL then
+		local own = Theme.GLASS and not nested and child(frame, "UIStroke")
+		if own and not own:GetAttribute("Themed") and own.Transparency < 1 and own.Color.R > own.Color.B + 0.3 then
+			own.Color, own.Thickness, own.Transparency = C.Edge, 1, 0.82 -- золотая рамка окна из скрипта
+		end
 		-- чистая тёмная плашка: тонкая светлая кромка и отсвет цвета расы у окон
 		stroke(frame, C.Edge, 1, nested and 0.92 or 0.86)
 		local size = sizeOf(frame)
-		if not nested and size.Y >= 60 and size.X >= 120 then
+		if not Theme.GLASS and not nested and size.Y >= 60 and size.X >= 120 then
 			raceGlow(frame)
 		end
 		return
@@ -1314,20 +1351,36 @@ end
 
 function Theme.button(btn, kind)
 	btn:SetAttribute("ThemeRole", "button")
+	if Theme.GLASS and btn:IsA("TextButton") and btn.Text == "X" then
+		btn.BackgroundColor3 = C.Neutral -- «Закрыть» не спорит с главной кнопкой окна
+	end
 	if kind and KIND[kind] then
 		btn.BackgroundColor3 = KIND[kind]
 	end
 	corner(btn, R.button)
-	shade(btn, 1, 0.74)
+	if not Theme.GLASS then
+		shade(btn, 1, 0.74)
+	end
 	if Theme.ORNATE then
 		Theme.gloss(btn)
 	end
 	if SIGIL then
-		stroke(btn, C.Edge, 1, 0.82)
+		local s, made = stroke(btn, C.Edge, 1, 0.82)
+		local function edge()
+			if not (Theme.GLASS and made) then
+				return
+			end
+			-- у кнопки-иконки телефона цвет не нужен, её узнают по картинке; выбранная остаётся цветной
+			local kind = (not plated[btn] or btn:GetAttribute("Selected")) and buttonKind(btn.BackgroundColor3)
+			s.Color = EDGE[kind] or C.Edge
+			s.Thickness, s.Transparency = EDGE[kind] and 1.5 or 1, EDGE[kind] and 0.35 or 0.8
+		end
 		keepColor(btn, "button", function(c)
 			signRecolor(btn, c)
+			edge()
 		end)
 		Theme.sign(btn)
+		edge()
 	elseif HERALDIC then
 		-- кнопка в золотой оправе, как печать на грамоте
 		stroke(btn, C.Gilt, 1.5, 0.15)

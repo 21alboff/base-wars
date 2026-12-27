@@ -176,6 +176,15 @@ do
 	check(Upgrades.allowed(Upgrades.card("cdQ"), "rogue", {}, { Q = "B" }), "перезарядка для шашки есть")
 end
 
+-- Ранний опыт: волки и кабаны на первых двух ходах (решение ilias 27.12.2026)
+do
+	local function row(turn)
+		return Levels.campXp(1, turn) .. " " .. Levels.campXp(2, turn) .. " " .. Levels.campXp(3, turn)
+	end
+	check(row(1) == "100 130 100" and row(2) == "100 130 100", "ходы 1 и 2: волки 100, кабаны 130, голем как был")
+	check(row(3) == "50 70 100" and row(nil) == "50 70 100", "с третьего хода и вне матча опыт прежний")
+end
+
 if failed == 0 then
 	print("herolevels: всё в порядке")
 else

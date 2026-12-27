@@ -21,6 +21,7 @@ local Sight = require(Shared:WaitForChild("Sight"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local Rewards = require(Shared:WaitForChild("Rewards"))
+local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
 local Ground = require(script.Parent.Parent:WaitForChild("Ground")) -- настоящая высота земли
 local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
@@ -543,7 +544,7 @@ local function spawnCamp(camp)
 				for _, e in ipairs(CC.packs[camp.kind]) do
 					campHp += CC[e[1]].hp
 				end
-				local xp = CC.levels[camp.level].xp * spec.hp / campHp
+				local xp = Levels.campXp(camp.level, workspace:GetAttribute("BattleTurn")) * spec.hp / campHp
 				task.spawn(api.onCreepKilled, c.hurtBy, xp, root.Position, c.lastHitBy, model)
 			end
 			if aliveCount(camp) == 0 then

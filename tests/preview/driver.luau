@@ -3196,12 +3196,14 @@ if SCENARIO == "lobby" then
 				end
 			end
 			A:SetAttribute("Shards", item.price)
+			A:SetAttribute("AtBase", true) -- гоблин стоит на базе: вещь сразу на герое
 			check("покупка у гоблина прошла", Heroes.buy(A, item.id) == nil and A:GetAttribute("Item_" .. item.id) == true and A:GetAttribute("Shards") == 0)
 			local why, refund = Heroes.sell(A, item.id)
 			check(string.format("продажа вернула половину цены (%s, +%s из %d)", tostring(why), tostring(refund), item.price),
 				why == nil and refund == math.floor(item.price / 2) and A:GetAttribute("Shards") == refund and A:GetAttribute("Item_" .. item.id) == nil)
 			check("второй раз то же не продать", Heroes.sell(A, item.id) ~= nil and A:GetAttribute("Shards") == refund)
 			check("Рога в лавке больше нет", Heroes.buy(A, "horn") ~= nil)
+			A:SetAttribute("AtBase", nil)
 			A:SetAttribute("Shards", 0)
 			Heroes.applyStats(A)
 			root.CFrame = was
@@ -3369,13 +3371,80 @@ if SCENARIO == "lobby" then
 			workspace:SetAttribute("GatesLocked", nil)
 		end
 		do
-			-- правило ilias: золото принимает только сундук казны на своей базе
-			local side = A:GetAttribute("MatchSide")
-			local t = Heroes.treasuryPosition(side)
-			local near = Heroes.depositRate(side, t + Vector3.new(3, 0, 0))
-			local ownHalf, where = Heroes.depositRate(side, Vector3.new(side == 1 and -60 or 60, t.Y, 0))
-			check("у сундука казны золото сдаётся", near > 0)
-			check("на своей половине карты вдали от казны сдать нельзя", ownHalf == 0 and where == "away")
+			-- золото уходит в казну само на своей базе, вдали от сундука тоже, а на поле нет (решение ilias 27.12.2026)
+			local hb = game:GetService("RunService").Heartbeat
+			local side, was, onDeposit, gave = A:GetAttribute("MatchSide"), root.CFrame, Heroes.onDeposit, 0
+			local Map = require("Config").Map
+			local dir = side == 1 and 1 or -1
+			Heroes.onDeposit = function(_, s, n)
+				gave += s == side and n or 0
+			end
+			A:SetAttribute("Pocket", 30)
+			root.CFrame = CFrame.new(-dir * 60, root.Position.Y, 0)
+			hb:__fire(0.5)
+			check("на своей половине карты вне базы золото остаётся в кармане", gave == 0 and A:GetAttribute("Pocket") == 30 and A:GetAttribute("Depositing") == nil)
+			root.CFrame = CFrame.new(dir * (Map.CastleX - 60), root.Position.Y, 0)
+			hb:__fire(0.5)
+			check("в чужом замке золото не сдаётся", gave == 0)
+			root.CFrame = CFrame.new(-dir * (Map.CastleX - Map.CastleApothem + 6), root.Position.Y, 0)
+			hb:__fire(0.25)
+			check("у ворот своей базы золото пошло в казну само (" .. gave .. ")", gave > 0 and A:GetAttribute("Depositing") == "near" and A:GetAttribute("AtBase") == true)
+			for _ = 1, 8 do
+				hb:__fire(0.25)
+			end
+			check("карман сдан целиком и ровно один раз (" .. gave .. ")", gave == 30 and A:GetAttribute("Pocket") == 0 and A:GetAttribute("Depositing") == nil)
+			-- погиб с золотом: половина падает, остаток дома уходит в казну
+			A:SetAttribute("Pocket", 20)
+			Heroes.dropPocket(A, Vector3.new(0, root.Position.Y, 0))
+			local left = A:GetAttribute("Pocket")
+			for _ = 1, 8 do
+				hb:__fire(0.25)
+			end
+			check("после гибели половина золота выпала, остаток сдан дома", left == 10 and gave == 40 and A:GetAttribute("Pocket") == 0)
+			-- лавка: купить можно вдали, вещь ждёт на базе; в списке один предмет, он покупается сам (правило ilias)
+			local cls, items = A:GetAttribute("HeroClass"), {}
+			for _, it in ipairs(require("Config").Goblin.items) do
+				if it.class == cls then
+					table.insert(items, it)
+				end
+			end
+			local home = root.CFrame
+			root.CFrame = CFrame.new(0, root.Position.Y, 0)
+			A:SetAttribute("Shards", 0)
+			hb:__fire(0.2)
+			check("без реликвий не купить", Heroes.buy(A, items[1].id) ~= nil)
+			check("в списке один предмет: новый заменил прежний", Heroes.wish(A, items[3].id) == nil and Heroes.wish(A, items[1].id) == nil
+				and A:GetAttribute("Wish") == items[1].id)
+			check("повторное нажатие снимает отметку", Heroes.wish(A, items[1].id) == nil and A:GetAttribute("Wish") == nil)
+			check("неизвестный товар в список не берут", Heroes.wish(A, "horn") ~= nil)
+			Heroes.wish(A, items[1].id)
+			hb:__fire(0.2)
+			check("реликвий мало: предмет остаётся в списке", A:GetAttribute("Wish") == items[1].id and A:GetAttribute("Stash") == nil)
+			A:SetAttribute("Shards", items[1].price + items[2].price + 1)
+			hb:__fire(0.2)
+			check("реликвий хватило: купилось само и лежит на базе", A:GetAttribute("Wish") == nil and A:GetAttribute("Stash") == items[1].id
+				and A:GetAttribute("Item_" .. items[1].id) == nil and A:GetAttribute("Shards") == items[2].price + 1)
+			check("вдали покупается и второй предмет, и зелье", Heroes.buy(A, items[2].id) == nil and Heroes.buy(A, "potion") == nil and A:GetAttribute("Shards") == 0)
+			A:SetAttribute("Shards", 99)
+			check("купленное на базе второй раз не продают", Heroes.buy(A, items[1].id) ~= nil)
+			local potions = A:GetAttribute("Potions") or 0
+			root.CFrame = home
+			hb:__fire(0.2)
+			check("пришёл на базу: всё на герое", A:GetAttribute("Stash") == nil and A:GetAttribute("Item_" .. items[1].id) == true
+				and A:GetAttribute("Item_" .. items[2].id) == true and A:GetAttribute("Potions") == potions + 1)
+			check("на базе вещь сразу на герое", Heroes.buy(A, items[3].id) == nil and A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Stash") == nil)
+			Heroes.buy(A, items[4].id)
+			check("больше четырёх вещей не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
+			for i = 1, 4 do
+				A:SetAttribute("Item_" .. items[i].id, nil)
+			end
+			A:SetAttribute("Potions", potions)
+			A:SetAttribute("Shards", 0)
+			Heroes.onDeposit = onDeposit
+			A:SetAttribute("AtBase", nil)
+			A:SetAttribute("Pocket", 0) -- выпавшую половину герой подобрал, проходя мимо
+			Heroes.applyStats(A)
+			root.CFrame = was
 		end
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
@@ -4250,6 +4319,33 @@ if SCENARIO == "castledecor" then
 			end
 			local door = m:FindFirstChild("Door")
 			local at = frame:PointToObjectSpace(door:GetAttribute("Center"))
+			-- створки (открывает Interiors.client.lua, 90° вокруг Hinge) не задевают ни стен, ни мебели ни в одном положении
+			for _, leaf in ipairs(door:GetChildren()) do
+				local hinge, dir = leaf:GetAttribute("Hinge"), leaf:GetAttribute("Dir")
+				for _, p in ipairs(leaf:GetChildren()) do
+					local rel, h = hinge:ToObjectSpace(p.CFrame), p.Size / 2
+					for angle = 0, 90, 15 do
+						local cf = hinge * CFrame.Angles(0, math.rad(angle) * dir, 0) * rel
+						for i = 0, 7 do
+							local corner = cf:PointToWorldSpace(h * Vector3.new(i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, i // 4 * 2 - 1))
+							local q = frame:PointToObjectSpace(corner)
+							for _, b in ipairs(boxes) do
+								local gap = math.max(b[1].X - q.X, q.X - b[2].X, b[1].Y - q.Y, q.Y - b[2].Y, b[1].Z - q.Z, q.Z - b[2].Z)
+								assert(gap > -0.15, string.format("дверь на %d градусах входит в %s", angle, b[3]))
+							end
+							if q.Y < 4 then -- выше начинается арка, там створка прячется в толще стены
+								for _, w in ipairs(solidParts) do
+									if w.Name == "Wall" or w.Name == "DoorFrame" or w.Name == "DoorLining" then
+										local s, u = w.Size / 2, w.CFrame:PointToObjectSpace(corner)
+										assert(math.min(s.X - math.abs(u.X), s.Y - math.abs(u.Y), s.Z - math.abs(u.Z)) < 0.12,
+											string.format("дверь на %d градусах входит в стену (%s)", angle, w.Name))
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
 				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
 			end
@@ -4283,7 +4379,15 @@ if SCENARIO == "castledecor" then
 			local kind = d.Name:gsub("Red$", "")
 			seen[kind] = (seen[kind] or 0) + 1
 			-- сундуки у ворот Братства стоят снаружи стен, их место проверяет сцена с воротами
-			if kind ~= "Prop_WeaponRack" and not (race == "Pirates" and kind == "Prop_Chest") then
+			if kind:match("_Brazier$") then -- у ворот снаружи и на крышах: места проверяет сцена с воротами, здесь только огонь
+				local n = 0
+				for _, e in ipairs(d.Parent:GetDescendants()) do
+					if e.Name == "Flame" and e:IsA("ParticleEmitter") and (e.Parent.Position - boxOf(d, CFrame.new())).Magnitude < 7 then
+						n += 1
+					end
+				end
+				assert(n == 1, string.format("в жаровне (x %.0f, z %.0f) огней %d", p.Position.X, p.Position.Z, n))
+			elseif kind ~= "Prop_WeaponRack" and not (race == "Pirates" and kind == "Prop_Chest") then
 				for _, x in ipairs({ lo.X, hi.X }) do
 					for _, z in ipairs({ lo.Z, hi.Z }) do
 						local out = math.max(math.abs(z), math.abs(x) * 0.8660254 + math.abs(z) * 0.5) - a
@@ -4309,10 +4413,29 @@ if SCENARIO == "castledecor" then
 	table.sort(names)
 	print("-- во дворе: " .. table.concat(names, ", "))
 	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle", Temple = "Forge", Pirates = "Figurehead" })[race] -- что ставится прямо на площадках домов
-	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", own }) do
+	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", "Brazier", own }) do
 		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
 	end
 	assert(seen.Kingdom_Anvil, "у горна нет наковальни")
+	-- дома, казарма и палатки твёрдые до самой крыши (Visuals/Solids): раньше сквозь крышу проваливались
+	local forms = 0
+	for _, m in ipairs(holder:GetDescendants()) do
+		if m:IsA("Model") and m.Name == "House" then
+			local n, top, roof = 0, -math.huge, -math.huge
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") and p.Name == "Form" then
+					assert(p.CanCollide and p.Transparency == 1, "форма дома видна или не твёрдая")
+					n += 1
+					top = math.max(top, p.Position.Y + p.Size.Y / 2)
+				elseif p.Name == "Shell" then
+					roof = math.max(roof, p.Position.Y + p.Size.Y / 2)
+				end
+			end
+			assert(n > 15 and top > roof - 6, string.format("крыша дома не твёрдая: деталей %d, верх %.1f при крыше %.1f", n, top, roof))
+			forms += 1
+		end
+	end
+	assert(forms >= 4, "твёрдых домов на базе только " .. forms)
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
@@ -5457,13 +5580,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
 			local box = pg.TrialUI.Stick
 			check("Арена: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
-				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
+				and box.Size.Y.Offset / 2 + box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
 			local arms, asked = pg.ArmouryUI, nil
 			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", function(_, what, n)
 				asked = what == "look" and n or asked
 			end)
 			State.OnClientEvent:__fire({ inside = true, weapon = 3, look = 0, weaponXp = 1234567, weaponNeed = 3000000 })
-			check("полоска пишет урон: " .. box.Frame.Need.Text, box.Frame.Need.Text == "Урон: 1 234 567 / 3 000 000")
+			check("круг оружия пишет урон: " .. box.Need.Text, box.Need.Text == "1 234 567 / 3 000 000" and box.WeaponLevel.Number.Text == "3")
 			box.Armoury.Activated:__fire()
 			check("оружейная открывается кнопкой", arms.Enabled)
 			arms.Window.Weapon_4.Activated:__fire()
@@ -6810,6 +6933,19 @@ if SCENARIO == "home" then
 			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true), tostring(d:GetAttribute("Ghost") == true)))
 		end
 	end
+	-- в игре твёрдую форму зданий ставит LobbyHD вместе с готовой моделью
+	local forms = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("HD") then
+			table.insert(forms, d)
+		end
+	end
+	for _, d in ipairs(forms) do
+		if require("Solids").add(d, d:GetAttribute("HD"), d:GetAttribute("Frame"), d:GetAttribute("Box").Y) == 0 then
+			local p = d.Parent
+			assert(not (p.Name:match("^Plot_") and p:GetAttribute("Built")) or #p:GetChildren() > 1, "у здания нет твёрдой формы: " .. d:GetAttribute("HD"))
+		end
+	end
 	-- дорожки жителей, места тренировок и точка входа не должны упираться в твёрдое
 	local solidParts = {}
 	for _, d in ipairs(model:GetDescendants()) do
@@ -7407,6 +7543,15 @@ if SCENARIO == "ui" then
 	local problems = {}
 	local function bad(msg)
 		table.insert(problems, string.format("%d×%d: %s", W, H, msg))
+	end
+	do -- заглушка не считает место на экране: описание узнаёт его отсюда
+		local Tip = require("HintTip")
+		local show = Tip.show
+		Tip.show = function(target, ...)
+			local x, y, w, h = rect(target)
+			target.AbsolutePosition, target.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			return show(target, ...)
+		end
 	end
 	local function inside(obj, label)
 		if not shown(obj) then
@@ -9386,7 +9531,7 @@ if SCENARIO == "ui" then
 					game:GetService("RunService").Heartbeat:__fire(1 / 30)
 					local time = header:FindFirstChild("ChipTime")
 					local number = find("BattleUI", compact and "ChipTurn" or "TurnCircle"):FindFirstChild("Number")
-					if not shown(number) or number.Text ~= "10" then
+					if not shown(number) or number.Text ~= (compact and "Ход 10" or "10") then
 						bad("в кружке не номер хода: «" .. number.Text .. "»")
 					end
 					local function red(o)
@@ -9590,8 +9735,73 @@ if SCENARIO == "ui" then
 			rs.RenderStepped:__fire(1 / 30)
 			rawset(hornEvent, "FireServer", keepFire)
 		end
+		do -- описания (просьба ilias): наведение на компьютере, касание на телефоне, у способностей и Рога — удержание
+			local rs, UIS = game:GetService("RunService"), game:GetService("UserInputService")
+			local hornWas = localPlayer:GetAttribute("HornOpen")
+			localPlayer:SetAttribute("HornOpen", true)
+			rs.RenderStepped:__fire(1 / 30)
+			local list = { { hornButton, "Рог", true }, { find("ShopRow", "RelicHint"), "реликвии" } }
+			for _, n in ipairs({ "Slot_Q", "Slot_W", "Slot_R", "Slot_E" }) do
+				table.insert(list, { find("SkillsUI", n), n, true })
+			end
+			if compact then
+				table.insert(list, { find("ShopRow", "GoldHint"), "золото" })
+			elseif not touch then
+				table.insert(list, { find("BattleUI", "ArmyPanel"), "панель армии" })
+				table.insert(list, { find("SkillsUI", "Level"), "круг уровня" })
+			end
+			for _, d in ipairs(pg.BattleUI:GetDescendants()) do
+				if string.match(d.Name, "^Cell%d$") and shown(d) then
+					table.insert(list, { d, "очки " .. d.Parent.Name .. d.Name })
+				end
+			end
+			local later = task.delay
+			for _, t in ipairs(list) do
+				if shown(t[1]) then
+					local finger_ = { UserInputType = Enum.UserInputType.Touch, Position = Vector2.new(5, 5) }
+					if touch then
+						task.delay = function(_, f)
+							f()
+						end
+						t[1].InputBegan:__fire(finger_)
+						task.delay = later
+						UIS.InputEnded:__fire(finger_)
+						if t[3] then
+							local fired = 0
+							local event = game:GetService("ReplicatedStorage").BattleRemotes.Horn
+							local keep = rawget(event, "FireServer")
+							rawset(event, "FireServer", function()
+								fired += 1
+							end)
+							t[1].Activated:__fire(finger_)
+							rawset(event, "FireServer", keep)
+							if fired > 0 then
+								bad(t[2] .. ": удержание показало описание и ещё сработало")
+							end
+						end
+					else
+						t[1].MouseEnter:__fire()
+					end
+					local tip = find("HintTip", "Tip")
+					if not tip or not shown(tip) or tip.Title.Text == "" or tip.Body.Text == "" then
+						bad("нет описания: " .. t[2])
+					else
+						inside(tip, "описание: " .. t[2])
+						if not touch then
+							apart({ { tip, "описание" }, t })
+							t[1].MouseLeave:__fire()
+							if shown(tip) then
+								bad("описание осталось без мыши: " .. t[2])
+							end
+						end
+					end
+					require("HintTip").hide()
+				end
+			end
+			localPlayer:SetAttribute("HornOpen", hornWas)
+		end
 		-- все иконки способностей круглые
-		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_R"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
+		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_R"), find("SkillsUI", "Slot_E") }) do
 			local c = b:FindFirstChildOfClass("UICorner")
 			if not c or c.CornerRadius.Scale < 0.5 or b.Size.X.Offset ~= b.Size.Y.Offset then
 				bad("иконка способности не круглая: " .. b.Name)
@@ -9725,7 +9935,7 @@ if SCENARIO == "ui" then
 					local f = ghost(x, y - 15, w, 30)
 					inside(f, "«+N в казну»")
 					for _, p in ipairs({ { b, "кнопка магазина" }, { chip, "число реликвий" }, mapParts[1], { find("BattleUI", "ArmyPanel"), "панель армии" }, { find("BattleUI", "ScoreRow"), "очки армий" },
-						{ find("SkillsUI", "Level"), "шар уровня" }, { find("SkillsUI", "Health"), "полоса здоровья" }, { find("SkillsUI", "PassiveBuff"), "значок пассивного" }, { find("SkillsUI", "Slot_Q"), "умение Q" } }) do
+						{ find("SkillsUI", "Level"), "шар уровня" }, { find("SkillsUI", "Health"), "полоса здоровья" }, { find("SkillsUI", "Slot_Q"), "умение Q" } }) do
 						apart({ { f, "«+N в казну»" }, p })
 					end
 					f:Destroy()
@@ -9760,8 +9970,8 @@ if SCENARIO == "ui" then
 			local shop = find("ShopUI", "Shop")
 			if shown(shop) then
 				local buy = find("ShopUI", "Row_potion"):FindFirstChild("Buy")
-				if not string.find(buy.Text, "Цена") and not string.find(buy.Text, "Полно") then
-					bad("вдали от гоблина лавка предлагает купить: " .. buy.Text)
+				if not string.find(buy.Text, "%d") and not string.find(buy.Text, "Полно") then
+					bad("вдали от гоблина у зелья нет цены: " .. buy.Text)
 				end
 				b.Activated:__fire()
 			else
@@ -9802,7 +10012,7 @@ if SCENARIO == "ui" then
 					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 				beat:__fire(0)
 			end
-			for _, text in ipairs({ "Низ: ваши ворота открыты! Защищайте Цитадель.", "Враг: Вольное Братство. Бейте зверей в лагерях и несите золото в казну у алтаря." }) do
+			for _, text in ipairs({ "Низ: ваши ворота открыты! Защищайте Цитадель.", "Враг: Вольное Братство. Бейте зверей в лагерях, с золотом возвращайтесь на базу." }) do
 				ahead += 20
 				send("battle", text)
 				if shown(find("BattleUI", "Header")) or not shown(circle) or circle:FindFirstChild("Number").Text ~= "12" then
@@ -9840,11 +10050,17 @@ if SCENARIO == "ui" then
 				bad(string.format("телефон: плашка боя велика (%d×%d до %d)", hw, hh, hy + hh))
 			end
 			-- плашка с числами перекрывала экран (ilias): у карты только кружок хода, казна полоской под картой, золото у магазина
-			local gold = find("BattleUI", "PhoneTreasury")
-			if not shown(gold) or gold.Now.Size.X.Scale <= 0 then
-				bad("телефон: под картой нет полоски казны")
+			-- уровень армии золотым кругом под очками, рядом сколько золота в казне (ilias: плашек с надписями нет)
+			local armyOrb, need = find("BattleUI", "ArmyOrb"), find("BattleUI", "ArmyNeed")
+			if not shown(armyOrb) or armyOrb.Number.Text == "" or not string.find(need.Text, "/", 1, true) then
+				bad("телефон: нет круга уровня армии с казной")
 			end
-			apart({ { gold, "полоска казны" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			inside(armyOrb, "уровень армии")
+			finger(armyOrb, "уровень армии", 44)
+			apart({ { armyOrb, "уровень армии" }, { need, "казна у круга армии" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			if not string.find(find("BattleUI", "ChipTurn").Number.Text, "^Ход %d") then
+				bad("телефон: у числа хода нет слова «Ход»")
+			end
 			if hw > 100 or find("BattleUI", "Header").BackgroundTransparency < 1 then
 				bad("телефон: у карты снова плашка, а не один кружок хода (" .. hw .. ")")
 			end
@@ -9906,7 +10122,7 @@ if SCENARIO == "ui" then
 					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
 					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
-					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря.")
+					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях, с золотом возвращайтесь на базу.")
 				end
 				for lv, level in pairs(Cfg.Army.levels) do
 					for _, opt in pairs(level.options or {}) do
@@ -10140,19 +10356,6 @@ if SCENARIO == "ui" then
 			if (middle(find("SkillsUI", "Health")) - hub).Magnitude > 1 then
 				bad("дуга здоровья не вокруг «Удара»")
 			end
-			do -- «В казну» отдельно от способностей, внизу по центру (просьба ilias), ни на что не ложится
-				local f, at, size = Instance.new("Frame"), UiFitRules.depositButton()
-				local c = Instance.new("UICorner")
-				c.CornerRadius, c.Parent = UDim.new(0.5, 0), f
-				f.Position, f.Size, f.Parent = at, UDim2.fromOffset(size, size), zoneGui
-				inside(f, "«В казну»")
-				for _, p in ipairs(hud) do
-					if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then -- у пушки казны нет
-						apart({ { f, "«В казну»" }, p })
-					end
-				end
-				f:Destroy()
-			end
 			-- герой посередине экрана открыт: умения правее середины
 			if qx < sz[1] / 2 + 20 then
 				bad(string.format("умения близко к середине экрана, где герой (x %d)", qx))
@@ -10160,48 +10363,25 @@ if SCENARIO == "ui" then
 			if shown(find("SkillsUI", "Slot_E")) then
 				bad("пассивное умение осталось в ряду с Q и W")
 			end
-			-- пассивное — значок бафа у мини-карты, когда герой не за пушкой
 			localPlayer:SetAttribute("Gunner", nil)
-			local buff = find("SkillsUI", "PassiveBuff")
-			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
 			local minimap = mapParts[1][1]
-			local hud2 = { { buff, "значок пассивного" }, mapParts[1] }
+			local hud2 = { mapParts[1] }
 			for _, p in ipairs(hud) do
 				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
 					table.insert(hud2, p)
 				end
 			end
-			inside(buff, "значок пассивного")
-			do -- полоса урока и напоминание про казну стоят рядом со значком, а не на нём (отчёт dot 167)
-				local top = require("UiFit").phoneTop(pg.BattleUI)
-				local b, c = top.buff, top.card
-				if compact and b.x < c.x + c.w and c.x < b.x + b.size and b.y < c.y + 48 and c.y < b.y + b.size then
-					bad("полоса урока налезает на значок пассивного")
-				end
-			end
 			inside(minimap, "мини-карта")
 			apart(hud2)
-			local bx, by = rect(buff)
-			local mx, my, mw, mh = rect(minimap)
-			if touch and not compact and (bx < mx + mw or bx - (mx + mw) > 8 or by > my + mh) then
-				bad("значок пассивного не у мини-карты")
-			end
-			-- телефон: всё, на что смотрят, выше зоны джойстика (левые 40% ширины ниже трети высоты);
-			-- значок пассивного на телефоне в верхней полосе у столбика умений, а не у мини-карты
+			-- телефон: карта, на которую смотрят, выше зоны джойстика (левые 40% ширины ниже трети высоты)
 			if compact then
-				local zx, zy = sz[1] * 0.4, sz[2] / 3
-				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" } }) do
-					local x, y, w, h = rect(p[1])
-					local ox = math.max(0, math.min(x + w, zx) - x)
-					local oy = math.max(0, y + h - math.max(y, zy))
-					if ox * oy > 0.25 * w * h then -- краешек у границы зоны не мешает
-						bad(p[2] .. " в зоне джойстика")
-					end
+				local x, y, w, h = rect(minimap)
+				local ox = math.max(0, math.min(x + w, sz[1] * 0.4) - x)
+				local oy = math.max(0, y + h - math.max(y, sz[2] / 3))
+				if ox * oy > 0.25 * w * h then
+					bad("мини-карта в зоне джойстика")
 				end
 			end
-			buff:FindFirstChild("PassiveTip").Visible = true
-			inside(buff:FindFirstChild("PassiveTip"), "подсказка пассивного")
-			buff:FindFirstChild("PassiveTip").Visible = false
 			-- телефон: касание по плашке хода раскрывает её вместе с «Выйти из матча»
 			if compact then
 				local header = find("BattleUI", "Header")
@@ -10234,11 +10414,7 @@ if SCENARIO == "ui" then
 				tap.Activated:__fire()
 			end
 			localPlayer:SetAttribute("Gunner", 2)
-			buff.Visible = false
 		else
-			if shown(find("SkillsUI", "PassiveBuff")) then
-				bad("значок пассивного на компьютере")
-			end
 			localPlayer:SetAttribute("Gunner", nil)
 			for _, p in ipairs(mapParts) do
 				inside(p[1], p[2])
@@ -10345,101 +10521,6 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
-		-- крупные надписи «АРМИЯ · 8 УРОВЕНЬ» и «Армия врага: 8 уровень» не закрывают мини-карту, плашку и строки под ней
-		local function armyBanners(rows)
-			local Fit, rs = require("UiFit"), game:GetService("RunService")
-			table.insert(rows, { find("BattleMap", "MiniMap"), "мини-карта" })
-			local matchNow = 78
-			local function army(mine, theirs, picks)
-				State:__fire({ phase = "battle", matchId = matchNow, turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
-					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Армия врага: 8 уровень. Урон по зданиям: теперь 5.",
-					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, enemyArmyLevel = theirs,
-					army = { level = mine, pickLine = string.rep("1", mine - 2) .. (picks or "1"), power = 1.1, treasury = 40, nextPrice = 120 } })
-			end
-			for name, to in pairs({ ArmyUp = { 8, 7 }, EnemyArmy = { 7, 8 } }) do
-				local was = task.delay
-				task.delay = function(t, f, ...)
-					if t == 0 then
-						f(...)
-					end
-				end
-				matchNow += 1 -- новый матч: надпись о враге не ждёт праздника из прошлой проверки
-				army(7, 7)
-				for _, old in ipairs(pg.GameFX:GetChildren()) do -- надписи прошлых проверок: task.delay здесь не идёт, сами не гаснут
-					old:Destroy()
-				end
-				army(to[1], to[2])
-				task.delay = was
-				rs.RenderStepped:__fire(1 / 30)
-				local big = pg.GameFX:FindFirstChild(name)
-				if not big then
-					bad("нет надписи " .. name)
-				else
-					inside(big, name)
-					local grow = big:FindFirstChildOfClass("UIScale")
-					grow.Scale = 1
-					for _, r in ipairs(rows) do
-						apart({ { big, name }, r })
-					end
-					grow.Scale = select(5, Fit.bannerPlace(pg.GameFX, name == "ArmyUp"))
-					inside(big, name .. " на вылете")
-					for _, r in ipairs(rows) do -- треть секунды крупная надпись может задеть карту компьютера, строки сверху и кнопки — нет
-						if r[2] ~= "мини-карта" or Fit.compact(pg.GameFX) then
-							apart({ { big, name .. " на вылете" }, r })
-						end
-					end
-					big:Destroy()
-				end
-				rs.RenderStepped:__fire(1 / 30)
-			end
-			-- следующий уровень пришёл, пока прежняя надпись тает: она уже снята, на экране одна
-			do
-				local was, later = task.delay, {}
-				task.delay = function(t, f, ...)
-					if t == 0 then
-						f(...)
-					elseif t > 1 then
-						table.insert(later, f)
-					end
-				end
-				matchNow += 1
-				army(7, 7)
-				army(8, 7)
-				for _, f in ipairs(later) do
-					f() -- срок вышел, надпись начала таять
-				end
-				army(9, 7)
-				task.delay = was
-				local n = 0
-				for _, o in ipairs(pg.GameFX:GetChildren()) do
-					n += o.Name == "ArmyUp" and 1 or 0
-				end
-				if n ~= 1 then
-					bad("тающая надпись уровня и новая вместе: " .. n)
-				end
-				for _, old in ipairs(pg.GameFX:GetChildren()) do
-					old:Destroy()
-				end
-				matchNow += 1
-			end
-			-- два уровня подряд: надпись одна, о последнем, и с тем решением, которое взяли, а не со своим голосом
-			army(7, 7)
-			army(8, 8, "2")
-			army(9, 8, "3")
-			local kids = pg.GameFX:GetChildren()
-			local said = ""
-			for _, l in ipairs(kids[1] and kids[1]:GetChildren() or {}) do
-				said ..= l.ClassName == "TextLabel" and l.Text .. "|" or ""
-			end
-			if #kids ~= 1 or not string.find(said, Fit.compact(pg.GameFX) and "Армия: 9 уровень · Последний рубеж" or "9 УРОВЕНЬ", 1, true)
-				or not string.find(said, Fit.compact(pg.GameFX) and "Последний рубеж" or "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
-				bad("два уровня армии подряд: надписей " .. #kids .. ", " .. said)
-			end
-			for _, old in ipairs(kids) do
-				old:Destroy()
-			end
-			rs.RenderStepped:__fire(1 / 30)
-		end
 		-- Лагерь рядом: подсказка лагеря и строка вожака стоят под верхней плашкой, друг на друга и на кнопки не ложатся
 		do
 			local Fit, rs = require("UiFit"), game:GetService("RunService")
@@ -10447,7 +10528,7 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("TutorialDone", false)
 			localPlayer:SetAttribute("MatchSide", 1)
 			State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
-				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "Передышка. Сдайте золото в казну",
+				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "Передышка. Золото само уходит в казну",
 				myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 120 } })
 			local was = localPlayer.Character
 			local hero, hrp = Instance.new("Model"), Instance.new("Part")
@@ -10507,7 +10588,6 @@ if SCENARIO == "ui" then
 				apart(rows)
 				local _, hy, _, hh = rect(hint)
 				print(string.format("-- %d×%d: строка вожака y %d, подсказка лагеря до y %d", sz[1], sz[2], y, hy + hh))
-				armyBanners(rows)
 			end
 			boss:Destroy()
 			Fit.setSlot("boss", nil)
@@ -10519,11 +10599,6 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("TutorialDone", true)
 			lobbyState()
 			rs.RenderStepped:__fire(1 / 30)
-			matchState()
-		end
-		do
-			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
-			armyBanners(rows)
 			matchState()
 		end
 
@@ -10863,9 +10938,9 @@ if SCENARIO == "ui" then
 				step("strong", "camp3")
 				hrp.Position = Vector3.new(cx, 3, cz) -- стоит у пустых волков, до голема 42 стада
 				say("pause") -- ворота закрыты: стрелки в лес нет, срок шага стоит
-				step("strong", false)
+				step("rest", false)
 				pass(40)
-				step("strong", false)
+				step("rest", false)
 				say("battle")
 				pass(20)
 				step("strong", "camp3")
@@ -10882,8 +10957,21 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 1)
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
 			localPlayer:SetAttribute("Pocket", 0)
-			step("shop", "goblin")
-			pressPrompt("GoblinShop")
+			step("grow", "camp2") -- на вещь ещё не хватает
+			localPlayer:SetAttribute("Shards", 3)
+			step("shop", false)
+			do
+				local ring, button = find("TutorialUI", "TutorialRing"), find("ShopRow", "OpenShop")
+				local bx, by, bw, bh = rect(button)
+				local at, size = button.AbsolutePosition, button.AbsoluteSize
+				button.AbsolutePosition, button.AbsoluteSize = Vector2.new(bx, by), Vector2.new(bw, bh) -- заглушка места не считает
+				rs.RenderStepped:__fire(1 / 30)
+				if not shown(ring) or math.abs(ring.Position.X.Offset + 6 - bx) > 1 or math.abs(ring.Size.X.Offset - 12 - bw) > 1 then
+					bad("урок, шаг shop: кнопка магазина не обведена")
+				end
+				button.AbsolutePosition, button.AbsoluteSize = at, size
+			end
+			localPlayer:SetAttribute("Shards", 0) -- купили, где бы герой ни был
 			step("grow", "camp2")
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 1)
@@ -10897,6 +10985,41 @@ if SCENARIO == "ui" then
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)
+			do -- подпись и стрелка у окна выбора не уходят за экран
+				local panel, ring = find("BattleUI", "ChoicePanel"), find("TutorialUI", "TutorialRing")
+				local line, screen = panel:FindFirstChild("Focus"), find("TutorialUI", "TutorialRing").Parent
+				local open, keepSizes = panel.Visible, {}
+				panel.Visible = true
+				for _, o in ipairs({ panel, line }) do -- заглушка места не считает
+					keepSizes[o] = { o.AbsolutePosition, o.AbsoluteSize }
+					local x, y, w, h = rect(o)
+					o.AbsolutePosition, o.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+				end
+				keepSizes[screen] = { screen.AbsolutePosition, screen.AbsoluteSize }
+				screen.AbsoluteSize = Vector2.new(sz[1], sz[2])
+				rs.RenderStepped:__fire(1 / 30)
+				local caption, arrow = nil, nil
+				for _, d in ipairs(ring:GetChildren()) do
+					if d.ClassName == "TextLabel" then
+						if d.Text == "▼" then arrow = d else caption = d end
+					end
+				end
+				if not shown(ring) or not shown(caption) then
+					bad("урок, шаг choice: окно не обведено или без подписи")
+				else
+					local low = ring.Position.Y.Offset + caption.Position.Y.Scale * ring.Size.Y.Offset + caption.Position.Y.Offset + caption.Size.Y.Offset
+					if low > sz[2] then
+						bad("урок, шаг choice: подпись ниже экрана, " .. low)
+					end
+					if arrow.Visible and ring.Position.Y.Offset < 48 then
+						bad("урок, шаг choice: стрелка выше экрана")
+					end
+				end
+				for o, k in pairs(keepSizes) do
+					o.AbsolutePosition, o.AbsoluteSize = k[1], k[2]
+				end
+				panel.Visible = open
+			end
 			-- решение приняли за игрока: урок ждёт следующего, а совет про лес в это время приходит
 			do
 				local matches = fakeProfile.stats.matches
@@ -11120,6 +11243,13 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 5)
 			pass(40)
 			says("уровень армии", "treasury")
+			localPlayer:SetAttribute("AtBase", true) -- уже на базе: золото уходит само, звать некуда
+			rs.RenderStepped:__fire(1 / 30)
+			if shown(banner) or pointer.Enabled then
+				bad("герой на базе, а его всё ещё зовут отнести золото")
+			end
+			localPlayer:SetAttribute("AtBase", nil)
+			rs.RenderStepped:__fire(1 / 30)
 			do -- окно способностей открыто: полоса легла бы на его заголовок
 				local window = find("SkillsModal", "Upgrade")
 				local was, size = window.Visible, window.AbsoluteSize
@@ -11129,25 +11259,6 @@ if SCENARIO == "ui" then
 					bad("полоса про карман поверх окна способностей")
 				end
 				window.Visible, window.AbsoluteSize = was, size
-				if touch then -- нажат шар: его подсказка («Выберите, что прокачать» или опыт до уровня) на том же месте
-					local tip = find("SkillsUI", "OrbTip")
-					local army = localPlayer:GetAttribute("ArmyChoosing")
-					localPlayer:SetAttribute("ArmyChoosing", nil)
-					window.Visible = false -- при открытом окне шар не нажимается
-					find("SkillsUI", "Level").Activated:__fire()
-					if not tip.Visible then
-						find("SkillsUI", "Level").Activated:__fire() -- способности уже светились: первое нажатие их погасило
-					end
-					rs.RenderStepped:__fire(1 / 30)
-					if not shown(tip) then
-						bad("шар нажат, а его подсказки нет: окно " .. tostring(window.Visible) .. ", выбор армии " .. tostring(army))
-					elseif shown(banner) then
-						bad("полоса про карман поверх подсказки шара")
-					end
-					pass(12) -- подсказка шара ушла сама
-					window.Visible = was
-					localPlayer:SetAttribute("ArmyChoosing", army)
-				end
 				rs.RenderStepped:__fire(1 / 30)
 				says("уровень армии", "treasury")
 			end
@@ -11536,25 +11647,14 @@ if SCENARIO == "ui" then
 				if shown(find("SkillsUI", "Up_W")) then
 					bad(cls .. ": новый уровень сам зажёг способности")
 				end
-				-- пока шар не нажать (выбор армии, лавка), приглашение ждёт и потом возвращается (отчёт dot 376)
-				for _, block in ipairs({ "ShopOpen", "ArmyChoosing" }) do
-					local tip = find("SkillsUI", "OrbTip")
-					local was = shown(tip)
-					localPlayer:SetAttribute(block, true)
-					skip(0.1)
-					skip(20)
-					local under = shown(tip)
-					localPlayer:SetAttribute(block, nil)
-					skip(0.1)
-					if not was or under or not shown(tip) then
-						bad(string.format("%s: приглашение шара сгорело (%s): %s %s %s", cls, block, tostring(was), tostring(under), tostring(shown(tip))))
-					end
+				if not find("SkillsUI", "Level"):GetAttribute("Ready") then
+					bad(cls .. ": есть что прокачать, а круг уровня об этом не говорит")
 				end
 				if shown(window) then
 					bad(cls .. ": новый уровень открыл окно сам")
 				end
 				local lit = find("SkillsUI", "Up_W")
-				local passive = touch and find("SkillsUI", "Up_Passive") or find("SkillsUI", "Up_E")
+				local passive = touch and find("SkillsUI", "UpHero1") or find("SkillsUI", "Up_E")
 				if shown(lit) then
 					bad("способности светятся до нажатия на шар")
 				end
@@ -11566,7 +11666,6 @@ if SCENARIO == "ui" then
 				finger(lit, "светящаяся способность", 44)
 				finger(passive, "светящаяся пассивная", 44)
 				inside(passive, "светящаяся пассивная")
-				inside(find("SkillsUI", "OrbTip"), "подсказка над шаром")
 				for _, b in ipairs({ lit, passive }) do
 					press(b)
 					if not shown(window) or not shown(part("Cancel")) then
@@ -11578,18 +11677,6 @@ if SCENARIO == "ui" then
 					press(part("Cancel"))
 					if shown(window) or not shown(lit) then
 						bad(cls .. ": «Отменить» не вернуло к подсвеченным способностям")
-					end
-				end
-				-- за пушкой значок пассивной спрятан: её круг светится над шаром, встал — вернулся
-				if touch then
-					localPlayer:SetAttribute("Gunner", 1)
-					local moved = find("SkillsUI", "UpHero1")
-					if not shown(moved) then
-						bad(cls .. ": за пушкой подсветка пассивной пропала")
-					end
-					localPlayer:SetAttribute("Gunner", nil)
-					if shown(moved) or not shown(passive) then
-						bad(cls .. ": встал из-за пушки, а подсветка пассивной не вернулась на значок")
 					end
 				end
 				-- новый ход сворачивает окно в шар, выбор не теряется
@@ -11630,7 +11717,7 @@ if SCENARIO == "ui" then
 					skip(1)
 					press(orb)
 					skip(0.1)
-					local seen, list = 0, { { orb, "шар уровня" }, { find("SkillsUI", "Health"), "здоровье" }, { find("SkillsUI", "OrbTip"), "подсказка" } }
+					local seen, list = 0, { { orb, "шар уровня" }, { find("SkillsUI", "Health"), "здоровье" } }
 					for _, n in ipairs({ "Slot_Q", "Slot_W", "Slot_R", "Slot_E" }) do
 						table.insert(list, { find("SkillsUI", n), n })
 					end
@@ -11862,6 +11949,7 @@ if SCENARIO == "ui" then
 						bad("лавка: покупает вся строка «" .. id .. "»")
 					end
 					finger(row.Buy, "лавка, купить " .. id, 44)
+					finger(row.Wish, "лавка, в список " .. id, 44)
 					for line in string.gmatch(row.Buy.Text, "[^\n]+") do
 						if utf8.len(line) * row.Buy.TextSize * 0.62 > 92 then
 							bad("лавка: не влезает «" .. line .. "»")
@@ -11874,6 +11962,7 @@ if SCENARIO == "ui" then
 					bad("лавка: строки прыгнули после покупки")
 				end
 			end
+			localPlayer:SetAttribute("Potions", 0)
 			reopen(99)
 			list.Row_potion.Buy.MouseButton1Click:__fire()
 			if sent[#sent] ~= "potion" then
@@ -11884,6 +11973,70 @@ if SCENARIO == "ui" then
 				bad("лавка: при двух зельях на кнопке не «Полно»")
 			end
 			localPlayer:SetAttribute("Potions", 0)
+			-- кнопка из двух частей: цена покупает, значок списка отмечает
+			local thing
+			for _, it in ipairs(Cfg.Goblin.items) do
+				thing = thing or it.class == (localPlayer:GetAttribute("HeroClass") or Cfg.HeroClasses.order[1]) and it or nil
+			end
+			local row = list["Row_" .. thing.id]
+			reopen(0)
+			local n = #sent
+			row.Buy.MouseButton1Click:__fire()
+			if #sent ~= n then
+				bad("лавка: без реликвий цена что-то отправила: " .. sent[#sent])
+			end
+			row.Wish.MouseButton1Click:__fire()
+			if sent[#sent] ~= "wish:" .. thing.id then
+				bad("лавка: значок списка не отмечает предмет")
+			end
+			localPlayer:SetAttribute("Wish", thing.id)
+			if shown(find("ShopRow", "ShopWord")) and find("ShopRow", "ShopWord").Text ~= "0 / " .. thing.price then
+				bad("кнопка магазина не показывает, сколько накоплено: " .. find("ShopRow", "ShopWord").Text)
+			end
+			localPlayer:SetAttribute("Wish", nil)
+			local gunner = localPlayer:GetAttribute("Gunner")
+			localPlayer:SetAttribute("Gunner", nil) -- у пушки на телефоне вещей внизу нет: там её подсказка
+			localPlayer:SetAttribute("Stash", thing.id)
+			local slot
+			for i = 1, Cfg.Goblin.maxItems do
+				local p = find("ShopRow", "Slot" .. i).ItemPicture
+				slot = slot or p.Visible and p.ImageTransparency > 0.2 and find("ShopRow", "Slot" .. i) or nil
+			end
+			if not slot or not shown(slot) then
+				bad("вещь, которая ждёт на базе, не видна серой")
+			else
+				inside(slot, "серая вещь")
+				for _, p in ipairs(hud or {}) do
+					if p[1].Parent ~= slot.Parent and shown(p[1]) then
+						apart({ { slot, "серая вещь" }, p })
+					end
+				end
+			end
+			if not string.find(row.Buy.Text, "базе") then
+				bad("лавка: у купленного вдали не написано, что оно на базе: " .. row.Buy.Text)
+			end
+			-- четыре вещи сразу: ряд целиком на экране и ничего не задевает
+			local all = {}
+			for _, it in ipairs(Cfg.Goblin.items) do
+				if not it.stack and #all < Cfg.Goblin.maxItems then
+					table.insert(all, it.id)
+				end
+			end
+			localPlayer:SetAttribute("Stash", table.concat(all, ","))
+			for i = 1, #all do
+				local s = find("ShopRow", "Slot" .. i)
+				inside(s, "вещь " .. i .. " из " .. #all)
+				for _, p in ipairs(hud or {}) do
+					if p[1].Parent ~= s.Parent and shown(p[1]) then
+						apart({ { s, "вещь " .. i }, p })
+					end
+				end
+				if compact and shown(find("BattleUI", "ArmyNeed")) then
+					apart({ { s, "вещь " .. i }, { find("BattleUI", "ArmyNeed"), "казна у круга армии" }, { find("SkillsUI", "Level"), "уровень героя" } })
+				end
+			end
+			localPlayer:SetAttribute("Gunner", gunner)
+			localPlayer:SetAttribute("Stash", nil)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
 		end
@@ -12917,7 +13070,7 @@ if SCENARIO == "levelup" then
 				seen.title, seen.damage, seen.hp = c.Title.Text, c.Damage.Text, c.Health.Text
 			end
 			check(not pick.Visible and not up.Visible, "новый уровень открыл окно сам")
-			if skills.OrbTip.Visible then
+			if skills:FindFirstChild("Level"):GetAttribute("Ready") then
 				pickAt = pickAt or t
 				check(c == nil, "шар зовёт к прокачке до конца праздника")
 			end

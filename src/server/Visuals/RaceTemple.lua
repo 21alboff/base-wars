@@ -182,7 +182,7 @@ function S.gateDecor(k, gateW, height, gh, side, rng)
 	for _, e in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(0.9, gh, 0.9, e * (gateW / 2 + 0.4), gh / 2, -4.0, LACQUER, Mat.Wood))
 		lantern(k, e * (gateW / 2 - 1.2), y - 2.4, -4.4, 1.1, e == 1)
-		guardian(k, e * (gateW / 2 + 3.4), -9.4, 1.0)
+		guardian(k, e * (gateW / 2 + 7.4), -7.8, 1.0) -- сбоку от жаровни, иначе лев её закрывает
 	end
 end
 

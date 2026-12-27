@@ -32,6 +32,7 @@ local W = 440 -- ширина карточки (телефон 640); высот�
 local PAD = 14
 local ROW = 20
 local GOLD = Color3.fromRGB(255, 214, 110)
+local MINT = Color3.fromRGB(124, 245, 196) -- выбранное и заполненное, как у круга уровня
 local MUTED = Color3.fromRGB(190, 196, 210)
 
 local gui = make("ScreenGui", { Name = "MatchReward", ResetOnSpawn = false, DisplayOrder = 6, Enabled = false }, player:WaitForChild("PlayerGui"))
@@ -87,7 +88,7 @@ for i, t in ipairs(STAT_TILES) do
 		BorderSizePixel = 0,
 	}, strip)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, tile)
-	local stroke = make("UIStroke", { Color = GOLD, Thickness = 0, Transparency = 1 }, tile)
+	local stroke = make("UIStroke", { Color = MINT, Thickness = 0, Transparency = 1 }, tile)
 	local value = make("TextLabel", {
 		Size = UDim2.new(1, -4, 0, 22), Position = UDim2.fromOffset(2, 4), BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.new(1, 1, 1), Text = "",
@@ -135,7 +136,7 @@ local function renderStrip(m)
 		t.stroke.Thickness = record and 2 or 0
 		anyRecord = anyRecord or record
 	end
-	recordText.Visible = anyRecord
+	recordText.Visible = anyRecord and utf8.len(title.Text) <= 26 -- длинный заголовок («Ничья: оба замка пали») занял строку; рекорд виден по рамке плитки
 end
 local MAX_LINES = 4
 local rows = {}
@@ -150,7 +151,7 @@ local divider = make("Frame", { Size = UDim2.fromOffset(W - 2 * PAD, 1), Backgro
 local nextText = text({ Size = UDim2.fromOffset(W - 2 * PAD, ROW), TextSize = 14 })
 local bar = make("Frame", { Size = UDim2.fromOffset(W - 2 * PAD, 18), BackgroundColor3 = Color3.fromRGB(45, 50, 64), BorderSizePixel = 0 }, card)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, bar)
-local barFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(214, 168, 60), BorderSizePixel = 0 }, bar)
+local barFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(30, 128, 108), BorderSizePixel = 0 }, bar)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, barFill)
 local barText = make("TextLabel", {
 	Size = UDim2.fromScale(1, 1),

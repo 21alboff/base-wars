@@ -16,6 +16,10 @@ local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local TrialRules = require(Shared:WaitForChild("TrialRules"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Glass = require(script.Parent:WaitForChild("Glass"))
+local HintTip = require(script.Parent:WaitForChild("HintTip"))
+local LevelOrb = require(script.Parent:WaitForChild("LevelOrb"))
+local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -47,97 +51,65 @@ local gui = make("ScreenGui", {
 ------------------------------------------------------------------
 -- Панель оружия (слева сверху)
 ------------------------------------------------------------------
--- «Выйти» под палец (44), а низ панели выше зоны джойстика телефона
-local PANEL_H = 108
+-- Как у героя в бою: круг уровня оружия с дугой урона до следующего, рядом две строки и кнопки-иконки под палец.
+-- Низ панели выше зоны джойстика телефона
+local PANEL_H, PANEL_W = 62, 312
 local panel = make("Frame", {
 	Name = "Stick",
-	AnchorPoint = Vector2.new(0, 0),
 	Position = UDim2.new(0, 12, 0, 6),
-	Size = UDim2.new(0, 290, 0, PANEL_H),
-	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
-	BackgroundTransparency = 0.25,
+	Size = UDim2.new(0, PANEL_W, 0, PANEL_H),
 }, gui)
-corner(panel)
-make("UIStroke", { Color = Color3.fromRGB(235, 190, 90), Thickness = 2, Transparency = 0.3 }, panel)
+Glass.panel(panel, 18, 0.35)
 
-local title = make("TextLabel", {
-	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 10, 0, 4),
-	Size = UDim2.new(1, -20, 0, 22),
-	Font = Enum.Font.GothamBold,
-	TextSize = 17,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextColor3 = Color3.fromRGB(255, 225, 150),
-	TextTruncate = Enum.TextTruncate.AtEnd,
-	Text = "Дубовая палка",
-}, panel)
+local orb = LevelOrb.new(panel, Theme, { name = "WeaponLevel" })
+orb.size(48)
+orb.frame.Position = UDim2.new(0, 32, 0.5, 0)
+local weaponNote = ""
+HintTip.attach(orb.frame, function()
+	return "Уровень оружия", weaponNote
+end)
 
-local sub = make("TextLabel", {
-	Name = "Sub",
-	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 10, 0, 26),
-	Size = UDim2.new(1, -20, 0, 17),
-	Font = Enum.Font.Gotham,
-	TextSize = 14,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextColor3 = Color3.fromRGB(230, 220, 200),
-	TextTruncate = Enum.TextTruncate.AtEnd,
-	Text = "",
-}, panel)
-
-local barBack = make("Frame", {
-	Position = UDim2.new(0, 10, 0, 44),
-	Size = UDim2.new(1, -20, 0, 16),
-	BackgroundColor3 = Color3.fromRGB(70, 60, 50),
-}, panel)
-corner(barBack, 5)
-local barFill = make("Frame", {
-	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = Color3.fromRGB(255, 200, 90),
-}, barBack)
-corner(barFill, 5)
+local function line(name, y, h, size, color, bold)
+	return make("TextLabel", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 64, 0, y),
+		Size = UDim2.new(1, -170, 0, h),
+		Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham,
+		TextSize = size,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = color,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = "",
+	}, panel)
+end
+local title = line("Title", 7, 18, 15, Glass.TEXT, true)
+local sub = line("Sub", 25, 15, 12, Glass.TEXT)
 -- сколько урона уже нанесено манекену и сколько нужно до следующего оружия
-local barText = make("TextLabel", {
-	Name = "Need",
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 12,
-	TextColor3 = Color3.fromRGB(255, 255, 255),
-	TextStrokeColor3 = Color3.fromRGB(40, 26, 12),
-	TextStrokeTransparency = 0.2,
-	Text = "",
-}, barBack)
+local barText = line("Need", 40, 15, 12, Glass.MUTED)
 
-local exitButton = make("TextButton", {
-	Name = "Exit",
-	Position = UDim2.new(0, 10, 0, 62),
-	Size = UDim2.new(1, -20, 0, 44),
-	BackgroundColor3 = Color3.fromRGB(90, 60, 50),
-	Font = Enum.Font.GothamBold,
-	TextSize = 14,
-	TextColor3 = Color3.fromRGB(255, 240, 220),
-	Text = "Выйти с Арены",
-	AutoButtonColor = true,
-}, panel)
-corner(exitButton, 6)
+local function iconButton(name, icon, x, kind, head, text)
+	local b = make("TextButton", {
+		Name = name,
+		Position = UDim2.new(1, x, 0.5, -23),
+		Size = UDim2.fromOffset(46, 46),
+		Text = "",
+		AutoButtonColor = true,
+	}, panel)
+	Glass.button(b, kind)
+	Theme.picture(b, "Icon", icon, 32, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	HintTip.attach(b, function()
+		return head, text
+	end, { mouse = true })
+	return b
+end
+local exitButton = iconButton("Exit", "exit", -54, "plain", "Выйти с Арены", "Вернуться в лобби.")
 exitButton.Activated:Connect(function()
 	RequestEvent:FireServer("leave")
 end)
 
 -- Оружейная: какой вид держать в руке. Окно в ArmouryUI, открывает его и стойка на месте бойца
-local armouryButton = make("TextButton", {
-	Name = "Armoury",
-	Position = UDim2.new(0.5, 3, 0, 62),
-	Size = UDim2.new(0.5, -13, 0, 44),
-	BackgroundColor3 = Color3.fromRGB(120, 84, 36),
-	Font = Enum.Font.GothamBold,
-	TextSize = 14,
-	TextColor3 = Color3.fromRGB(255, 240, 220),
-	Text = "Оружейная",
-	AutoButtonColor = true,
-}, panel)
-corner(armouryButton, 6)
+local armouryButton = iconButton("Armoury", "item_twinBlades", -104, "plain", "Оружейная", "Выбрать, какое оружие держать в руке.")
 armouryButton.Activated:Connect(function()
 	local window = player.PlayerGui:FindFirstChild("ArmouryUI")
 	if window then
@@ -148,16 +120,16 @@ end)
 -- «Графика» на телефоне: справа от панели оружия, пока нет боя (на большом экране своя кнопка у LiteMode)
 local graphicsButton = make("TextButton", {
 	Name = "Graphics",
-	Position = UDim2.new(0, 310, 0, 6),
+	Position = UDim2.new(0, 12 + PANEL_W + 6, 0, 6),
 	Size = UDim2.fromOffset(120, 44),
 	Font = Enum.Font.GothamBold,
 	TextSize = 13,
 	TextWrapped = true,
-	TextColor3 = Color3.fromRGB(255, 240, 220),
+	TextColor3 = Glass.TEXT,
 	AutoButtonColor = true,
 	Visible = false,
 }, gui)
-corner(graphicsButton, 6)
+Glass.panel(graphicsButton, 14, 0.4)
 LiteMode.bind(graphicsButton, "\n")
 
 -- 1234567 -> «1 234 567»
@@ -173,11 +145,9 @@ local timerFrame = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 10),
 	Size = UDim2.new(0, 260, 0, 70),
-	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
-	BackgroundTransparency = 0.25,
 	Visible = false,
 }, gui)
-corner(timerFrame)
+Glass.panel(timerFrame, 16, 0.4)
 local timerText = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, 0, 0, 44),
@@ -192,7 +162,7 @@ local levelText = make("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 22),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
-	TextColor3 = Color3.fromRGB(255, 225, 150),
+	TextColor3 = Glass.TEXT,
 	Text = "",
 }, timerFrame)
 
@@ -220,12 +190,10 @@ local resultFrame = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.38),
 	Size = UDim2.new(0, 420, 0, 150),
-	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
-	BackgroundTransparency = 0.15,
 	Visible = false,
 }, gui)
-corner(resultFrame, 14)
-local resultStroke = make("UIStroke", { Thickness = 3 }, resultFrame)
+local resultStroke = Glass.panel(resultFrame, 18, 0.2)
+resultStroke.Thickness, resultStroke.Transparency = 2, 0.1
 make("UISizeConstraint", { MaxSize = Vector2.new(420, 220) }, resultFrame)
 local resultText = make("TextLabel", {
 	BackgroundTransparency = 1,
@@ -234,7 +202,7 @@ local resultText = make("TextLabel", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 20,
 	TextWrapped = true,
-	TextColor3 = Color3.fromRGB(255, 245, 225),
+	TextColor3 = Glass.TEXT,
 	Text = "",
 }, resultFrame)
 
@@ -260,12 +228,9 @@ local padFrame = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -10),
 	Size = UDim2.new(0, PAD_W, 0, PAD_H),
-	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
-	BackgroundTransparency = 0.12,
 	Visible = false,
 }, gui)
-corner(padFrame, 12)
-make("UIStroke", { Color = Color3.fromRGB(235, 190, 90), Thickness = 2, Transparency = 0.2 }, padFrame)
+Glass.panel(padFrame, 18)
 local function padLabel(name, y, h, size, color)
 	return make("TextLabel", {
 		Name = name,
@@ -280,26 +245,24 @@ local function padLabel(name, y, h, size, color)
 		Text = "",
 	}, padFrame)
 end
-local padTitle = padLabel("Title", 6, 22, 17, Color3.fromRGB(255, 225, 150))
-local padWho = padLabel("Who", 28, 18, 14, Color3.fromRGB(255, 245, 225))
-local padPower = padLabel("Power", 46, 18, 13, Color3.fromRGB(200, 188, 166))
-local padWait = padLabel("Wait", 70, 92, 17, Color3.fromRGB(255, 245, 225))
+local padTitle = padLabel("Title", 6, 22, 17, Glass.TEXT)
+local padWho = padLabel("Who", 28, 18, 14, Glass.TEXT)
+local padPower = padLabel("Power", 46, 18, 13, Glass.MUTED)
+local padWait = padLabel("Wait", 70, 92, 17, Glass.TEXT)
 local function padButton(name, x, y, w, text)
 	local b = make("TextButton", {
 		Name = name,
 		Position = UDim2.new(0, x, 0, y),
 		Size = UDim2.new(0, w, 0, 44),
-		BackgroundColor3 = Color3.fromRGB(70, 56, 44),
 		Font = Enum.Font.GothamBold,
 		TextSize = 16,
-		TextColor3 = Color3.fromRGB(255, 240, 220),
+		TextColor3 = Glass.TEXT,
 		Text = text,
 		AutoButtonColor = true,
 	}, padFrame)
-	corner(b, 8)
+	Glass.button(b)
 	return b
 end
-local CHOSEN, PLAIN = Color3.fromRGB(190, 120, 40), Color3.fromRGB(70, 56, 44)
 local padSizes = {}
 for n = 1, ArenaRules.MAX do
 	padSizes[n] = padButton("Size" .. n, 12 + (n - 1) * 50, 70, 46, tostring(n))
@@ -357,21 +320,21 @@ local function showPad()
 	padWho.Text = #names > 0 and string.format("%d из %d: %s", #names, pad.size, table.concat(names, ", ")) or ""
 	padPower.Text = #names > 1 and string.format("Здоровье босса ×%s · сила %d, как у %s", (string.gsub(tostring(math.round(ArenaRules.bossScale(#names).hp * 10) / 10), "%.", ",")), weak.damage, weak.name) -- длинное имя обрежется последним
 		or over or "Босс крепнет с группой, сила по слабейшему"
-	padPower.TextColor3 = over and #names <= 1 and Color3.fromRGB(255, 120, 100) or Color3.fromRGB(200, 188, 166)
+	padPower.TextColor3 = over and #names <= 1 and Glass.RED or Glass.MUTED
 	local boss = me and pad.members[1].id == player.UserId
 	for n, b in ipairs(padSizes) do
 		b.Visible = boss
-		b.BackgroundColor3 = n == pad.size and CHOSEN or PLAIN
+		Glass.button(b, n == pad.size and "on" or "plain")
 	end
 	padFriends.Visible, padStart.Visible = boss, boss
 	padFriends.Text = pad.friends and "Только друзья" or "Пускать всех"
-	padFriends.BackgroundColor3 = pad.friends and CHOSEN or PLAIN
+	Glass.button(padFriends, pad.friends and "on" or "plain")
 	padWait.Visible = not boss
 	local clock = pad.startAt or pad.autoAt
 	local left = clock and math.max(0, math.ceil(clock - workspace:GetServerTimeNow()))
 	if boss then
 		padStart.Text = pad.startAt and string.format("Подъём через %d · отменить", left) or left and string.format("Начать бой (сам через %d)", left) or "Начать бой"
-		padStart.BackgroundColor3 = pad.startAt and Color3.fromRGB(120, 50, 40) or Color3.fromRGB(60, 120, 60)
+		Glass.button(padStart, pad.startAt and "stop" or "go")
 	elseif me then
 		padWait.Text = pad.startAt and string.format("Подъём через %d", left)
 			or string.format("Ждём старшего%s\n%s", left and string.format(": подъём не позже чем через %d", left) or "", pad.friends and "Входят только его друзья" or "Войти может любой")
@@ -402,10 +365,16 @@ local function fitToScreen()
 	placeResult()
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
 	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
-	panel.Size = UDim2.new(0, fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
+	local wide = fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, PANEL_W) or PANEL_W
+	panel.Size = UDim2.new(0, wide, 0, PANEL_H)
+	-- в бою на узком экране остаются урон, кто в строю и выход
+	local short = fighting and wide < PANEL_W
+	orb.frame.Visible, title.Visible, barText.Visible = not short, not short, not short
+	sub.Position, sub.Size = UDim2.new(0, short and 12 or 64, 0, short and 8 or 25), UDim2.new(1, short and -74 or fighting and -124 or -174, 0, short and 46 or 15)
+	sub.TextWrapped, sub.TextSize = short, short and 14 or 12
+	title.Size, barText.Size = UDim2.new(1, fighting and -124 or -174, 0, 18), UDim2.new(1, fighting and -124 or -174, 0, 15)
 	armouryButton.Visible = not fighting -- в бою не до переодеваний
 	graphicsButton.Visible = not fighting and UiFit.compact(gui)
-	exitButton.Size = fighting and UDim2.new(1, -20, 0, 44) or UDim2.new(0.5, -13, 0, 44)
 end
 if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
@@ -438,7 +407,7 @@ local function showResult(res)
 	resultText.Text = res.text or ""
 	late = res.late == true
 	placeResult()
-	resultStroke.Color = res.win and Color3.fromRGB(120, 220, 120) or Color3.fromRGB(230, 110, 90)
+	resultStroke.Color = res.win and Glass.MINT or Glass.RED
 	resultFrame.Visible = true
 	local token = {}
 	resultToken = token
@@ -469,13 +438,16 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	inside = state.inside == true
 	applyShown()
-	title.Text = string.format("%s · ур. %d", state.weaponName or "", state.weapon or 1)
+	title.Text = state.weaponName or ""
 	local left = state.stoneLeft or 0
-	sub.Text = string.format("Урон %d · Манекен ×%d", state.damage or 0, state.dummyMult or 1)
-		.. (left > 0 and string.format(" · Камень %d мин", math.ceil(left / 60)) or string.format(" · Печати %d", state.seals or 0))
-	barText.Text = state.weaponNeed and string.format(state.run and "%s / %s" or "Урон: %s / %s", grouped(state.weaponXp or 0), grouped(state.weaponNeed))
+	sub.Text = left > 0 and string.format("Урон %d · Камень %d мин", state.damage or 0, math.ceil(left / 60)) or string.format("Урон %d · Печати %d", state.damage or 0, state.seals or 0)
+	weaponNote = state.weaponNeed and string.format("До следующего уровня осталось %s урона. Бейте свой манекен: удары по нему считаются ×%d.",
+		grouped(math.max(0, state.weaponNeed - (state.weaponXp or 0))), state.dummyMult or 1) or "Последний уровень, сильнее оружия нет."
+	barText.Text = state.weaponNeed and string.format("%s / %s", grouped(state.weaponXp or 0), grouped(state.weaponNeed))
 		or "Последний уровень"
-	barFill.Size = UDim2.fromScale(state.maxed and 1 or math.clamp(state.progress or 0, 0, 1), 1)
+	orb.write(state.weapon or 1, state.weaponNeed and state.weaponXp or nil, state.weaponNeed or 0, 0)
+	local fill = state.maxed and 1 or math.clamp(state.progress or 0, 0, 1)
+	orb.step(0, { fill = fill, lead = fill, count = 0, beat = 0, calm = true })
 	local wasRun = run
 	run = state.run
 	if run then -- в бою бьём силой группы, а не своей
@@ -561,7 +533,7 @@ RunService.Heartbeat:Connect(function(dt)
 	-- во время выхода босса таймер стоит на полном времени боя
 	local left = math.clamp(run.endsAt - workspace:GetServerTimeNow(), 0, run.limit or math.huge)
 	timerText.Text = string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60))
-	timerText.TextColor3 = left <= 10 and Color3.fromRGB(255, 110, 90) or Color3.fromRGB(255, 255, 255)
+	timerText.TextColor3 = left <= 10 and Glass.RED or Color3.fromRGB(255, 255, 255)
 end)
 
 RequestEvent:FireServer("state")

@@ -83,6 +83,16 @@ potion.Activated:Connect(function()
 	ActionEvent:FireServer("potion")
 end)
 
+-- Описания: наведение на компьютере, на сенсорном экране удержание Рога (зелье там рисует HeroCombat)
+local HintTip = require(script.Parent:WaitForChild("HintTip"))
+local hornTip = HintTip.attach(button, function()
+	return "Рог последнего рубежа", string.format("У ворот на всех линиях встают защитники, башни %d волны бьют в %s раза сильнее. Перезарядка %d мин.",
+		H.waves, (string.gsub(tostring(H.towerMult), "%.", ",")), H.cooldown / 60)
+end, { hold = true, panel = true })
+HintTip.attach(potion, function()
+	return "Зелье лечения: " .. (player:GetAttribute("Potions") or 0), string.format("Сразу возвращает %d%% здоровья. Раз в %d с.", Config.Goblin.potionHeal * 100, Config.Goblin.potionCooldown)
+end, { mouse = true, panel = true })
+
 local function open()
 	return player:GetAttribute("HornOpen") == true and player:GetAttribute("MatchSide") ~= nil
 		and workspace:GetAttribute("MatchOver") ~= true
@@ -123,7 +133,7 @@ for _, attr in ipairs({ "HornOpen", "MatchSide" }) do
 end
 workspace:GetAttributeChangedSignal("MatchOver"):Connect(place)
 button.Activated:Connect(function(input)
-	if not UiFit.isGestureInput(input) then
+	if not hornTip.held() and not UiFit.isGestureInput(input) then
 		blow()
 	end
 end)

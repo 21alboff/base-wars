@@ -30,6 +30,13 @@ function HeroLevels.new(Config)
 		return xp - from, need - from
 	end
 
+	-- Опыт за кэмп уровня level на ходу turn (Config.Creeps.earlyTurns). Вне матча хода нет — обычный.
+	-- Один расчёт для игрока (Heroes/Creeps) и бота (BotBrain)
+	function M.campXp(level, turn)
+		local lv = Config.Creeps.levels[level]
+		return turn and turn <= Config.Creeps.earlyTurns and lv.earlyXp or lv.xp
+	end
+
 	function M.maxHp(level, class)
 		local hp = Config.Hero.hp + L.hpPerLevel * (level - 1)
 		local c = class and HC[class]

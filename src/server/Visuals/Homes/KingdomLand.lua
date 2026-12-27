@@ -334,7 +334,8 @@ local function nature(ctx, b)
 	-- оливы и олеандры у стен замка и вдоль кольцевой дороги
 	for i = 0, 35 do
 		local a = math.rad(i * 10 + 5)
-		local r = i % 3 == 0 and 87 or 106
+		-- у стен кусты только напротив середины грани: возле угловых башен листва росла прямо из кладки
+		local r = i % 3 == 0 and math.abs((i * 10 + 5) % 60 - 30) > 12 and 87 or 106
 		local x, z = math.sin(a) * r, math.cos(a) * r
 		if land.pathDistance(x, z) > 2.5 and (r < 90 or free(x, z, 4)) then
 			if r < 90 then
