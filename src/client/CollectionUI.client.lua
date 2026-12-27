@@ -32,6 +32,7 @@ local function make(className, props, parent)
 end
 
 local GOLD = Color3.fromRGB(255, 214, 110)
+local MINT = Color3.fromRGB(124, 245, 196) -- выбранное и заполненное, как у круга уровня
 local MUTED = Color3.fromRGB(176, 182, 198)
 local COLS, TILE_W, TILE_H, GAP, PAD = 4, 138, 66, 6, 15
 local W = PAD * 2 + COLS * TILE_W + (COLS - 1) * GAP -- 600
@@ -119,7 +120,7 @@ for i, c in ipairs(MatchRewards.Collection) do
 		Text = "",
 	}, window)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, tile)
-	local stroke = make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 1 }, tile)
+	local stroke = make("UIStroke", { Color = MINT, Thickness = 2, Transparency = 1 }, tile)
 	local name = text(tile, { Text = c.name, Size = UDim2.fromOffset(TILE_W - 30, 32), Position = UDim2.fromOffset(28, 3), TextSize = 11,
 		TextYAlignment = Enum.TextYAlignment.Center })
 	Theme.picture(tile, "TileIcon", c.slot == "banner" and RACE_ICON[c.id] or SLOT_ICON[c.slot], 24, UDim2.fromOffset(2, 7))
@@ -173,13 +174,13 @@ local function refresh()
 			t.hint.Text = MatchRewards.howToGet(profile, c)
 		elseif c.slot == "emote" then
 			t.action.Text = "Показать"
-			t.action.BackgroundColor3 = Color3.fromRGB(63, 111, 196)
+			t.action.BackgroundColor3 = Color3.fromRGB(24, 72, 110)
 		elseif on then
 			t.action.Text = c.slot == "parade" and "Включён · снять" or "Надето · снять"
-			t.action.BackgroundColor3 = Color3.fromRGB(150, 112, 40)
+			t.action.BackgroundColor3 = Color3.fromRGB(84, 62, 24)
 		else
 			t.action.Text = c.slot == "parade" and "Включить" or "Надеть"
-			t.action.BackgroundColor3 = Color3.fromRGB(46, 140, 80)
+			t.action.BackgroundColor3 = Color3.fromRGB(24, 88, 72)
 		end
 	end
 	local balance = profile.currencies and profile.currencies.seals or 0

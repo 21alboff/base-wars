@@ -80,6 +80,7 @@ end
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false, DisplayOrder = 2 }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local UIS = game:GetService("UserInputService")
+local Glass = require(script.Parent:WaitForChild("Glass"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 -- телефон или компьютер (подсказки клавиш): одно решение на все окна, меняется по последнему вводу
 local function isTouch()
@@ -319,6 +320,9 @@ local choicePanel = choiceWindow.panel
 -- Полоска ожидания стоит строкой под плашкой хода; место и секунды обновляются каждый кадр
 local function placeWait()
 	choiceWindow.strip.Visible = waitInfo ~= nil
+	if (player:GetAttribute("VoteStrip") == true) ~= (waitInfo ~= nil) then
+		player:SetAttribute("VoteStrip", waitInfo ~= nil or nil) -- полоска ложится на надпись пушки (LaneDefenseUI)
+	end
 	UiFit.setSlot("vote", waitInfo and choiceWindow.STRIP_H or nil)
 	if waitInfo then
 		local y, x, w = UiFit.slotPlace(gui, "vote")
@@ -556,8 +560,9 @@ local cardList = {} -- карточки по порядку: на телефон
 local function refreshRaceCards()
 	for id, card in pairs(raceCards) do
 		local chosen = id == selectedRace
-		card.stroke.Thickness = chosen and 3 or 1
-		card.stroke.Color = chosen and Color3.fromRGB(255, 220, 110) or Color3.fromRGB(80, 80, 95)
+		card.stroke.Thickness = chosen and 2 or 1
+		card.stroke.Color = chosen and Glass.MINT or Color3.new(1, 1, 1)
+		card.stroke.Transparency = chosen and 0 or 0.85
 		card.frame.BackgroundTransparency = chosen and 0.05 or 0.35
 	end
 end
@@ -581,15 +586,16 @@ for i, id in ipairs(Races.Order) do
 	local frame = make("TextButton", {
 		Size = UDim2.fromOffset(CARD_W, CARD_H),
 		Position = UDim2.fromOffset(10 + ((i - 1) % CARD_COLS) * (CARD_W + CARD_GAP), RACE_TOP + math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP)),
-		BackgroundColor3 = rgb(race.color):Lerp(Color3.fromRGB(20, 20, 28), 0.45),
+		BackgroundColor3 = rgb(race.color):Lerp(Glass.DARK, 0.72),
 		Text = "",
 		AutoButtonColor = true,
 	}, racePanel)
+	frame:SetAttribute("OwnColor", true) -- тон карточки = цвет расы
 	corner(frame)
 	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
 	make("Frame", {
-		Size = UDim2.new(1, -16, 0, 6),
-		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.new(1, -24, 0, 3),
+		Position = UDim2.fromOffset(12, 8),
 		BackgroundColor3 = rgb(race.color),
 		BorderSizePixel = 0,
 	}, frame)
@@ -838,7 +844,7 @@ local function placeLeave()
 	end
 	leaveButton.Parent = gui
 	leaveButton.ZIndex = 1
-	leaveButton.Size = UDim2.fromOffset(190, 34)
+	leaveButton.Size = UDim2.fromOffset(190, UiFit.isTouch() and 44 or 34)
 	leaveButton.Visible = inMatch
 	if UiFit.isTouch() then
 		leaveButton.AnchorPoint = Vector2.new(1, 0)

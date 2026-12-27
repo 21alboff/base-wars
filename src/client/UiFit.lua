@@ -183,7 +183,7 @@ function UiFit.miniMap(gui, gunner)
 	local map = { x = a.X - 10 - w, w = w, h = math.floor(w / 1.91 + 0.5) }
 	map.y = a.Y - 10 - 2 * (rowH + gap) - map.h
 	if UiFit.isTouch() then
-		map.x, map.y = 8, gunner and a.X / 2 - 180 < 8 + 240 + 8 and 208 or 120
+		map.x, map.y = 8, gunner and a.X / 2 - 180 < 8 + 240 + 8 and 212 or 120
 	end
 	local shop = { x = map.x, y = map.y + map.h + gap, w = w, h = rowH }
 	return map, shop, { x = map.x, y = shop.y + rowH + gap, w = w, h = rowH }

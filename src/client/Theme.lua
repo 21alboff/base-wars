@@ -19,10 +19,13 @@ local TweenService = game:GetService("TweenService")
 
 local Theme = {}
 
-Theme.PALETTE = "ink"
+Theme.PALETTE = "glass"
 -- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
 -- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
 Theme.STYLE = "sigil"
+-- «Стекло и свет» (выбор ilias, 27.12.2026): те же правила, что у "sigil", но окна и кнопки из тёмного стекла, как панель
+-- героя, лавка и Арена (Glass): без цветных плиток под иконками, цвет кнопки виден обводкой и лёгким тоном.
+Theme.GLASS = true
 -- "sigil" — «Знаки и цвет расы» (выбор ilias, 21.12): тёмные чистые плашки со скруглением, без золота,
 -- лёгкий отсвет цвета расы на окнах и рисованные иконки на цветных плитках у кнопок (картинки в Theme.Icons).
 -- Оформленные плашки (просьба ilias: «задизайненные плашки, а не блоки разных цветов»): у окон двойная
@@ -33,6 +36,7 @@ Theme.ORNATE = Theme.STYLE == "heraldic" -- украшения только у �
 Theme.TITLE_SERIF = false -- проверка в Studio: антиква рядом с рубленым текстом смотрелась как два разных стиля
 
 local PALETTES = {
+	glass = { hue = 0.57, sat = 0.34, dim = 0.55, trim = Color3.fromRGB(196, 214, 226), title = Color3.new(1, 1, 1) },
 	ink = { hue = 0.64, sat = 0.38, trim = Color3.fromRGB(212, 168, 75), title = Color3.fromRGB(246, 217, 140) },
 	wood = { hue = 0.075, sat = 0.52, trim = Color3.fromRGB(222, 190, 120), title = Color3.fromRGB(255, 227, 163) },
 	stone = { hue = 0.6, sat = 0.12, trim = Color3.fromRGB(200, 208, 220), title = Color3.fromRGB(232, 238, 247) },
@@ -43,7 +47,7 @@ local P = PALETTES[Theme.PALETTE] or PALETTES.ink
 -- Цвета
 ------------------------------------------------------------------
 local function ink(v)
-	return Color3.fromHSV(P.hue, P.sat, v)
+	return Color3.fromHSV(P.hue, P.sat, v * (P.dim or 1))
 end
 
 Theme.Colors = {
@@ -69,20 +73,30 @@ Theme.Colors = {
 	Xp = Color3.fromRGB(233, 185, 73),
 }
 local C = Theme.Colors
+local EDGE = nil -- обводка кнопки по её цвету
+if Theme.GLASS then
+	C.Text, C.Muted = Color3.fromRGB(236, 241, 245), Color3.fromRGB(176, 186, 198)
+	C.Primary, C.Blue, C.Danger = Color3.fromRGB(20, 66, 54), Color3.fromRGB(18, 50, 78), Color3.fromRGB(74, 30, 32)
+	C.Gold = Color3.fromRGB(70, 50, 16)
+	C.Xp = Color3.fromRGB(124, 245, 196)
+	EDGE = { primary = Color3.fromRGB(124, 245, 196), blue = Color3.fromRGB(76, 201, 255), danger = Color3.fromRGB(255, 120, 104),
+		violet = Color3.fromRGB(165, 139, 255), gold = Color3.fromRGB(255, 196, 92) }
+end
 
 local HERALDIC = Theme.STYLE == "heraldic"
 local SIGIL = Theme.STYLE == "sigil"
 local R = HERALDIC and { panel = 3, chip = 3, track = 2, button = 3 }
+	or Theme.GLASS and { panel = 18, chip = 12, track = 6, button = 14 }
 	or SIGIL and { panel = 12, chip = 10, track = 3, button = 12 }
 	or { panel = 8, chip = 6, track = 6, button = 8 }
-C.Plate = Color3.fromRGB(16, 18, 30) -- тёмная плашка кнопки с иконкой (стиль «Знаки»)
+C.Plate = Theme.GLASS and Color3.fromRGB(17, 23, 28) or Color3.fromRGB(16, 18, 30) -- тёмная плашка кнопки с иконкой (стиль «Знаки»)
 C.Edge = Color3.new(1, 1, 1) -- тонкая светлая кромка окон и кнопок (стиль «Знаки»)
 if SIGIL then
 	C.Title = Color3.new(1, 1, 1) -- заголовки белые: золота в этом стиле нет
 end
 C.Gilt = Color3.fromRGB(240, 200, 103) -- светлое золото рамок кнопок и ромбов
 
-local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral }
+local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral, violet = Color3.fromRGB(44, 35, 78) }
 
 -- Старые цвета кнопок из скриптов -> цвета темы. Сравнение по 0..255 с допуском, ключ — "r,g,b".
 local REMAP = {
@@ -124,6 +138,15 @@ function Theme.remap(c, role)
 			return ink(math.clamp(v * 1.1 + 0.08, 0.24, 0.45))
 		end
 		return ink(math.clamp(v * 1.05 + 0.1, 0.16, 0.34))
+	end
+	if Theme.GLASS and role == "button" then
+		-- любой плотный цвет кнопки становится тоном стекла того же оттенка; светлые яркие кнопки (слайды) остаются собой
+		local h, s, v = c:ToHSV()
+		if v < 0.85 and s >= 0.25 then
+			return (h < 0.09 or h >= 0.9) and C.Danger or h < 0.2 and C.Gold or h < 0.47 and C.Primary or h < 0.655 and C.Blue or KIND.violet
+		elseif v < 0.6 then
+			return ink(0.45)
+		end
 	end
 	return c
 end
@@ -230,7 +253,8 @@ local function keepColor(inst, role, after)
 			return
 		end
 		applying[inst] = true
-		local c = Theme.remap(inst.BackgroundColor3, role)
+		-- OwnColor ставит скрипт: у цвета свой смысл (карточка расы), палитра его не трогает
+		local c = inst:GetAttribute("OwnColor") and inst.BackgroundColor3 or Theme.remap(inst.BackgroundColor3, role)
 		if c ~= inst.BackgroundColor3 then
 			inst.BackgroundColor3 = c
 		end
@@ -662,7 +686,7 @@ end
 
 -- Ближайший цвет кнопок темы. Своих цветов (карточки рас, клетки карты) картинка не заменяет.
 local function buttonKind(c)
-	local best, bestD = nil, 0.02
+	local best, bestD = nil, Theme.GLASS and 0.002 or 0.02 -- у стекла тона тёмные и близкие, запас меньше
 	for kind, k in pairs(KIND) do
 		local d = (c.R - k.R) ^ 2 + (c.G - k.G) ^ 2 + (c.B - k.B) ^ 2
 		if d < bestD then
@@ -1078,6 +1102,7 @@ function Theme.sign(btn)
 		local tile = btn:FindFirstChild("ThemeStackTile")
 		if not tile then
 			tile = deco("Frame", { Name = "ThemeStackTile", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), ZIndex = btn.ZIndex }, btn)
+			tile.BackgroundTransparency = Theme.GLASS and 1 or 0
 			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
 			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.6, 0.6, 0.6)) }, tile)
 			img.Parent = nil -- иконка должна лечь поверх плитки: при равном ZIndex выше тот, кто добавлен позже
@@ -1147,12 +1172,13 @@ function Theme.sign(btn)
 				Position = UDim2.new(0, 5, 0.5, 0),
 				ZIndex = btn.ZIndex,
 			}, btn)
+			tile.BackgroundTransparency = Theme.GLASS and 1 or 0
 			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
 			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.72, 0.72, 0.72)) }, tile)
 			iconImage(key, tile, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.4),
-				Size = UDim2.fromScale(1.2, 1.2),
+				Position = UDim2.fromScale(0.5, Theme.GLASS and 0.5 or 0.4),
+				Size = UDim2.fromScale(Theme.GLASS and 1 or 1.2, Theme.GLASS and 1 or 1.2),
 				ZIndex = btn.ZIndex,
 			})
 		end
@@ -1168,6 +1194,9 @@ function Theme.sign(btn)
 		pad.PaddingLeft = UDim.new(0, t + 8)
 		-- отступ двигает и плитку, она тоже внутри кнопки: возвращаем её к левому краю
 		tile.Position = UDim2.new(0, 5 - (t + 8), 0.5, 0)
+		if Theme.GLASS then
+			return -- стекло: плитки под иконкой нет, тон остаётся у самой кнопки
+		end
 		if not plated[btn] then
 			accent[btn] = btn.BackgroundColor3
 			plated[btn] = true
@@ -1264,15 +1293,21 @@ function Theme.panel(frame, nested)
 	keepColor(frame, nested and "chip" or "panel")
 	if Theme.ORNATE then
 		sheen(frame, nested and 1.25 or 1.35, 1, 0.66)
-	else
+	elseif not Theme.GLASS then
 		shade(frame, 1, 0.68)
+	elseif not nested and frame.BackgroundTransparency < 0.12 then
+		frame.BackgroundTransparency = 0.12
 	end
 	corner(frame, nested and R.chip or R.panel)
 	if SIGIL then
+		local own = Theme.GLASS and not nested and child(frame, "UIStroke")
+		if own and not own:GetAttribute("Themed") and own.Transparency < 1 and own.Color.R > own.Color.B + 0.3 then
+			own.Color, own.Thickness, own.Transparency = C.Edge, 1, 0.82 -- золотая рамка окна из скрипта
+		end
 		-- чистая тёмная плашка: тонкая светлая кромка и отсвет цвета расы у окон
 		stroke(frame, C.Edge, 1, nested and 0.92 or 0.86)
 		local size = sizeOf(frame)
-		if not nested and size.Y >= 60 and size.X >= 120 then
+		if not Theme.GLASS and not nested and size.Y >= 60 and size.X >= 120 then
 			raceGlow(frame)
 		end
 		return
@@ -1316,20 +1351,36 @@ end
 
 function Theme.button(btn, kind)
 	btn:SetAttribute("ThemeRole", "button")
+	if Theme.GLASS and btn:IsA("TextButton") and btn.Text == "X" then
+		btn.BackgroundColor3 = C.Neutral -- «Закрыть» не спорит с главной кнопкой окна
+	end
 	if kind and KIND[kind] then
 		btn.BackgroundColor3 = KIND[kind]
 	end
 	corner(btn, R.button)
-	shade(btn, 1, 0.74)
+	if not Theme.GLASS then
+		shade(btn, 1, 0.74)
+	end
 	if Theme.ORNATE then
 		Theme.gloss(btn)
 	end
 	if SIGIL then
-		stroke(btn, C.Edge, 1, 0.82)
+		local s, made = stroke(btn, C.Edge, 1, 0.82)
+		local function edge()
+			if not (Theme.GLASS and made) then
+				return
+			end
+			-- у кнопки-иконки телефона цвет не нужен, её узнают по картинке; выбранная остаётся цветной
+			local kind = (not plated[btn] or btn:GetAttribute("Selected")) and buttonKind(btn.BackgroundColor3)
+			s.Color = EDGE[kind] or C.Edge
+			s.Thickness, s.Transparency = EDGE[kind] and 1.5 or 1, EDGE[kind] and 0.35 or 0.8
+		end
 		keepColor(btn, "button", function(c)
 			signRecolor(btn, c)
+			edge()
 		end)
 		Theme.sign(btn)
+		edge()
 	elseif HERALDIC then
 		-- кнопка в золотой оправе, как печать на грамоте
 		stroke(btn, C.Gilt, 1.5, 0.15)

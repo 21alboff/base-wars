@@ -130,6 +130,7 @@ local function begin(c, caption, first, actText)
 	for i, pad in ipairs(pads) do
 		pad.Visible = c.pads ~= nil
 		pad.Text = c.pads and c.pads[i] or ""
+		pad:SetAttribute("OwnColor", true) -- по цвету клавиши узнают в игре, палитра окон его не меняет
 		pad.BackgroundColor3 = PAD_COLORS[i]
 	end
 	panel.Visible = true
