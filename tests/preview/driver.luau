@@ -10526,6 +10526,33 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- Метки трёх лагерей своей стороны. Возвращает set (set(1, false) — волков победили) и уборку
+		local function campMarkers()
+			local creeps = workspace:FindFirstChild("Creeps")
+			if creeps then
+				creeps.Name = "CreepsOld"
+			end
+			local folder, bills = Instance.new("Folder"), {}
+			folder.Name, folder.Parent = "Creeps", workspace
+			for level = 1, 3 do
+				local marker = Instance.new("Part")
+				marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
+				marker:SetAttribute("CampSide", 1)
+				marker:SetAttribute("CampLevel", level)
+				marker.Parent = folder
+				bills[level] = Instance.new("BillboardGui")
+				bills[level].Enabled, bills[level].Parent = true, marker
+			end
+			return function(level, alive)
+				bills[level].Enabled = alive
+			end, function()
+				folder:Destroy()
+				if creeps then
+					creeps.Name = "Creeps"
+				end
+			end
+		end
+
 		-- Весь урок по шагам настоящим обработчиком кадра: на каждом шаге свой текст, а стрелка стоит над своей целью
 		do
 			local rs, prompts = game:GetService("RunService"), game:GetService("ProximityPromptService")
@@ -10584,32 +10611,6 @@ if SCENARIO == "ui" then
 					end
 				elseif at == false and pointer.Enabled then
 					bad("урок, шаг " .. id .. ": лишняя стрелка")
-				end
-			end
-			-- метки лагерей 1 и 2; set(1, false) — волков победили. Возвращает set и уборку
-			local function camps12()
-				local creeps = workspace:FindFirstChild("Creeps")
-				if creeps then
-					creeps.Name = "CreepsOld"
-				end
-				local folder, bills = Instance.new("Folder"), {}
-				folder.Name, folder.Parent = "Creeps", workspace
-				for level = 1, 3 do
-					local marker = Instance.new("Part")
-					marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
-					marker:SetAttribute("CampSide", 1)
-					marker:SetAttribute("CampLevel", level)
-					marker.Parent = folder
-					bills[level] = Instance.new("BillboardGui")
-					bills[level].Enabled, bills[level].Parent = true, marker
-				end
-				return function(level, alive)
-					bills[level].Enabled = alive
-				end, function()
-					folder:Destroy()
-					if creeps then
-						creeps.Name = "Creeps"
-					end
 				end
 			end
 			local function atCannon(where)
@@ -10687,7 +10688,7 @@ if SCENARIO == "ui" then
 				golem:SetAttribute("CampKind", "golem")
 				golem.Parent = folder
 				hrp.Position = Vector3.new(cx + 40, 3, cz)
-				pass(1)
+				pass(3) -- в подсказке голема две фразы: за три секунды не прочесть
 				if text.Text ~= T.CAMP_HINTS.golem then
 					bad("подсказка лагеря не сменилась у голема")
 				end
@@ -10714,7 +10715,7 @@ if SCENARIO == "ui" then
 				end
 			end
 			do -- волков победили без новичка: к кабанам, победили и их — к пушке; золота башни хватает — к казне
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				step("fight", "camp2")
 				set(2, false)
@@ -10772,7 +10773,7 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
 			do -- оба лагеря побеждены: не на пустую поляну, а к пушке; звери вернулись — ведём снова
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				set(2, false)
 				step("regrow")
@@ -10837,8 +10838,12 @@ if SCENARIO == "ui" then
 			step("defense")
 			pressPrompt("Cannon") -- сервер отказал: место занял напарник
 			step("defense")
-			localPlayer:SetAttribute("Gunner", 1)
-			localPlayer:SetAttribute("Gunner", nil)
+			if touch then
+				localPlayer:SetAttribute("Gunner", 1)
+				localPlayer:SetAttribute("Gunner", nil)
+			else
+				localPlayer:SetAttribute("Fortified", (localPlayer:GetAttribute("Fortified") or 0) + 1)
+			end
 			say("pause")
 			step("pause", false)
 			say("battle")
@@ -10846,7 +10851,7 @@ if SCENARIO == "ui" then
 			step("skillF", false)
 			localPlayer:SetAttribute("CD_W", 1)
 			do -- герою третьего уровня: к живому голему, через 25 секунд к пушке; бьётся с ним — не отзываем
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				set(2, false)
 				localPlayer:SetAttribute("HeroLevel", 3)
@@ -11174,9 +11179,42 @@ if SCENARIO == "ui" then
 			pass(1)
 			says("зверей в лесу", "camp1")
 			pass(40)
+			if shown(banner) then
+				bad("первый бой: ход только начался, а в лес не ждут")
+			end
+			pass(6)
 			says("Помогите армии")
 			if not pointer.Enabled then
 				bad("первый бой: в лес не пошёл, а стрелки к пушке нет")
+			end
+			do -- волков и кабанов победили, с новым ходом они вернулись: снова в лес, и только потом к пушке
+				local set, clean = campMarkers()
+				begin(0, 904)
+				set(3, false)
+				pass(47)
+				says("зверей в лесу", "camp1")
+				set(1, false)
+				set(2, false)
+				pass(60)
+				local function turn2(name)
+					State:__fire({ phase = name, matchId = 904, vsBot = false, gave = 0, votes = 0, turn = 2, side = 1, timeLeft = 30, wave = 1, waves = 4,
+						myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+						myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+				end
+				turn2("pause")
+				pass(10)
+				set(1, true)
+				set(2, true)
+				turn2("battle")
+				pass(6)
+				says("зверей в лесу", "camp1")
+				pass(20)
+				if shown(banner) then
+					bad("звери вернулись: к пушке зовут, не дав дойти до леса")
+				end
+				pass(26)
+				says("Помогите армии")
+				clean()
 			end
 			begin(3)
 			pass(60)
