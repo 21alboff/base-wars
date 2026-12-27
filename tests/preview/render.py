@@ -61,6 +61,7 @@ MODULES = {
     "LevelUpRules": "src/shared/LevelUpRules.lua",
     "XpShow": "src/client/XpShow.lua",
     "LevelShow": "src/client/LevelShow.lua",
+    "GameFX": "src/client/GameFX.client.lua",
     "LevelUpFX": "src/client/LevelUpFX.client.lua",
     "SkillsUI": "src/client/SkillsUI.client.lua",
     "ShopUI": "src/client/ShopUI.client.lua",
