@@ -9062,10 +9062,31 @@ if SCENARIO == "ui" then
 					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 			end
 			noChoice()
+			localPlayer:SetAttribute("SkillWindow", nil) -- окно способности проверяется отдельно
 			tap.Activated:__fire()
 			if not pg.BattleMapBig.Enabled then
 				bad("большая карта не открылась")
 			end
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			local bases = pg.BattleMapBig:FindFirstChild("Bases", true)
+			if not string.find(bases.Text, "мы 90%%, враг 80%%") or not string.find(bases.Text, "через %d+ с") then
+				bad("на большой карте нет прочности баз: " .. bases.Text)
+			end
+			inside(bases, "прочность баз")
+			textFits(bases, "прочность баз")
+			for _, attr in ipairs({ "ShopOpen", "SkillWindow" }) do -- лавку и окно способности карта не накрывает (dot 388)
+				local had = localPlayer:GetAttribute(attr)
+				localPlayer:SetAttribute(attr, true)
+				if pg.BattleMapBig.Enabled then
+					bad("большая карта осталась поверх окна: " .. attr)
+				end
+				tap.Activated:__fire()
+				if pg.BattleMapBig.Enabled then
+					bad("большая карта открылась поверх окна: " .. attr)
+				end
+				localPlayer:SetAttribute(attr, had)
+			end
+			tap.Activated:__fire()
 			matchState()
 			if pg.BattleMapBig.Enabled then
 				bad("большая карта закрывает выбор армии")
@@ -9638,6 +9659,40 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Item_" .. item.id, had)
 			if pg.BattleUI:FindFirstChild("RelicsValue", true) then
 				bad("реликвии показаны дважды")
+			end
+			-- сообщение боя и «+N в казну» (dot 385): ни на магазин, ни на очки, здоровье, шар уровня и панель армии
+			do
+				local top = UiFitRules.phoneTop(pg.BattleUI)
+				local function ghost(x, y, w, h)
+					local f = Instance.new("Frame")
+					f.Position, f.Size, f.Parent = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), zoneGui
+					return f
+				end
+				if compact then
+					local f, had = ghost(top.header.x, top.header.y, top.notice.w, top.header.h), localPlayer:GetAttribute("BattleNotice")
+					localPlayer:SetAttribute("BattleNotice", true)
+					if pg.ShopRow.Enabled ~= false then
+						apart({ { f, "сообщение боя" }, { b, "кнопка магазина" }, { chip, "число реликвий" } })
+					end
+					localPlayer:SetAttribute("BattleNotice", nil)
+					if pg.ShopRow.Enabled == false then
+						bad("магазин не вернулся после сообщения боя")
+					end
+					localPlayer:SetAttribute("BattleNotice", had)
+					f:Destroy()
+				end
+				local x, y, w = UiFitRules.depositPlace(pg.BattleUI, compact and math.min(166, (select(3, rect(find("BattleUI", "Header"))))) or 0)
+				if x then
+					local f = ghost(x, y - 15, w, 30)
+					inside(f, "«+N в казну»")
+					for _, p in ipairs({ { b, "кнопка магазина" }, { chip, "число реликвий" }, mapParts[1], { find("BattleUI", "ArmyPanel"), "панель армии" }, { find("BattleUI", "ScoreRow"), "очки армий" },
+						{ find("SkillsUI", "Level"), "шар уровня" }, { find("SkillsUI", "Health"), "полоса здоровья" }, { find("SkillsUI", "PassiveBuff"), "значок пассивного" }, { find("SkillsUI", "Slot_Q"), "умение Q" } }) do
+						apart({ { f, "«+N в казну»" }, p })
+					end
+					f:Destroy()
+				elseif sz[1] >= 600 then
+					bad("«+N в казну» негде показать")
+				end
 			end
 			-- Рог и зелье справа от способностей; зелье видно, только когда оно есть
 			localPlayer:SetAttribute("Potions", nil)

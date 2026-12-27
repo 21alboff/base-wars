@@ -326,7 +326,9 @@ local function phoneStrip()
 	local c = UiFitCard.phoneTop(gui).card
 	-- на планшете верхняя плашка боя широкая: полоса под ней, а не на ней
 	local y = UiFitCard.compact(gui) and c.y or UiFitCard.headerBottom + 6
-	return c.x + inset.X, y + inset.Y, c.w
+	-- и правее мини-карты со значком пассивного (до 284): под новостью в две строки она доставала до карты
+	local x = UiFitCard.compact(gui) and c.x or 292
+	return x + inset.X, y + inset.Y, c.w
 end
 
 -- Обводка кнопки на экране и стрелка над ней
@@ -1171,7 +1173,7 @@ local function hintFrame(now, hidden)
 		local y, x, w = UiFitTop.slotPlace(gui, "hint")
 		hintLabel.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 		hintLabel.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
-		hintLabel.Size = UDim2.fromOffset(w or 440, HINT_H)
+		hintLabel.Size = UDim2.fromOffset(math.min(w or 440, 440), HINT_H)
 		hintLabel.TextSize = x and 12 or 15
 	end
 end

@@ -312,7 +312,7 @@ local function placeWait()
 	if waitInfo then
 		local y, x, w = UiFit.slotPlace(gui, "vote")
 		waitInfo.left = math.ceil(choiceLeft)
-		choiceWindow.wait(waitInfo, w or 620, x ~= nil)
+		choiceWindow.wait(waitInfo, w or 620, x ~= nil or w ~= nil and w < 620) -- на планшете рядом с картой коротко, как на телефоне
 		choiceWindow.strip.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 		choiceWindow.strip.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
 	end
@@ -490,6 +490,9 @@ game:GetService("UserInputService").InputBegan:Connect(function(input, processed
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.T then
+		if not previewOpen and (player:GetAttribute("ShopOpen") or player:GetAttribute("SkillWindow")) then
+			return -- открыта лавка или окно способности: просмотр лёг бы поверх (отчёт dot 388)
+		end
 		togglePreview()
 		return
 	end
@@ -943,6 +946,9 @@ local function newsClock()
 end
 local function layoutPhoneLine()
 	local notice = newsClock() < noticeUntil
+	if (player:GetAttribute("BattleNotice") == true) ~= notice then
+		player:SetAttribute("BattleNotice", notice or nil) -- на самом узком экране сообщение ложится на место магазина (ShopUI)
+	end
 	local w = layoutChips(not headerOpen, notice)
 	headerText.Visible = headerOpen or notice
 	if not headerOpen then
@@ -1197,6 +1203,7 @@ local function layoutAll()
 	else
 		UiFit.scaleTo(armyPanel, 1)
 		local h = isTouch() and ARMY_H + 12 or ARMY_H
+		UiFit.armyH = h -- над панелью встаёт счётчик «+N в казну» (GameFX)
 		armyPanel.Position = UDim2.new(0, 10, 1, -h - 10)
 		armyPanel.Size = UDim2.fromOffset(300, h)
 		hintText.Visible = true
