@@ -1,5 +1,5 @@
 -- Script "CollectionModels" -> ServerScriptService.Server
--- Объёмные предметы для окна «Инвентарь» (клиент: ItemStage). Модели из облака лежат в ServerStorage, игроки их не
+-- Объёмные предметы для окна «Инвентарь» и лавки гоблина в лобби (клиент: ItemStage). Модели из облака лежат в ServerStorage, игроки их не
 -- видят, поэтому сюда, в ReplicatedStorage.CollectionModels, кладутся копии: нашивка, рамки, знамёна и бусты
 -- (Reward_*, лепит tools/hdcloud/collection_blender.py), два облика меча и боец с парадным флажком.
 -- У каждой модели подошва в нуле, лицом в -Z; Pieces — сколько в ней частей: по нему клиент видит, что она доехала.
@@ -11,6 +11,8 @@ local Server = script.Parent
 local Cosmetics = require(Server:WaitForChild("Cosmetics"))
 local Visuals = require(Server:WaitForChild("Visuals"))
 local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
+local ArenaHD = require(Server:WaitForChild("Trials"):WaitForChild("ArenaHD"))
+local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
 local Kit = require(Server.Visuals:WaitForChild("Kit"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -86,7 +88,30 @@ local function parade()
 	return model
 end
 
-local MAKE = { Parade = parade }
+-- Товары лавки: манекен с Арены и уменьшенные постройки базы. Box — габарит, по нему ItemStage ставит камеру
+local function dummy()
+	local model = Instance.new("Model")
+	for _, piece in ipairs({ "Dummy", "DummyTint", "DummyBoss" }) do
+		if not ArenaHD.put(model, piece, CFrame.new()) then
+			model:Destroy()
+			return nil
+		end
+	end
+	return model
+end
+local GOODS = { Work_Sawmill = 6, Work_Quarry = 6, Plaza_Treasure = 4, Midnight_Garrison = 8, Temple_Garrison = 8, Pirates_Garrison = 8 }
+
+local MAKE = { Parade = parade, Dummy = dummy }
+for name, height in pairs(GOODS) do
+	MAKE[name] = function()
+		LobbyHD.skin(ServerStorage.HDModels) -- картинку постройкам накладывает игра: без неё сетка белая
+		local model = HDModels.actor(name, CFrame.new(), { height = height })
+		if model then
+			model:SetAttribute("Box", model:GetExtentsSize())
+		end
+		return model
+	end
+end
 for name, height in pairs(HEIGHTS) do
 	MAKE[name] = function()
 		return HDModels.actor(name, CFrame.new(), { height = height })

@@ -126,7 +126,7 @@ local spModule = new("ModuleScript", "SealPrice")
 spModule.Parent = clientFolder
 local SealPriceReal = nil -- настоящий, грузится ниже: ему нужна тема
 -- объёмных предметов тут нет: на их месте иконка, как в игре, пока модель не доехала
-local ItemStageStub = { new = function(parent, _, icon, props)
+local ItemStageStub = { keyOf = function(c) return c.id end, new = function(parent, _, icon, props)
 	local view = new("Frame", "Stage")
 	view.BackgroundTransparency = 1
 	view.Size, view.Position = props.Size, props.Position

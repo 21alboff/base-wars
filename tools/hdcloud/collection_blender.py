@@ -5,7 +5,7 @@
     python3 tools/hdcloud/collection_blender.py --out ПАПКА [--only Имя] [--sheet лист.png]
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/collection.json --out ПАПКА
 
-Лицо модели смотрит в -Y Blender, поэтому в collection.json стоит yaw 180. Цвет, металл и шероховатость
+Лицо модели смотрит в -Y Blender: такой модели yaw не нужен (180 ставят тем, что смотрят в +Y). Цвет, металл и шероховатость
 запекаются в одну развёртку: Roblox читает из glb только картинки.
 """
 import argparse

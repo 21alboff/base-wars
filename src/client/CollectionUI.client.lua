@@ -132,11 +132,6 @@ local BOOSTS = {
 		icon = "star", stage = "Reward_Power", forever = true, count = function(trials) return trials.power2 and 1 or 0 end },
 }
 local RACE_ICON = { Kingdom = "race_kingdom", Midnight = "race_midnight", Temple = "race_lotus", Pirates = "race_brotherhood" }
-local STAGE = { badge_rookie = "Reward_Badge", frame_guard = "Reward_FrameGuard", frame_veteran = "Reward_FrameVeteran", parade = "Parade" }
-local function stageKey(c)
-	return c.stage or c.slot == "banner" and "Reward_Banner_" .. c.id or c.slot == "sword" and "Sword_" .. c.id
-		or c.slot == "emote" and c.id or STAGE[c.track]
-end
 
 local cards = {} -- все карточки всех разделов
 local group = GROUPS[1]
@@ -215,7 +210,7 @@ local function placeStages()
 	for _, t in ipairs(cards) do
 		local wanted = gui.Enabled and t.group == group
 		if wanted and not t.stage then
-			t.stage = ItemStage.new(t.frame, stageKey(t.c), t.icon, { Size = UDim2.fromOffset(t.w - 8, STAGE_H), Position = UDim2.fromOffset(4, 3) })
+			t.stage = ItemStage.new(t.frame, t.c.stage or ItemStage.keyOf(t.c), t.icon, { Size = UDim2.fromOffset(t.w - 8, STAGE_H), Position = UDim2.fromOffset(4, 3) })
 		elseif t.stage and not wanted then
 			t.stage.destroy()
 			t.stage = nil
