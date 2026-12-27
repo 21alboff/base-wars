@@ -183,7 +183,10 @@ function UiFit.phoneTop(gui)
 		shop = shop,
 		scores = scores,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
-		notice = { w = math.min(440, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки, до двух строк
+		-- сообщение боя: пять секунд на месте плашки, до двух строк. На самом узком экране ему нужна вся ширина:
+		-- магазин, который стоит там же, на это время прячется (ShopUI, атрибут BattleNotice)
+		notice = { w = math.min(440, a.X - headerX - 8) },
+		shopYields = shop.y < buff.y,
 		card = card,
 	}
 end
@@ -375,7 +378,26 @@ function UiFit.slotPlace(gui, name)
 		end
 		y += slotHeight[s] and slotHeight[s] + SLOT_GAP or 0
 	end
-	return y, card and card.x + inset.X or nil, card and card.w or nil
+	-- планшет: мини-карта слева (до 248), строка по центру не шире свободного места
+	local w = not card and UiFit.isTouch() and math.min(620, areaOf(gui).X - 2 * 256) or nil
+	return y, card and card.x + inset.X or nil, card and card.w or w
+end
+
+-- Счётчик «+N в казну» (GameFX): на телефоне справа от плашки с числами (headerW — её ширина сейчас), иначе над
+-- панелью армии. Возвращает левый край, середину по высоте и ширину без отступа Roblox; места нет — nil.
+UiFit.armyH = 172 -- высота панели армии, ставит DraftUI
+function UiFit.depositPlace(gui, headerW)
+	local a = areaOf(gui)
+	if not UiFit.compact(gui) then
+		return 14, a.Y - 10 - UiFit.armyH - 18, 150
+	end
+	local top = UiFit.phoneTop(gui)
+	local x = top.header.x + headerW + 6
+	local w = math.min(150, (top.shop.y < top.buff.y and top.shop.x - 6 or a.X - 8) - x)
+	if w < 90 then
+		return nil
+	end
+	return x, top.header.y + top.header.h / 2, w
 end
 
 -- Место крупной надписи на экране эффектов (GameFX: уровень своей армии — big, армия врага — нет). Она встаёт под верхней

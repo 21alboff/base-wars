@@ -193,7 +193,7 @@ local function placeDock()
 		local y, x, w = UiFit.slotPlace(dock.gui, "boss")
 		dock.row.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 		dock.row.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
-		dock.row.Size = UDim2.fromOffset(w or 360, height)
+		dock.row.Size = UDim2.fromOffset(x and w or math.min(w or 360, 360), height)
 	end
 end
 

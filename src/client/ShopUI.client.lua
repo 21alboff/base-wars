@@ -499,8 +499,9 @@ end
 local function rowOn()
 	rowGui.Enabled = player:GetAttribute("MatchSide") ~= nil and player:GetAttribute("InHomeBase") == nil
 		and player:GetAttribute("InTrials") == nil and not workspace:GetAttribute("MatchOver")
+		and not (player:GetAttribute("BattleNotice") and UiFit.compact(rowGui) and UiFit.phoneTop(rowGui).shopYields)
 end
-for _, attr in ipairs({ "MatchSide", "InHomeBase", "InTrials" }) do
+for _, attr in ipairs({ "MatchSide", "InHomeBase", "InTrials", "BattleNotice" }) do
 	player:GetAttributeChangedSignal(attr):Connect(rowOn)
 end
 workspace:GetAttributeChangedSignal("MatchOver"):Connect(rowOn)

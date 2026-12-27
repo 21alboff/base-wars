@@ -133,7 +133,7 @@ UiFit.onResize(gui, function()
 	if UiFit.compact(gui) then
 		label.Size = UDim2.fromOffset(240, 44)
 		local scores = UiFit.phoneTop(gui).scores -- под очками армий
-		local y = math.max(128, scores.y + scores.h + 4)
+		local y = math.max(132, scores.y + scores.h + 4)
 		label.Position = UDim2.fromOffset(8, y)
 		label.TextSize = 13
 		label.TextWrapped = true

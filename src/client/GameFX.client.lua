@@ -334,10 +334,11 @@ local function pulseBar()
 	TweenService:Create(glowStroke, info, { Transparency = 1 }):Play()
 end
 
--- Счётчик «+N в казну» справа от полосы: копит сданное, гаснет через 1,5 с после последней монеты
+-- Счётчик «+N в казну» (место — UiFit.depositPlace): копит сданное, гаснет через 1,5 с после последней монеты
 local counter = textLabel("", UDim2.fromOffset(150, 30), GOLD)
 counter.AnchorPoint = Vector2.new(0, 0.5)
 counter.TextXAlignment = Enum.TextXAlignment.Left
+counter.Name = "DepositCounter"
 counter.Visible = false
 counter.Parent = gui
 local counterScale = Instance.new("UIScale")
@@ -351,13 +352,14 @@ local function bumpCounter(amount)
 	end
 	counterSum += amount
 	counterUntil = os.clock() + 1.5
-	local pos, size = barRect(b)
-	if isLine then
-		-- на телефоне справа от строки кнопки боя: счётчик под строкой, у её левого края
-		counter.Position = UDim2.fromOffset(pos.X + 6, pos.Y + size.Y + 30)
-	else
-		counter.Position = UDim2.fromOffset(pos.X + size.X + 14, pos.Y + size.Y / 2)
+	local _, size = barRect(b)
+	local x, y, w = UiFit.depositPlace(b:FindFirstAncestorOfClass("ScreenGui"), isLine and size.X or 0)
+	if not x then
+		counter.Visible = false -- плашка раскрыта сообщением: число в казне и так видно в ней
+		return
 	end
+	counter.Position = UDim2.fromOffset(x, y + GuiService:GetGuiInset().Y)
+	counter.Size = UDim2.fromOffset(w, 30)
 	counter.Text = "+" .. counterSum .. " в казну"
 	counter.TextTransparency = 0
 	counter.TextStrokeTransparency = 0.15

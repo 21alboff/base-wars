@@ -509,7 +509,9 @@ corner(closeButton, 6)
 local bigMapFrame = make("Frame", { Name = "Map", BorderSizePixel = 0 }, big)
 local bigMap = newMapView(bigMapFrame, { big = true })
 local bigStrip = newStrip(big, "BigStrip")
--- откуда проценты: одна строка под картой
+-- под картой: прочность Цитаделей и сколько осталось до конца хода (с экрана боя они ушли вместе с большой плашкой)
+local baseLine = text(big, { Name = "Bases", Text = "", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left })
+-- откуда проценты: последняя строка
 local note = text(big, {
 	Text = "Проценты — доля силы на линии: здоровье бойцов × их урон",
 	TextSize = 11,
@@ -526,18 +528,24 @@ local function drawBig()
 	drawStrip(bigStrip)
 end
 
+local function covered()
+	return player:GetAttribute("ArmyCards") or player:GetAttribute("ShopOpen") or player:GetAttribute("SkillWindow")
+end
 local function setBig(open)
-	bigOpen = open and inMatch and not player:GetAttribute("ArmyCards") -- карта закрыла бы выбор армии, а у него идёт срок
+	-- карта закрыла бы выбор армии, а у него идёт срок; лавку и окно способности тоже не накрываем (отчёт dot 388)
+	bigOpen = open and inMatch and not covered()
 	bigGui.Enabled = bigOpen
 	if bigOpen then
 		drawBig()
 	end
 end
-player:GetAttributeChangedSignal("ArmyCards"):Connect(function()
-	if bigOpen and player:GetAttribute("ArmyCards") then
-		setBig(false)
-	end
-end)
+for _, attr in ipairs({ "ArmyCards", "ShopOpen", "SkillWindow" }) do
+	player:GetAttributeChangedSignal(attr):Connect(function()
+		if bigOpen and covered() then
+			setBig(false)
+		end
+	end)
+end
 miniClick.Activated:Connect(function()
 	setBig(not bigOpen)
 end)
@@ -577,9 +585,9 @@ local function layout()
 	layoutMode = compact and "phone" or (touch and "tablet" or "desktop")
 	placeMini()
 	setUnit(mini, layoutMode == "phone" and 1 or layoutMode == "tablet" and 1.5 or 1.75)
-	-- большая карта: в шапке название и полоса сил, ниже карта во всю ширину, под ней одна строка пояснения
+	-- большая карта: в шапке название и полоса сил, ниже карта во всю ширину, под ней прочность баз и строка пояснения
 	local W, H = a.X - 16, a.Y - 16
-	local title, foot = 38, 20
+	local title, foot = 38, 38
 	local mapH = math.floor(math.min(H - title - foot, (W - 24) / ASPECT, 460))
 	local mapW = math.floor(mapH * ASPECT)
 	local panelW = mapW + 24
@@ -592,8 +600,9 @@ local function layout()
 	bigTitle.Size = UDim2.fromOffset(100, title - 2)
 	bigStrip.button.Position = UDim2.fromOffset(150, 6)
 	bigStrip.button.Size = UDim2.fromOffset(panelW - 150 - 56, 26)
-	note.Position = UDim2.fromOffset(14, title + mapH + 2)
-	note.Size = UDim2.fromOffset(mapW, foot - 4)
+	baseLine.TextSize = compact and 11 or 13
+	baseLine.Position, baseLine.Size = UDim2.fromOffset(14, title + mapH + 2), UDim2.fromOffset(mapW, 17)
+	note.Position, note.Size = UDim2.fromOffset(14, title + mapH + 19), UDim2.fromOffset(mapW, 16)
 end
 
 ------------------------------------------------------------------
@@ -626,12 +635,26 @@ local function clearDynamic()
 	end
 end
 
+local bases, phaseEnds = nil, 0 -- последнее состояние баз и когда кончится волна или передышка
+local function drawBases()
+	if not bigOpen or not bases then
+		return
+	end
+	local function share(hp, max)
+		return max and max > 0 and math.ceil(math.clamp((hp or 0) / max, 0, 1) * 100) or 0
+	end
+	local left = math.max(0, math.ceil(phaseEnds - os.clock()))
+	baseLine.Text = string.format("Цитадели: мы %d%%, враг %d%% · %s %d с", share(bases.myHp, bases.myMaxHp),
+		share(bases.enemyHp, bases.enemyMaxHp), bases.phase == "pause" and "ход через"
+			or bases.wave and bases.wave == bases.waves and "конец хода через" or "волна через", left)
+end
 local intelFor = nil -- номер матча, для которого принимаем сводки
 StateEvent.OnClientEvent:Connect(function(s)
 	-- уведомление без фазы (только сообщение) не меняет, идёт ли матч
 	local nowIn = inMatch
 	if s.phase ~= nil then
 		nowIn = s.phase ~= "ended"
+		bases, phaseEnds = s, os.clock() + (s.timeLeft or 0)
 	end
 	if s.matchId and s.matchId ~= matchId then
 		matchId = s.matchId
@@ -677,6 +700,7 @@ IntelEvent.OnClientEvent:Connect(function(b, forMatch)
 end)
 
 RunService.Heartbeat:Connect(function(dt)
+	drawBases()
 	if intel and gui.Enabled then
 		if miniFrame.Visible then
 			glideFronts(mini, dt)
