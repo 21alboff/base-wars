@@ -1102,7 +1102,7 @@ local function adviseBehind(m)
 			end
 			-- общая строка хода: иначе весь бой висело бы «Передышка». Совет у каждого свой: по его карману
 			-- и уровню героя (отчёт dot 242), виден, пока общую строку не сменило другое событие
-			local common = "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
+			local common = "Ход " .. m.turn .. " начался. Зачищайте лагеря и несите золото в казну."
 			m.messages[side] = common
 			local n = m.news[side][#m.news[side]].n
 			local pockets = 0
@@ -1147,7 +1147,7 @@ local function playMatch(m)
 	m.advice = {} -- [игрок] = { instead, n, text }: личный совет вместо общей строки instead (её номер в m.news — n)
 	for side = 1, 2 do
 		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
-		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."
+		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте лагеря и несите золото в казну у алтаря."
 	end
 	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0

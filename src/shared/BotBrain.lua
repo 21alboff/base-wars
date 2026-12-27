@@ -588,7 +588,7 @@ function BotBrain.new(Config, HeroLevels)
 		if bot.path then
 			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and "несёт золото") or "бежит к линии"
 		end
-		return ({ farm = "бьёт кэмп", deposit = "сдаёт золото", cannon = "за пушкой", fortify = "укрепляет башню", idle = "отдыхает" })[t.kind] or t.kind
+		return ({ farm = "бьёт лагерь", deposit = "сдаёт золото", cannon = "за пушкой", fortify = "укрепляет башню", idle = "отдыхает" })[t.kind] or t.kind
 	end
 
 	------------------------------------------------------------------
