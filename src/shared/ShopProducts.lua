@@ -19,7 +19,10 @@ return {
 	base_Pirates = 0,
 	stone = 0,
 	elixir = 0,
-	-- наборы (Economy.Sets): номера вписывать только после ответа ilias о составе и ценах
+	-- печати (Economy.SealPacks) и наборы (Economy.Sets): номера вписывать только после ответа ilias о составе и ценах
+	seals_100 = 0,
+	seals_500 = 0,
+	seals_1500 = 0,
 	set_arena = 0,
 	set_base = 0,
 	set_all = 0,

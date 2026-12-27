@@ -7730,8 +7730,9 @@ if SCENARIO == "ui" then
 	do -- наборы ещё не продаются (номера 0), но вкладку проверяем так, будто номера вписаны
 		local products = require("ShopProducts")
 		products.set_arena, products.set_base, products.set_all = 9101, 9102, 9103
+		products.seals_100, products.seals_500, products.seals_1500 = 9104, 9105, 9106
 		rawset(game:GetService("MarketplaceService"), "GetProductInfo", function(_, id)
-			return { PriceInRobux = ({ [9101] = 199, [9102] = 249, [9103] = 499 })[id] }
+			return { PriceInRobux = ({ [9101] = 199, [9102] = 249, [9103] = 499, [9104] = 49, [9105] = 199, [9106] = 559 })[id] }
 		end)
 	end
 	require("LobbyShopUI")
@@ -8651,7 +8652,7 @@ if SCENARIO == "ui" then
 				asked = id
 			end)
 			for _, row in ipairs(find("LobbyShop", "List"):GetChildren()) do
-				if string.sub(row.Name, 1, 4) == "Set_" and row.Visible then
+				if (string.sub(row.Name, 1, 4) == "Set_" or string.sub(row.Name, 1, 5) == "Pack_") and row.Visible then
 					rows += 1
 					asked = nil
 					finger(row.Robux, "купить " .. row.Name, 36)
@@ -8666,7 +8667,34 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
-			if rows ~= #require("Economy").Sets then
+			-- живые обложки: на обычной и лёгкой графике идут без ошибок, у каждого слоя есть картинка, повёрнутых слоёв нет (рамка их не обрежет)
+			local SetCover, Lite = require("SetCover"), require("LiteMode")
+			local isOn = Lite.isOn
+			for _, one in ipairs({ require("Economy").Sets, require("Economy").SealPacks }) do
+				for _, set in ipairs(one) do
+					for _, lite in ipairs({ true, false }) do
+						Lite.isOn = function()
+							return lite
+						end
+						local parts = {}
+						for i = 1, #(set.parts or { 1 }) do
+							parts[i] = { stage = "Dummy", icon = "seal" }
+						end
+						local cover = SetCover.new(find("LobbyShop", "List"), set.cover, { Size = UDim2.fromOffset(238, 165) }, parts)
+						for t = 0, 12, 0.4 do
+							cover.step(50 + t)
+						end
+						for _, layer in ipairs(cover.frame:GetChildren()) do
+							if (layer.Rotation or 0) ~= 0 or layer.ClassName == "ImageLabel" and (layer.Image or "") == "" then
+								bad("обложка " .. set.id .. ": слой " .. layer.Name)
+							end
+						end
+						cover.destroy()
+					end
+				end
+			end
+			Lite.isOn = isOn
+			if rows ~= #require("Economy").Sets + #require("Economy").SealPacks then
 				bad("наборов на вкладке: " .. rows)
 			end
 		end
