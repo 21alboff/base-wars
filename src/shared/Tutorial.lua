@@ -61,7 +61,7 @@ M.STEPS = {
 		pickTouch = "Выберите одну способность: она до конца боя.",
 		pc = "Нажмите Q рядом с врагами — это ваша первая способность.",
 		pad = "Нажмите L1 рядом с врагами — это ваша первая способность.",
-		touch = "Нажмите верхнюю кнопку слева от «Удара» — первая способность.",
+		touch = "Нажмите обведённую кнопку слева от «Удара» — первая способность.",
 		touchTarget = "skillQ",
 	},
 	deposit = {
@@ -129,13 +129,19 @@ M.STEPS = {
 		touch = "Передышка {pause} с: золото уйдёт в казну само, выберите решение.",
 		button = "Понятно",
 	},
+	-- вместо похода в лес и к пушкам, пока ворота замка закрыты (отчёт dot 398)
+	rest = {
+		title = "Ворота закрыты",
+		text = "Идёт передышка, ворота откроются с началом хода. Пока загляните в магазин или посмотрите карту.",
+		touch = "Они откроются с началом хода. Пока загляните в магазин.",
+	},
 	skillF = {
 		title = "Вторая способность",
 		pick = "Открылась вторая способность. Нажмите на сияющий круг уровня внизу, затем на светящуюся способность.",
 		pickTouch = "Коснитесь сияющего круга уровня, затем светящейся способности.",
 		pc = "Открылась вторая способность: клавиша F. На 5 уровне откроется третья, она работает сама.",
 		pad = "Открылась вторая способность: кнопка R1. На 5 уровне откроется третья, она работает сама.",
-		touch = "Вторая способность — нижняя кнопка слева от «Удара».",
+		touch = "Вторая способность — обведённая кнопка слева выше «Удара».",
 		touchTarget = "skillW",
 	},
 	shop = {
@@ -373,7 +379,8 @@ function M.pick(snap, done, dropped)
 		-- Лавка — после первого взноса и с пустым карманом: гоблин стоит у того же алтаря, а с золотом сначала казна.
 		-- Осколки приходят раньше, чем сервер засчитает лагерь, поэтому holdDeposit тут мало (мелькала на 2 секунды)
 		local early = id == "shop" and (not done.deposit or (snap.pocket or 0) > 0)
-		if not done[id] and not dropped[id] and not early and M.triggered(id, snap)
+		local shut = id == "defense" and snap.phase == "pause" -- башня и пушка за воротами
+		if not done[id] and not dropped[id] and not early and not shut and M.triggered(id, snap)
 			and (not holdDeposit or M.URGENT[id]) then
 			if id == "defense" and snap.cannon == false then
 				return "fortify"
@@ -386,6 +393,8 @@ function M.pick(snap, done, dropped)
 			local hunt = id == "move" or id == "fight" or id == "grow" or id == "deposit" and broke
 			if hunt and snap.carry then
 				return "carry" -- золото могла дать и башня: полоса и стрелка вместе зовут к казне
+			elseif hunt and snap.phase == "pause" and (snap.pocket or 0) <= 0 then
+				return "rest"
 			elseif hunt and snap.campsEmpty then
 				return (snap.pocket or 0) > 0 and "deposit" or snap.strong and "strong" or "regrow"
 			end

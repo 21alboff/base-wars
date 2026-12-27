@@ -10937,9 +10937,9 @@ if SCENARIO == "ui" then
 				step("strong", "camp3")
 				hrp.Position = Vector3.new(cx, 3, cz) -- стоит у пустых волков, до голема 42 стада
 				say("pause") -- ворота закрыты: стрелки в лес нет, срок шага стоит
-				step("strong", false)
+				step("rest", false)
 				pass(40)
-				step("strong", false)
+				step("rest", false)
 				say("battle")
 				pass(20)
 				step("strong", "camp3")
@@ -10984,6 +10984,41 @@ if SCENARIO == "ui" then
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)
+			do -- подпись и стрелка у окна выбора не уходят за экран
+				local panel, ring = find("BattleUI", "ChoicePanel"), find("TutorialUI", "TutorialRing")
+				local line, screen = panel:FindFirstChild("Focus"), find("TutorialUI", "TutorialRing").Parent
+				local open, keepSizes = panel.Visible, {}
+				panel.Visible = true
+				for _, o in ipairs({ panel, line }) do -- заглушка места не считает
+					keepSizes[o] = { o.AbsolutePosition, o.AbsoluteSize }
+					local x, y, w, h = rect(o)
+					o.AbsolutePosition, o.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+				end
+				keepSizes[screen] = { screen.AbsolutePosition, screen.AbsoluteSize }
+				screen.AbsoluteSize = Vector2.new(sz[1], sz[2])
+				rs.RenderStepped:__fire(1 / 30)
+				local caption, arrow = nil, nil
+				for _, d in ipairs(ring:GetChildren()) do
+					if d.ClassName == "TextLabel" then
+						if d.Text == "▼" then arrow = d else caption = d end
+					end
+				end
+				if not shown(ring) or not shown(caption) then
+					bad("урок, шаг choice: окно не обведено или без подписи")
+				else
+					local low = ring.Position.Y.Offset + caption.Position.Y.Scale * ring.Size.Y.Offset + caption.Position.Y.Offset + caption.Size.Y.Offset
+					if low > sz[2] then
+						bad("урок, шаг choice: подпись ниже экрана, " .. low)
+					end
+					if arrow.Visible and ring.Position.Y.Offset < 48 then
+						bad("урок, шаг choice: стрелка выше экрана")
+					end
+				end
+				for o, k in pairs(keepSizes) do
+					o.AbsolutePosition, o.AbsoluteSize = k[1], k[2]
+				end
+				panel.Visible = open
+			end
 			-- решение приняли за игрока: урок ждёт следующего, а совет про лес в это время приходит
 			do
 				local matches = fakeProfile.stats.matches

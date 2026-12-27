@@ -191,6 +191,11 @@ do
 	check(at(paid, { campsEmpty = true, strong = true }) == "strong", "ближние пусты, голем по силам — к нему")
 	check(at(paid, { towerHurt = true, cannon = true }) == "defense" and at(paid, { towerHurt = true, cannon = false }) == "fortify",
 		"свободной пушки нет — только укрепить башню")
+	local hurt = { phase = "pause", towerHurt = true, cannon = true, campsEmpty = true, strong = true }
+	local paused = { intro = true, move = true, fight = true, deposit = true, skill = true, pause = true }
+	check(at(paused, hurt) == "rest" and at({ intro = true, pause = true }, { phase = "pause" }) == "rest", "передышка: за ворота не зовём")
+	check(at(paused, { phase = "pause", pocket = 5, campsEmpty = true }) == "deposit", "передышка: золото на руках — в казну")
+	check(T.target("rest", true) == nil and utf8.len(T.text("rest", true)) <= 75, "«Ворота закрыты»: без стрелки и коротко")
 	check(T.isEvent("fortify"), "«Укрепите башню» уходит по времени, как «Защитите башню»")
 	for level = 3, #Config.Creeps.levels do
 		check(utf8.len(T.text("strong", true, { camp = level, name = Config.Creeps.levels[level].name })) <= 75, "«Лагерь по силам» коротко: " .. level)
