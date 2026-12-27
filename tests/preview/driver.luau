@@ -3454,8 +3454,8 @@ if SCENARIO == "lobby" then
 		end
 	end)
 	at(75, function()
-		local said = last("State", A, function(d) return string.find(d.message or "", "Осадный натиск. Урон по зданиям: теперь 1. В бой едут осадные орудия.", 1, true) ~= nil end)
-		check("новость об уровне называет новых бойцов", said ~= nil)
+		local said = last("State", A, function(d) return string.find(d.message or "", "Осадный натиск. Урон по зданиям: теперь 1.", 1, true) ~= nil end)
+		check("новость об уровне называет решение и очки", said ~= nil)
 		check("решение Ани посчитано за ней", last("State", A).votes == 1)
 		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
 	end)
@@ -3503,6 +3503,17 @@ if SCENARIO == "lobby" then
 		end
 		check("бот зачистил свои кэмпы в мире (" .. cleared .. ")", cleared >= 1)
 		check("кэмпы, зачищенные ботом, в мире пусты", match)
+		-- новые бойцы названы, когда вышли с волной, а не вместе с уровнем армии (отчёт dot 374)
+		local level, fielded
+		for i, f in ipairs(__FIRED) do
+			if f.remote == "State" and f.player == A and f.data.army then
+				level = level or f.data.army.level == 2 and f.data.wave or nil
+				for _, item in ipairs(f.data.news or {}) do
+					fielded = fielded or item.text == "У нас в бою осадные орудия!" and f.data.wave or nil
+				end
+			end
+		end
+		check("орудия названы с волной, в которой вышли (" .. tostring(level) .. ", " .. tostring(fielded) .. ")", level ~= nil and fielded == level + 1)
 	end)
 	at(150, function()
 		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
@@ -9577,21 +9588,14 @@ if SCENARIO == "ui" then
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря.")
 				end
-				local advice = Advice.new(Cfg, require("Army").new(Cfg))
 				for lv, level in pairs(Cfg.Army.levels) do
-					for i, opt in pairs(level.options or {}) do
-						-- что впервые выходит в бой: при всех прошлых решениях одного вида берём самую длинную строку
-						local arrival = ""
-						for k = 1, 3 do
-							local text = advice.arrival(advice.stateOf(lv, string.rep(tostring(k), lv - 2) .. i))
-							if text and #text >= #arrival then
-								arrival = " " .. text
-							end
-						end
-						table.insert(long, string.format("Армия получила %d уровень: %s. %s: теперь 8.%s", lv, opt.name, Advice.SCALES[opt.scale].name, arrival))
-						table.insert(long, string.format("Армия врага: %d уровень. %s: теперь 8.%s", lv, Advice.SCALES[opt.scale].name, arrival))
+					for _, opt in pairs(level.options or {}) do
+						table.insert(long, string.format("Армия получила %d уровень: %s. %s: теперь 8.", lv, opt.name, Advice.SCALES[opt.scale].name))
+						table.insert(long, string.format("Армия врага: %d уровень. %s: теперь 8.", lv, Advice.SCALES[opt.scale].name))
 					end
 				end
+				-- больше трёх новых видов бойцов сразу бывает, только если армия перескочила несколько уровней
+				table.insert(long, "У врага в бою тяжёлая конница, осадные орудия и тяжёлые стрелки!")
 				local header = find("BattleUI", "Header")
 				local line = header:FindFirstChildOfClass("TextLabel")
 				local os0, ahead = os, 0
@@ -9659,6 +9663,26 @@ if SCENARIO == "ui" then
 					send({ first, second })
 					if not shown(line) or line.Text ~= second.text then
 						bad("телефон: вторая новость пропала после окна решения")
+					end
+					-- и под лавкой гоблина часы новости стоят (отчёт dot 376)
+					ahead += 20
+					local third = { n = 13, text = long[3] }
+					send({ first, second, third })
+					ahead += 2
+					send({ first, second, third })
+					localPlayer:SetAttribute("ShopOpen", true)
+					send({ first, second, third })
+					ahead += 15
+					send({ first, second, third })
+					localPlayer:SetAttribute("ShopOpen", nil)
+					send({ first, second, third })
+					if not shown(line) or line.Text ~= third.text then
+						bad("телефон: новость прошла под лавкой")
+					end
+					ahead += 3.5
+					send({ first, second, third })
+					if shown(line) then
+						bad("телефон: новость после лавки висит дольше срока")
 					end
 				end
 				for _, text in ipairs(long) do
@@ -9916,11 +9940,12 @@ if SCENARIO == "ui" then
 		local function armyBanners(rows)
 			local Fit, rs = require("UiFit"), game:GetService("RunService")
 			table.insert(rows, { find("BattleMap", "MiniMap"), "мини-карта" })
-			local function army(mine, theirs)
-				State:__fire({ phase = "battle", matchId = 78, turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
-					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Армия врага: 8 уровень. Урон по зданиям: теперь 5. В бой идут гиганты!",
+			local matchNow = 78
+			local function army(mine, theirs, picks)
+				State:__fire({ phase = "battle", matchId = matchNow, turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Армия врага: 8 уровень. Урон по зданиям: теперь 5.",
 					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, enemyArmyLevel = theirs,
-					army = { level = mine, pickLine = string.rep("1", mine - 1), power = 1.1, treasury = 40, nextPrice = 120 } })
+					army = { level = mine, pickLine = string.rep("1", mine - 2) .. (picks or "1"), power = 1.1, treasury = 40, nextPrice = 120 } })
 			end
 			for name, to in pairs({ ArmyUp = { 8, 7 }, EnemyArmy = { 7, 8 } }) do
 				local was = task.delay
@@ -9929,6 +9954,7 @@ if SCENARIO == "ui" then
 						f(...)
 					end
 				end
+				matchNow += 1 -- новый матч: надпись о враге не ждёт праздника из прошлой проверки
 				army(7, 7)
 				for _, old in ipairs(pg.GameFX:GetChildren()) do -- надписи прошлых проверок: task.delay здесь не идёт, сами не гаснут
 					old:Destroy()
@@ -9957,6 +9983,22 @@ if SCENARIO == "ui" then
 				end
 				rs.RenderStepped:__fire(1 / 30)
 			end
+			-- два уровня подряд: надпись одна, о последнем, и с тем решением, которое взяли, а не со своим голосом
+			army(7, 7)
+			army(8, 8, "2")
+			army(9, 8, "3")
+			local kids = pg.GameFX:GetChildren()
+			local said = ""
+			for _, l in ipairs(kids[1] and kids[1]:GetChildren() or {}) do
+				said ..= l.ClassName == "TextLabel" and l.Text .. "|" or ""
+			end
+			if #kids ~= 1 or not string.find(said, "9 УРОВЕНЬ", 1, true) or not string.find(said, "Последний рубеж", 1, true) then
+				bad("два уровня армии подряд: надписей " .. #kids .. ", " .. said)
+			end
+			for _, old in ipairs(kids) do
+				old:Destroy()
+			end
+			rs.RenderStepped:__fire(1 / 30)
 		end
 		-- Лагерь рядом: подсказка лагеря и строка вожака стоят под верхней плашкой, друг на друга и на кнопки не ложатся
 		do
@@ -10974,6 +11016,20 @@ if SCENARIO == "ui" then
 				skip(2)
 				if shown(find("SkillsUI", "Up_W")) then
 					bad(cls .. ": новый уровень сам зажёг способности")
+				end
+				-- пока шар не нажать (выбор армии, лавка), приглашение ждёт и потом возвращается (отчёт dot 376)
+				for _, block in ipairs({ "ShopOpen", "ArmyChoosing" }) do
+					local tip = find("SkillsUI", "OrbTip")
+					local was = shown(tip)
+					localPlayer:SetAttribute(block, true)
+					skip(0.1)
+					skip(20)
+					local under = shown(tip)
+					localPlayer:SetAttribute(block, nil)
+					skip(0.1)
+					if not was or under or not shown(tip) then
+						bad(string.format("%s: приглашение шара сгорело (%s): %s %s %s", cls, block, tostring(was), tostring(under), tostring(shown(tip))))
+					end
 				end
 				if shown(window) then
 					bad(cls .. ": новый уровень открыл окно сам")
@@ -12366,6 +12422,22 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
 	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	-- фраза над героем стоит, пока её читают; короткие надписи прежние (отчёт dot 376)
+	do
+		local Note = require("NoteText")
+		local body = Instance.new("Part")
+		body.CFrame, body.Parent = CFrame.new(0, 5, 0), workspace
+		check(not Note.show(Vector3.new(0, 8, 0), "куплено", Color3.new(1, 1, 1), body) and body:FindFirstChild("NoteText") == nil, "короткая надпись стала фразой")
+		for _, text in ipairs({ "не хватает реликвий", "Передышка: ворота закрыты до начала хода" }) do
+			check(Note.show(Vector3.new(0, 8, 0), text, Color3.new(1, 1, 1), body) and Note.time(text) >= 2.5, "фраза гаснет раньше, чем её прочтут: " .. text)
+		end
+		local n = 0
+		for _, c in ipairs(body:GetChildren()) do
+			n += c.Name == "NoteText" and 1 or 0
+		end
+		check(n == 1, "фразы над героем легли друг на друга: " .. n)
+		body:Destroy()
+	end
 	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)
 	do
 		require("GoblinLife")

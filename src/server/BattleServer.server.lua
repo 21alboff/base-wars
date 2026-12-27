@@ -18,7 +18,6 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
-local armyNews = ArmyAdvice.new(Config, Army)
 local GateLift = require(Shared:WaitForChild("GateLift"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
@@ -849,19 +848,17 @@ local function processArmy(m)
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
 			m.scales = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) } -- очки действуют сразу на всю армию
 			local points = m.scales[side][opt.scale]
-			local arrival = armyNews.arrival(st) -- «В бой идут гиганты!»: игрок в лесу и сам может не заметить (отчёт dot 360)
-			arrival = arrival and " " .. arrival or ""
 			if m.players[side] and dispute then
 				-- напарники выбрали разное: сказать, почему взяли это решение
 				m.messages[side] = text .. (dispute.who
 					and string.format(" Голоса разошлись, решает больший вклад: %s, %s против %s.", dispute.who.DisplayName, ArmyAdvice.gold(dispute.given), ArmyAdvice.gold(dispute.other))
 					or " Голоса разошлись, вклад равный: взяли карточку левее.")
 			elseif m.players[side] then
-				m.messages[side] = string.format("%s %s: теперь %d.%s", text, ArmyAdvice.SCALES[opt.scale].name, points, arrival)
+				m.messages[side] = string.format("%s %s: теперь %d.", text, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 			local enemy = 3 - side
 			if m.players[enemy] then
-				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.%s", st.level, ArmyAdvice.SCALES[opt.scale].name, points, arrival)
+				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.", st.level, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 		end
 	end
@@ -974,6 +971,17 @@ local function spawnWaves(m)
 		processArmy(m)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
+	end
+	-- новый вид бойцов вышел в бой: игрок в лесу и сам может не заметить (отчёт dot 360)
+	m.seenUnits = m.seenUnits or { {}, {} }
+	for side = 1, 2 do
+		local names = ArmyAdvice.arrived(m.units, side, m.seenUnits[side])
+		if names and m.players[side] then
+			m.messages[side] = "У нас в бою " .. names .. "!"
+		end
+		if names and m.players[3 - side] then
+			m.messages[3 - side] = "У врага в бою " .. names .. "!"
+		end
 	end
 	markFresh(m)
 	berserkSparks(m)
@@ -2077,7 +2085,9 @@ local function dropFromMatch(m, player, stillOnline)
 		player:SetAttribute("MatchSlot", nil)
 		player:SetAttribute("HornOpen", nil)
 		player:SetAttribute("CD_Horn", nil)
-		Heroes.dismissSummons(player)
+		-- Тот же сброс, что в конце матча: предметы, зелья, уровень и скелеты в лобби и на Арену не уходят (отчёты dot 366, 375).
+		-- Опыт и осколки для бота на его месте уже записаны в left; золото на поле остаётся остальным
+		Heroes.resetGold({ player }, true)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true

@@ -484,6 +484,7 @@ local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
 ------------------------------------------------------------------
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local Numbers = require(script.Parent:WaitForChild("DamageNumbers"))
+local NoteText = require(script.Parent:WaitForChild("NoteText")) -- длинная фраза над героем: стоит, пока её читают
 local drawn = setmetatable({}, { __mode = "k" }) -- [цель] = до какого времени ждём ответа сервера на уже нарисованный удар
 local swingSign = 1
 local lastFeel = -math.huge
@@ -1348,7 +1349,10 @@ HitEvent.OnClientEvent:Connect(function(data)
 			y += 1.5
 		end
 		if data.note then
-			floatingText(data.position + Vector3.new(0, y, 0), tostring(data.note), Color3.fromRGB(150, 255, 150), true)
+			local at, color = data.position + Vector3.new(0, y, 0), Color3.fromRGB(150, 255, 150)
+			if not NoteText.show(at, tostring(data.note), color, root) then
+				floatingText(at, tostring(data.note), color, true)
+			end
 		end
 		return
 	end

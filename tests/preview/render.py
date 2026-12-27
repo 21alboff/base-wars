@@ -102,6 +102,7 @@ MODULES = {
     "DamageJuice": "src/shared/DamageJuice.lua",
     "HealthJuice": "src/client/HealthJuice.lua",
     "DamageNumbers": "src/client/DamageNumbers.lua",
+    "NoteText": "src/client/NoteText.lua",
     "HealShow": "src/client/HealShow.client.lua",
     "ArmyBars": "src/client/ArmyBars.client.lua",
     "CreepBars": "src/client/CreepBars.client.lua",

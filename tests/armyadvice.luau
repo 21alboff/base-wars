@@ -38,21 +38,30 @@ check(v.options[3].facts == "Урон врага: 4" and v.options[3].alarm, "п
 check(v.options[2].facts == "Башни врага: 50%", v.options[2].facts)
 check(v.focus == "Враг сильнее всего развил урон по врагам: 4", v.focus)
 check(A.view(2, A.stateOf(1, ""), nil).focus == "Враг ещё ничего не усилил", "в начале матча")
--- Кто впервые вышел в бой: по одному разу за матч, при любых решениях
-for _, picks in ipairs({ "11111111", "22222222", "33333333", "12312312" }) do
-	local count = {}
-	for lv = 2, Army.maxLevel() do
-		local text = A.arrival(A.stateOf(lv, string.sub(picks, 1, lv - 1)))
-		if text then
-			count[text] = (count[text] or 0) + 1
-			check(count[text] == 1, picks .. ": дважды «" .. text .. "»")
-		end
-		check((text == "В бой идут гиганты!") == (lv == 8), picks .. ": гиганты на 8 уровне, а не на " .. lv)
+-- Кто впервые вышел в бой: каждый вид назван один раз за матч, при любых решениях
+local function field(level, picks)
+	local units = Army.wave(A.stateOf(level, string.sub(picks, 1, level - 1)), 1)
+	for _, u in ipairs(units) do
+		u.side, u.wave = 1, true
 	end
-	check(count["В бой идёт конница."] == 1 and count["В бой идёт тяжёлая пехота."] == 1, picks .. ": конница и тяжёлая пехота названы")
+	return units
 end
-check(A.arrival(A.stateOf(9, "11111111"), 6) == "В бой идут гиганты!", "несколько уровней сразу: названы гиганты")
-check(A.arrival(A.stateOf(9, "11111111")) == nil, "нового нет: молчим")
+for _, picks in ipairs({ "11111111", "22222222", "33333333", "12312312" }) do
+	local seen, all = {}, ""
+	for lv = 1, Army.maxLevel() do
+		local units = field(lv, picks)
+		local names = ArmyAdvice.arrived(units, 1, seen) or ""
+		all ..= names .. ";"
+		check((string.find(names, "гиганты", 1, true) ~= nil) == (lv == 8), picks .. ": гиганты на 8 уровне, а не на " .. lv)
+		check(ArmyAdvice.arrived(units, 1, seen) == nil, picks .. ": второй раз молчим")
+	end
+	for _, name in ipairs({ "гиганты", "тяжёлая конница", "тяжёлая пехота", "тяжёлые стрелки" }) do
+		check(select(2, string.gsub(all, name, "")) == 1, picks .. ": «" .. name .. "» один раз: " .. all)
+	end
+end
+check(ArmyAdvice.arrived(field(8, "2222222"), 1, { Cavalry2 = true, Spear2 = true }) == "гиганты, осадные орудия и тяжёлые стрелки", "несколько сразу: самые заметные впереди")
+check(ArmyAdvice.arrived(field(8, "2222222"), 2, {}) == nil, "чужие бойцы не наши")
+check(ArmyAdvice.arrived({ { class = "Spear", look = 2, side = 1 } }, 1, {}) == nil, "защитники Рога не новые бойцы армии")
 
 -- 2 на 2: чьё решение возьмут при споре
 local short, long = ArmyAdvice.contest(20, 13.5)
