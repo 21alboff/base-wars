@@ -813,9 +813,9 @@ local function placeLeave()
 		leaveButton.AnchorPoint = Vector2.new(1, 0)
 		leaveButton.Position = UDim2.new(1, -10, 0, 116)
 	else
-		-- BattleMap на компьютере: снизу вверх отступ 10, график 80, карта 300 / ASPECT ≈ 157, полоса 28, зазоры по 6
+		-- BattleMap на компьютере: снизу вверх отступ 10, карта 300 / ASPECT ≈ 157, полоса 28, зазор 6
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
-		leaveButton.Position = UDim2.new(1, -10, 1, -293)
+		leaveButton.Position = UDim2.new(1, -10, 1, -207)
 	end
 end
 

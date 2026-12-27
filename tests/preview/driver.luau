@@ -9512,7 +9512,10 @@ if SCENARIO == "ui" then
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
-		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
+		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" } }
+		if pg.BattleMap:FindFirstChild("Graph", true) then
+			bad("график силы армий вернулся на экран") -- ilias попросил убрать
+		end
 		-- стрелок за пушкой видит другие линии: мини-карта на месте, открывает большую карту и ничего не закрывает
 		if touch then
 			local map = mapParts[1][1]

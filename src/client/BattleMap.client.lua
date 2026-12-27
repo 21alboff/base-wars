@@ -14,7 +14,7 @@
 -- Где стоит (сверено с остальным интерфейсом, телефон 640×360 в ландшафте):
 --   телефон  — мини-карта в левом верхнем углу 138×72, под ней полоса (UiFit.phoneTop);
 --   планшет  — полоса под шапкой по центру, мини-карта (8,120) 240×126;
---   компьютер — панель в правом нижнем углу 300 шириной: полоса, карта, график.
+--   компьютер — панель в правом нижнем углу 300 шириной: полоса и карта. Графика силы армий под картой нет: ilias попросил убрать.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -89,10 +89,6 @@ local mySide = 1
 local matchId = nil
 local inMatch = false
 local intel = nil -- последняя сводка (ArmyPower.unpack)
-local history = {} -- { мы, враг } раз в SAMPLE секунд
-local SAMPLE = 2
-local MAX_HISTORY = 900 -- 30 минут; дальше прореживаем вдвое
-local lastSample = 0
 
 -- Мировые X, Z -> доли карты (0..1). Своя база слева.
 local function toMap(x, z)
@@ -486,105 +482,15 @@ local function drawStrip(st)
 end
 
 ------------------------------------------------------------------
--- График силы за матч: две линии, наша синяя, вражеская красная
-------------------------------------------------------------------
-local GRAPH_POINTS = 40
-local function newGraph(frame)
-	local g = { frame = frame, segs = { {}, {} } }
-	frame.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
-	frame.BackgroundTransparency = 0.1
-	frame.ClipsDescendants = true
-	corner(frame, 6)
-	g.area = make("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(6, 18),
-		Size = UDim2.new(1, -12, 1, -34),
-	}, frame)
-	g.title = text(frame, { Text = "Сила армий", Size = UDim2.new(0.5, -6, 0, 16), Position = UDim2.fromOffset(6, 1), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
-	g.maxText = text(frame, { Size = UDim2.new(0.5, -6, 0, 16), Position = UDim2.new(0.5, 0, 0, 1), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(180, 180, 190) })
-	g.startText = text(frame, { Text = "начало", AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.new(0, 6, 1, -1), TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(170, 170, 180) })
-	g.nowText = text(frame, { Text = "сейчас", AnchorPoint = Vector2.new(1, 1), Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.new(1, -6, 1, -1), TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(170, 170, 180) })
-	make("Frame", { -- нулевая линия
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = Color3.fromRGB(90, 90, 100),
-		BorderSizePixel = 0,
-	}, g.area)
-	return g
-end
-
--- Средние по отрезкам истории: не больше GRAPH_POINTS точек на линию
-local function bucketed()
-	local n = #history
-	local count = math.min(n, GRAPH_POINTS)
-	local out = {}
-	for i = 1, count do
-		local a = math.floor((i - 1) * n / count) + 1
-		local b = math.max(a, math.floor(i * n / count))
-		local m, t = 0, 0
-		for j = a, b do
-			m += history[j][1]
-			t += history[j][2]
-		end
-		local k = b - a + 1
-		out[i] = { m / k, t / k }
-	end
-	return out
-end
-
-local function drawGraph(g)
-	local pts = bucketed()
-	local top = 1
-	for _, p in ipairs(pts) do
-		top = math.max(top, p[1], p[2])
-	end
-	top *= 1.1
-	g.maxText.Text = #pts > 0 and string.format("до %d", math.floor(top + 0.5)) or "ждём бой"
-	local w = g.area.AbsoluteSize.X
-	local h = g.area.AbsoluteSize.Y
-	local thick = 2
-	for line = 1, 2 do
-		local color = line == 1 and MINE or THEIRS
-		local segs = g.segs[line]
-		local used = 0
-		for i = 2, #pts do
-			local x1, x2 = (i - 2) / (#pts - 1) * w, (i - 1) / (#pts - 1) * w
-			local y1 = h - pts[i - 1][line] / top * h
-			local y2 = h - pts[i][line] / top * h
-			local dx, dy = x2 - x1, y2 - y1
-			used += 1
-			local f = segs[used]
-			if not f then
-				f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BorderSizePixel = 0, ZIndex = 2 + line }, g.area)
-				segs[used] = f
-			end
-			f.BackgroundColor3 = color
-			f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
-			f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + 1, thick)
-			f.Rotation = math.deg(math.atan2(dy, dx))
-			f.Visible = true
-		end
-		for i = used + 1, #segs do
-			segs[i].Visible = false
-		end
-	end
-	local minutes = #history * SAMPLE / 60
-	g.nowText.Text = minutes >= 1 and string.format("сейчас · %d мин", math.floor(minutes)) or "сейчас"
-end
-
-------------------------------------------------------------------
 -- Каркас: полоса и мини-карта (телефон, планшет) или панель справа внизу (компьютер)
 ------------------------------------------------------------------
 local strip = newStrip(gui, "PowerStrip")
 local miniFrame = make("Frame", { Name = "MiniMap", Active = false, BorderSizePixel = 0 }, gui)
 local mini = newMapView(miniFrame, {})
-local deskGraphFrame = make("Frame", { Name = "Graph", BorderSizePixel = 0, Visible = false }, gui)
-local deskGraph = newGraph(deskGraphFrame)
 -- на компьютере клик по мини-карте тоже открывает большую карту
 local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Visible = false }, miniFrame)
 
--- Большая карта с графиком
+-- Большая карта
 local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTransparency = 0.05, Active = true, BorderSizePixel = 0 }, bigGui)
 corner(big, 10)
 local bigTitle = text(big, { Text = "Карта боя", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -96, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
@@ -666,7 +572,6 @@ local function layout()
 	layoutMode = compact and "phone" or (touch and "tablet" or "desktop")
 	-- на телефоне карта выше зоны джойстика: касание открывает большую карту (полоса силы под ней тоньше пальца)
 	miniClick.Visible = layoutMode ~= "tablet"
-	deskGraphFrame.Visible = layoutMode == "desktop"
 	if layoutMode == "phone" then
 		-- верхняя полоса телефона (UiFit.phoneTop): карта в левом верхнем углу, выше зоны джойстика;
 		-- полоса силы под панелью армии, правее значка пассивного, до столбика умений
@@ -705,17 +610,14 @@ local function layout()
 		miniFrame.Position = UDim2.fromOffset(8, 120)
 		miniFrame.Size = UDim2.fromOffset(240, math.floor(240 / ASPECT + 0.5))
 	elseif layoutMode == "desktop" then
-		-- правый нижний угол: сверху вниз полоса 28, карта 300×157, график 80
+		-- правый нижний угол: сверху вниз полоса 28, карта 300×157
 		local W = 300
 		local mapH = math.floor(W / ASPECT + 0.5)
-		deskGraphFrame.AnchorPoint = Vector2.new(1, 1)
-		deskGraphFrame.Position = UDim2.new(1, -10, 1, -10)
-		deskGraphFrame.Size = UDim2.fromOffset(W, 80)
 		miniFrame.AnchorPoint = Vector2.new(1, 1)
-		miniFrame.Position = UDim2.new(1, -10, 1, -10 - 80 - 6)
+		miniFrame.Position = UDim2.new(1, -10, 1, -10)
 		miniFrame.Size = UDim2.fromOffset(W, mapH)
 		strip.button.AnchorPoint = Vector2.new(1, 1)
-		strip.button.Position = UDim2.new(1, -10, 1, -10 - 80 - 6 - mapH - 6)
+		strip.button.Position = UDim2.new(1, -10, 1, -10 - mapH - 6)
 		strip.button.Size = UDim2.fromOffset(W, 28)
 	end
 	setUnit(mini, layoutMode == "phone" and 1 or layoutMode == "tablet" and 1.5 or 1.75)
@@ -787,9 +689,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if s.matchId and s.matchId ~= matchId then
 		matchId = s.matchId
-		history = {}
 		intel = nil
-		lastSample = 0
 		intelFor = nil -- сводки прошлого матча, пришедшие с опозданием, отбрасываем до первой State нового
 		clearDynamic()
 	end
@@ -819,27 +719,12 @@ IntelEvent.OnClientEvent:Connect(function(b, forMatch)
 		return
 	end
 	intel = data
-	local now = os.clock()
-	if now - lastSample >= SAMPLE - 0.05 then
-		lastSample = now
-		table.insert(history, { data.total[mySide], data.total[3 - mySide] })
-		if #history > MAX_HISTORY then
-			local thin = {}
-			for i = 1, #history, 2 do
-				table.insert(thin, history[i])
-			end
-			history = thin
-		end
-	end
 	if not gui.Enabled then
 		return
 	end
 	drawStrip(strip)
 	if miniFrame.Visible then
 		drawDynamic(mini)
-	end
-	if deskGraphFrame.Visible then
-		drawGraph(deskGraph)
 	end
 	if bigOpen then
 		drawBig()
