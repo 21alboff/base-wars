@@ -468,8 +468,9 @@ local function refreshSlots()
 		if form and form[slot] then
 			cost = nil
 		end
-		ui.sub.Text = cost or SLOT_TITLE[slot]
-		ui.sub.Visible = not iconMode and sk ~= nil -- пока не выбрана, под картинкой и так «выберите вариант»
+		-- без цены (Лиходей) у Q и W подписи нет: «способность 1» не влезала под картинку, а номер ничего не говорит
+		ui.sub.Text = cost or (slot == "Q" or slot == "W") and "" or SLOT_TITLE[slot]
+		ui.sub.Visible = not iconMode and sk ~= nil and ui.sub.Text ~= "" -- пока не выбрана, под картинкой и так «выберите вариант»
 	end
 	if refreshBuff then
 		refreshBuff()
