@@ -15,7 +15,7 @@ local Levels = HeroLevels.new(Config)
 local Rules = LevelUpRules.new(Config, HeroLevels)
 local player = Players.LocalPlayer
 
-local XpShow = { frame = nil } -- frame — полоска опыта (ставит SkillsUI): туда летят шарики
+local XpShow = { frame = nil, tip = nil } -- frame — круг уровня, tip(доля) — точка дуги от его середины (ставит SkillsUI): туда летят шарики
 
 local function realXp()
 	return player:GetAttribute("XP") or 0

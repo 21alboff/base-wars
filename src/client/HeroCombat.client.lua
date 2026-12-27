@@ -1159,23 +1159,30 @@ local function setTouchTitle(name, title)
 		ContextActionService:SetTitle(name, title)
 	end
 end
-setTouchTitle("HeroAttack", "Удар")
--- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
--- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
+setTouchTitle("HeroAttack", "") -- на кнопке меч, слово лишнее
+-- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, вокруг него
+-- способности (SkillsUI), «Зелье» отдельно у правого края, «В казну» внизу по центру и только у казны (просьбы ilias).
 -- «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local HomeBaseRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HomeBaseRules"))
 local function placeTouchButton(name)
-	local b = UserInputService.TouchEnabled and UiFit.touchLayout(staminaGui)[name]
-	if not b then
+	if not UserInputService.TouchEnabled then
 		return
 	end
-	pcall(ContextActionService.SetPosition, ContextActionService, name, UDim2.new(1, b.x, 1, b.y))
+	local place, size
+	if name == "HeroDeposit" then
+		place, size = UiFit.depositButton()
+	else
+		local b = UiFit.touchLayout(staminaGui)[name]
+		place, size = UDim2.new(1, b.x, 1, b.y), b.size
+	end
+	pcall(ContextActionService.SetPosition, ContextActionService, name, place)
 	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
 	if ok and button then
-		button.Size = UDim2.fromOffset(b.size, b.size)
-		-- в лобби и на своей базе кнопок боя нет
-		button.Visible = HomeBaseRules.showCombatButton(name, player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"))
+		button.Size = UDim2.fromOffset(size, size)
+		-- в лобби и на своей базе кнопок боя нет, «В казну» — только с золотом у казны
+		button.Visible = HomeBaseRules.showCombatButton(name, player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"),
+			player:GetAttribute("AtTreasury") and (player:GetAttribute("Pocket") or 0) > 0)
 	end
 end
 
@@ -1196,7 +1203,7 @@ local function refreshPotionButton()
 		ContextActionService:UnbindAction("HeroPotion")
 	end
 	if potionBound then
-		setTouchTitle("HeroPotion", "Зелье ×" .. n)
+		setTouchTitle("HeroPotion", n > 1 and "×" .. n or "")
 	end
 end
 player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
@@ -1210,6 +1217,15 @@ local function placeTouchButtons()
 	end
 end
 UiFit.onResize(staminaGui, placeTouchButtons)
+player:GetAttributeChangedSignal("AtTreasury"):Connect(function()
+	if not player:GetAttribute("AtTreasury") and UiFit.isTouch() then
+		setDeposit(false) -- отошёл, не отпуская: кнопка пропала из-под пальца, отпускание не придёт
+	end
+	placeTouchButton("HeroDeposit")
+end)
+player:GetAttributeChangedSignal("Pocket"):Connect(function()
+	placeTouchButton("HeroDeposit")
+end)
 for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro", "MatchIntro" }) do -- показ босса и заставка матча прячут кнопки
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти

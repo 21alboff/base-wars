@@ -76,9 +76,9 @@ local function styleActionButtons()
 			button:SetAttribute("ThemeRole", "action")
 			-- серый кружок Roblox прячем (при нажатии Roblox меняет картинку, но не её прозрачность)
 			button.ImageTransparency = 1
-			button.BackgroundTransparency = 0.12
-			-- заливка с оттенком действия, как на выбранном макете: красная у зелья, золотая у казны
-			button.BackgroundColor3 = SIGIL and Theme.Colors.Plate:Lerp(RING[name] or color, 0.35) or color
+			-- тёмный прозрачный круг без ободка, как у способностей (выбор ilias 27.12.2026): вокруг «Удара» и так дуга здоровья
+			button.BackgroundTransparency = SIGIL and 0.55 or 0.12
+			button.BackgroundColor3 = SIGIL and Color3.fromRGB(11, 15, 18) or color
 			local ringColor = SIGIL and (RING[name] or color) or Theme.Colors.Gilt
 			local c = Instance.new("UICorner")
 			c.CornerRadius = UDim.new(1, 0)
@@ -90,8 +90,8 @@ local function styleActionButtons()
 			local s = Instance.new("UIStroke")
 			s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 			s.Color = ringColor -- печать в ободке: золотом у «Гербов рас», цвета действия у «Знаков»
-			s.Thickness = 3
-			s.Transparency = 0.1
+			s.Thickness = SIGIL and 2 or 3
+			s.Transparency = SIGIL and 1 or 0.1
 			s.Parent = button
 			-- рисованная иконка действия (стиль «Знаки»): над надписью, надпись остаётся снизу
 			local iconImage = SIGIL and Theme.icon(ACTION_ICONS[name])
@@ -103,8 +103,9 @@ local function styleActionButtons()
 				ic.Image = iconImage
 				ic.ScaleType = Enum.ScaleType.Fit
 				ic.AnchorPoint = Vector2.new(0.5, 0.5)
-				ic.Position = UDim2.fromScale(0.5, 0.4)
-				ic.Size = UDim2.fromScale(0.7, 0.7)
+				-- надпись под иконкой только у «В казну» и числа зелий, у «Удара» её нет
+				ic.Position = UDim2.fromScale(0.5, name == "HeroAttack" and 0.5 or 0.42)
+				ic.Size = UDim2.fromScale(0.66, 0.66)
 				-- кнопки боя Roblox рисует в общем порядке слоёв (ZIndexBehavior.Global): иконка с номером ниже кнопки
 				-- пряталась под её плашкой (снимок ilias: «Удар» без меча). Кнопка, выше иконка, ещё выше надпись.
 				ic.ZIndex = button.ZIndex + 1
@@ -115,7 +116,7 @@ local function styleActionButtons()
 						caption.AnchorPoint = Vector2.zero
 						caption.Position, caption.Size = UDim2.fromScale(-0.1, 0.64), UDim2.fromScale(1.2, 0.3)
 						caption.TextWrapped, caption.TextScaled = false, false
-						local function fitCaption() -- на телефоне «Зелье» и «В казну» по 48 и стоят вплотную: надписи не касаются
+						local function fitCaption() -- кнопка 48: надпись мельче
 							caption.TextSize = button.Size.X.Offset > 0 and button.Size.X.Offset < 52 and 11 or 12
 						end
 						button:GetPropertyChangedSignal("Size"):Connect(fitCaption)
@@ -144,7 +145,7 @@ local function styleActionButtons()
 			-- нажатие: ободок ярче, пока палец на кнопке
 			button.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
-					s.Color = Color3.new(1, 1, 1)
+					s.Color, s.Transparency = Color3.new(1, 1, 1), 0.2
 					if ring then
 						ring.ImageColor3 = Color3.fromRGB(255, 240, 200)
 					end
@@ -152,7 +153,7 @@ local function styleActionButtons()
 			end)
 			button.InputEnded:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
-					s.Color = ringColor
+					s.Color, s.Transparency = ringColor, SIGIL and 1 or 0.1
 					if ring then
 						ring.ImageColor3 = Color3.new(1, 1, 1)
 					end

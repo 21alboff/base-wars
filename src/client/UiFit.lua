@@ -29,31 +29,27 @@ local function areaOf(gui)
 end
 UiFit.area = areaOf
 
--- Кнопки героя на сенсорном экране, справа внизу: отступы x, y от правого нижнего угла и сторона квадрата.
+-- Кнопки героя на сенсорном экране, справа внизу: «Удар», а вокруг него по кругу, против часовой стрелки снизу слева:
+-- круг уровня, Q, W, ультимейт и Рог, пока он открыт (вариант «Колесо» 27.12.2026). Большой палец лежит на «Ударе» и дотягивается до всего.
+-- Отдельно от способностей (просьба ilias): зелье у правого края; «В казну» внизу по центру экрана, только у казны (UiFit.depositButton). x, y — левый верхний угол кнопки от правого нижнего угла экрана.
 -- Прыжок ставит сам Roblox: на экране, у которого меньшая сторона до 500 пикселей, 70 в точке (-95, -90),
--- на большом (планшет) 120 в точке (-170, -140). «Удар» — слева от прыжка, «Зелье» и «В казну» — над ними,
--- умения Q и W — столбиком слева от «Удара» (W напротив «Удара», Q над W). Рог виден, только
--- когда он открыт. Ставят их HeroCombat, SkillsUI и HornUI, проверяет раскладку тест ui.
-UiFit.SKILL_GAP = 6
-local SMALL = {
-	HeroAttack = { x = -170, y = -150, size = 72 },
-	-- над «Ударом» три кнопки в ряд; ряд ниже поставить нельзя, а выше на экране высотой 264 места нет, поэтому по 48
-	HeroUlt = { x = -172, y = -222, size = 48 },
-	HeroPotion = { x = -120, y = -222, size = 48 },
-	HeroDeposit = { x = -68, y = -222, size = 48 },
-	HeroHorn = { x = -92, y = -160, size = 56 }, -- между «В казну» и прыжком
-	jump = { x = -95, y = -90, size = 70 },
-	skill = 56,
-}
-local LARGE = {
-	HeroAttack = { x = -262, y = -124, size = 84 },
-	HeroUlt = { x = -168, y = -272, size = 60 }, -- над «Зельем»
-	HeroPotion = { x = -168, y = -206, size = 60 },
-	HeroDeposit = { x = -104, y = -206, size = 60 },
-	HeroHorn = { x = -104, y = -304, size = 60 }, -- над полоской опыта
-	jump = { x = -170, y = -140, size = 120 },
-	skill = 64,
-}
+-- на большом (планшет) 120 в точке (-170, -140). Ставят кнопки HeroCombat, SkillsUI и HornUI, проверяет раскладку тест ui.
+-- ring — диаметр дуги здоровья вокруг «Удара».
+local function wheel(o)
+	local t = { jump = o.jump, ring = o.ring, HeroAttack = { x = o.x - o.size / 2, y = o.y - o.size / 2, size = o.size } }
+	for name, b in pairs(o.around) do -- угол от правой стороны против часовой стрелки, сторона кнопки, сдвиг от круга
+		local a, r = math.rad(b[1]), o.r + (b[3] or 0)
+		t[name] = { x = math.floor(o.x + r * math.cos(a) - b[2] / 2 + 0.5), y = math.floor(o.y - r * math.sin(a) - b[2] / 2 + 0.5), size = b[2] }
+	end
+	t.HeroPotion = o.potion
+	return t
+end
+local SMALL = wheel({ x = -134, y = -114, size = 72, r = 90, ring = 90, jump = { x = -95, y = -90, size = 70 }, around = {
+	Level = { 225, 56 }, Q = { 183, 54 }, W = { 143, 54 }, HeroUlt = { 103, 54 }, HeroHorn = { 63, 54 },
+}, potion = { x = -60, y = -206, size = 48 } })
+local LARGE = wheel({ x = -222, y = -130, size = 84, r = 104, ring = 104, jump = { x = -170, y = -140, size = 120 }, around = {
+	Level = { 222, 72 }, Q = { 181, 60 }, W = { 144, 60 }, HeroUlt = { 107, 60 }, HeroHorn = { 70, 60 },
+}, potion = { x = -80, y = -276, size = 60 } })
 function UiFit.smallJump(gui) -- маленькая кнопка прыжка Roblox: телефон, а не планшет
 	local a = areaOf(gui)
 	return math.min(a.X, a.Y) <= 500
@@ -61,26 +57,13 @@ end
 function UiFit.touchLayout(gui)
 	return UiFit.smallJump(gui) and SMALL or LARGE
 end
--- Место ультимейта на телефоне и планшете: x, y от правого нижнего угла экрана и сторона круглой кнопки
-function UiFit.ultButton(gui)
-	local b = UiFit.touchLayout(gui).HeroUlt
-	return b.x, b.y, b.size
+-- «В казну»: внизу по центру, видна, только пока герой с золотом стоит у казны своей базы (HeroCombat)
+function UiFit.depositButton()
+	return UDim2.new(0.5, -32, 1, -78), 64
 end
--- Место столбика умений (Q над W) слева от «Удара»: правый нижний угол столбика от правого нижнего угла экрана
-function UiFit.skillColumn(gui)
-	local t = UiFit.touchLayout(gui)
-	local attack = t.HeroAttack
-	local gap = UiFit.SKILL_GAP
-	-- на низком экране иконки мельче (не меньше 48), чтобы Q не заходила под плашку хода (до y 32)
-	local h = areaOf(gui).Y
-	local side = math.clamp(math.floor((h + attack.y + attack.size / 2 - gap - 38) / 1.5), 48, t.skill)
-	-- низ W так, чтобы середина W была на середине «Удара»
-	return {
-		right = attack.x - gap,
-		bottom = attack.y + attack.size / 2 + side / 2,
-		side = side,
-		height = 2 * side + gap,
-	}
+-- Левый край кнопок героя от правого края экрана: левее него поле боя открыто
+function UiFit.wheelLeft(gui)
+	return UiFit.touchLayout(gui).Q.x
 end
 -- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу место по lobbyRowHeight): кнопки-иконки «Замок», «Коллекция»
 -- и «Друзья» (просьба ilias: иконки, а не полосы с надписями) правее зоны джойстика: Roblox рисует его там, куда
@@ -138,7 +121,7 @@ end
 
 -- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
 -- в левых 40% ширины ниже трети высоты), справа внизу кнопки боя. Слева направо: мини-карта, панель армии,
--- под ней полоса силы армий и значок пассивного у столбика умений, однострочная плашка хода справа.
+-- под ней полоса силы армий и значок пассивного у кнопок героя, однострочная плашка хода справа.
 -- Полоса обучения стоит под плашкой с числами, рядом с мини-картой.
 -- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
 UiFit.PHONE_MAP_W = 138
@@ -147,12 +130,11 @@ function UiFit.phoneTop(gui)
 	local a = areaOf(gui)
 	local mapW = UiFit.PHONE_MAP_W
 	local mapH = math.floor(mapW / 1.91 + 0.5) -- пропорции карты как в BattleMap (ASPECT)
-	local armyX, armyScale = 8 + mapW + 6, 0.7
-	local armyW, armyH = 300 * armyScale, 96 * armyScale
+	local armyX = 8 + mapW + 6
 	-- поле боя открыто (просьба ilias: строка во весь экран мешала): у карты маленькая плашка с иконками —
 	-- время, золото в кармане, казна; всё остальное по касанию
 	local headerX = armyX
-	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+	local skillLeft = a.X + UiFit.wheelLeft(gui)
 	-- под плашкой с числами слева направо: значок пассивного умения и полоса урока или напоминания про казну
 	-- (раньше обе стояли в одной точке, и напоминание закрывало значок — отчёт dot 167)
 	local buff = { x = headerX, y = 6 + 30 + 4, size = 32 }
@@ -161,27 +143,26 @@ function UiFit.phoneTop(gui)
 	local cardX = buff.x + buff.size + 6
 	-- под картой ряд магазина и реликвий (ShopUI), под ним очки трёх шкал армии, наши и врага (ArmyScore):
 	-- их не нажимают, поэтому они ближе к джойстику
-	local shop = { x = 8, y = 6 + mapH + 5, w = mapW, h = UiFit.SHOP_ROW_H }
-	local scores = { x = 8, y = shop.y + shop.h + 5, w = mapW, h = 22 }
+	local treasury = { x = 8, y = 6 + mapH + 3, w = mapW, h = 4 } -- казна тонкой полоской под самой картой
+	local shop = { x = 8, y = treasury.y + treasury.h + 4, w = mapW, h = UiFit.SHOP_ROW_H }
+	local scores = { x = 8, y = shop.y + shop.h + 5, w = mapW, h = 60 }
 	local card = { x = cardX, y = buff.y, w = math.min(300, skillLeft - cardX - 8) }
-	if card.w < 200 then
+	if card.w < 180 then
 		-- очки тогда на освободившемся месте справа от карты, иначе полоса урока спустится к герою, а магазин
 		-- (кнопка без надписи) — в правом верхнем углу над «Зельем» и «В казну»
-		scores.x, scores.y, scores.w = cardX, buff.y + 5, math.clamp(card.w, 120, mapW)
+		scores.x, scores.y, scores.w = 212, buff.y + 5, 96
 		shop = { x = a.X - 8 - 100, y = 6, w = 100, h = UiFit.SHOP_ROW_H }
-		card = { x = 8, y = 6 + mapH + 6, w = math.clamp(skillLeft - 16, 180, 300) }
+		card = { x = 8, y = treasury.y + treasury.h + 4, w = 200 } -- правее стоят очки армий
 	end
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
-		-- панель армии — только пока плашка раскрыта: слева, рядом с картой; раскрытая плашка правее неё
-		army = { x = armyX, y = 4, scale = armyScale, w = armyW, h = armyH },
-		headerOpenX = armyX + armyW + 8,
-		-- раскрытая по касанию плашка хода: от левого края до столбика умений, чтобы не лечь на
+		-- раскрытая по касанию плашка хода: от левого края до кнопок героя, чтобы не лечь на
 		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
 		buff = buff,
 		shop = shop,
 		scores = scores,
+		treasury = treasury,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		-- сообщение боя: пять секунд на месте плашки, до двух строк. На самом узком экране ему нужна вся ширина:
 		-- магазин, который стоит там же, на это время прячется (ShopUI, атрибут BattleNotice)
@@ -212,23 +193,47 @@ function UiFit.miniMap(gui, gunner)
 	return map, shop, { x = map.x, y = shop.y + rowH + gap, w = w, h = rowH }
 end
 
--- Рог и зелье на компьютере: справа от способностей (SkillsUI: до четырёх иконок 62 с шагом 84 по центру экрана), в одном
--- ряду с ними (просьба ilias). index — 1 ближний к способностям, 2 следующий. Справа стоит мини-карта шириной 300:
--- на узком окне иконки меньше и вплотную, а кому не хватило места, тот встаёт над полосой здоровья.
--- Возвращает место и размер круглой иконки.
-UiFit.SKILLS_RIGHT = 126 + 31 -- правый край последней способности от середины экрана; меняется вместе с рядом в SkillsUI
-function UiFit.besideSkills(gui, index)
-	local room = areaOf(gui).X / 2 - 10 - 300 - 8 -- правый край ряда от середины экрана
-	local first = UiFit.SKILLS_RIGHT
-	for _, try in ipairs({ { 62, 40 }, { 62, 12 }, { 52, 6 } }) do
-		local size, gap = try[1], try[2]
-		local step = size + math.max(gap - 28, 8)
-		local x = first + gap + (index - 1) * step
-		if x + size <= room and (index > 1 or gap < 40 or first + gap + step + size <= room) then
-			return UDim2.new(0.5, x, 1, -102 + (62 - size) / 2), size
+-- Единая панель героя на компьютере (выбор ilias 27.12.2026): слева круг уровня, правее здоровье и мана, под ними способности,
+-- за тонкой чертой Рог и зелье. Размеры панели при масштабе 1, место каждой части считают SkillsUI и HornUI.
+UiFit.HERO = { h = 108, orb = 92, pad = 8, barsX = 122, barW = 254, skillsY = 39, icon = 56, step = 66, slots = 4, extraX = 14, tail = 24 }
+-- extras — сколько сейчас видно за чертой (Рог, зелье): 0–2. Возвращает левый край от середины экрана, верх от низа экрана,
+-- масштаб и ширину; second = true, когда Рог и зелье не помещаются в панель и стоят над ней.
+-- Слева внизу панель армии (до 240), справа мини-карта шириной 300. Место под Рог и зелье оставлено заранее,
+-- чтобы способности не прыгали, когда они появляются.
+function UiFit.heroPanel(gui, extras)
+	local half, H = areaOf(gui).X / 2, UiFit.HERO
+	local base = H.barsX + H.slots * H.step - (H.step - H.icon) + H.tail
+	local full = base + 2 * H.step + H.extraX
+	local left, right = 252 - half, half - 318
+	local s, y, second = 1, -H.h - 12, false
+	if right - left < 0.85 * full then
+		second = true
+		if right - left >= 0.9 * base then
+			s = math.min(1, (right - left) / base)
+		else
+			left, y = 10 - half, -UiFit.armyH - 18 - H.h -- совсем узкое окно: панель над панелью армии
 		end
+	else
+		s = math.min(1, (right - left) / full)
 	end
-	return UDim2.new(0.5, 94 - (index - 1) * 64, 1, -248), 56
+	local wide = (second and base or full) * s
+	-- по середине экрана стоит сама панель без Рога и зелья, если справа хватает места
+	local x = math.clamp(-base * s / 2, left, math.max(left, right - wide))
+	local n = second and 0 or extras or 0
+	return { x = x, y = y, s = s, w = (base + (n > 0 and H.extraX + n * H.step or 0)) * s, h = H.h * s, second = second }
+end
+-- Точка панели (в её размерах при масштабе 1) на экране
+function UiFit.heroPoint(p, x, y)
+	return UDim2.new(0.5, math.floor(p.x + x * p.s + 0.5), 1, math.floor(p.y + y * p.s + 0.5))
+end
+-- Место и размер круглой иконки за чертой: index — 1 ближняя к способностям, 2 следующая
+function UiFit.besideSkills(gui, index)
+	local p, H = UiFit.heroPanel(gui), UiFit.HERO
+	local size = math.floor(H.icon * p.s + 0.5)
+	if p.second then
+		return UDim2.new(0.5, math.floor(p.x + p.w - 24 - size - (index - 1) * (size + 10)), 1, math.floor(p.y - size - 12)), size
+	end
+	return UiFit.heroPoint(p, H.barsX + H.slots * H.step + H.extraX - 10 + (index - 1) * H.step, H.skillsY), size
 end
 
 -- Телефон или компьютер — одно решение на все окна. Сенсорный экран считается телефоном, даже если
@@ -385,7 +390,7 @@ end
 
 -- Счётчик «+N в казну» (GameFX): на телефоне справа от плашки с числами (headerW — её ширина сейчас), иначе над
 -- панелью армии. Возвращает левый край, середину по высоте и ширину без отступа Roblox; места нет — nil.
-UiFit.armyH = 172 -- высота панели армии, ставит DraftUI
+UiFit.armyH = 70 -- высота панели армии (DraftUI)
 function UiFit.depositPlace(gui, headerW)
 	local a = areaOf(gui)
 	if not UiFit.compact(gui) then
@@ -401,7 +406,7 @@ function UiFit.depositPlace(gui, headerW)
 end
 
 -- Место крупной надписи на экране эффектов (GameFX: уровень своей армии — big, армия врага — нет). Она встаёт под верхней
--- плашкой, её строками и мини-картой телефона, а на телефоне ещё и левее столбика умений: раньше закрывала их
+-- плашкой, её строками и мини-картой телефона, а на телефоне ещё и левее кнопок героя: раньше закрывала их
 -- (снимок со сборки b559c3d). skillsLeft — левый край умений на этом экране, если известен.
 -- Возвращает середину по X, верх, ширину, высоту и во сколько раз крупнее надпись может вылететь.
 function UiFit.bannerPlace(gui, big, skillsLeft)
@@ -413,8 +418,14 @@ function UiFit.bannerPlace(gui, big, skillsLeft)
 	end
 	local scores = UiFit.phoneTop(gui).scores
 	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
-	local col = UiFit.skillColumn(gui)
-	local right = (skillsLeft or a.X + col.right - col.side) - 10
+	local right = (skillsLeft or a.X + UiFit.wheelLeft(gui)) - 10
+	-- справа от карты и очков, под кружком хода и значком пассивного: там небо, а не герой
+	local top = UiFit.phoneTop(gui)
+	local left = scores.x + scores.w + 8
+	if right - left >= 180 then
+		local w, h = math.min(big and 320 or 240, right - left), big and 52 or 28
+		return (left + right) / 2, math.max(under, top.buff.y + top.buff.size + inset) + 4, w, h, 1
+	end
 	local w, h = math.min(big and 320 or 240, right - 4), big and 52 or 28
 	local x = math.min(a.X / 2, right - w / 2)
 	return x, math.max(under, scores.y + scores.h + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)

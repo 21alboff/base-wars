@@ -43,6 +43,7 @@ MODULES = {
     "ModeSelect": "src/client/ModeSelect.lua",
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
+    "ArcBar": "src/client/ArcBar.lua",
     "LevelOrb": "src/client/LevelOrb.lua",
     "UpgradeWindow": "src/client/UpgradeWindow.lua",
     "NewsQueue": "src/client/NewsQueue.lua",

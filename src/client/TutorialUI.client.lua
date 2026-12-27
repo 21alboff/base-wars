@@ -743,7 +743,7 @@ local function screenTarget(name)
 		return ContextActionService:GetButton("HeroDeposit")
 	elseif name == "skillQ" or name == "skillW" then
 		local skills = playerGui:FindFirstChild("SkillsUI")
-		-- способность ещё не выбрана: сначала шар уровня, потом светящаяся кнопка; окно открыто — указывать не на что
+		-- способность ещё не выбрана: сначала круг уровня, потом светящаяся кнопка; окно открыто — указывать не на что
 		if skills and not player:GetAttribute(name == "skillQ" and "Skill_Q" or "Skill_W") then
 			local modal = playerGui:FindFirstChild("SkillsModal")
 			local window = modal and modal:FindFirstChild("Upgrade")
