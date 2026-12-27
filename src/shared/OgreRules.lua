@@ -30,7 +30,7 @@ Ogre.TURN = math.rad(260) -- быстрее этого в секунду не п
 Ogre.Sharp = {
 	hit = { windup = 1, reach = 8, lock = 0.65, lead = 0.55 },
 	punch = { windup = 1, reach = 7.5, lock = 0.65, lead = 0.55 },
-	smash = { windup = 1.05, lock = 0.65, lead = 0.5, first = 3, cooldown = 9 },
+	smash = { windup = 1.15, lock = 0.8, lead = 0.65, first = 3, cooldown = 9 },
 	grab = { windup = 1.1, reach = 7.5, lock = 0.65, lead = 0.55 },
 	throw = { windup = 1, lock = 0.3, lead = 0.8, from = 11, cooldown = 7 }, -- lead — доля времени от последнего прицела до падения трости
 }

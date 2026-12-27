@@ -327,6 +327,7 @@ for _, name in ipairs({ "hit", "punch", "grab" }) do
 	local s = Rules.Sharp[name]
 	assert(5 + (s.lock - 0.35) * 16 > s.reach + 1, "Арена: от удара не уйти с телефона: " .. name)
 end
+assert((Rules.Sharp.smash.lock - 0.35) * 16 > Rules.Sharp.smash.radius + 1, "Арена: из круга замаха сверху не выйти с телефона")
 -- Кто бегает вокруг, не глядя на замах, тот попадается; кто уходит, когда круг замер и вспыхнул, цел (просьба ilias 27.12)
 local function rush(seconds, way)
 	hurt = 0

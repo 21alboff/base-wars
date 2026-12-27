@@ -35,7 +35,8 @@ TrialRules.Weapons = {
 TrialRules.MaxWeapon = #TrialRules.Weapons
 TrialRules.BASE_DAMAGE = 10 -- урон обычного удара оружием 1 уровня
 TrialRules.DAMAGE_GROWTH = 1.35 -- во столько раз сильнее каждый следующий уровень
-TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый уровень, которого оружию не хватает до зала
+TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый уровень, которого оружию не хватает до зала, если не хватает двух и больше
+TrialRules.UNDER_ONE = 0.9 -- не хватает одного: победить трудно, но можно (отзыв ilias 27.12, доля подобрана)
 TrialRules.SIDE_SHARE = 1 / 3 -- один взмах задел нескольких: первый получает всё, остальные эту долю
 
 -- Прокачка: весь урон по манекену идёт в счёт, лучший манекен умножает его. За боссов оружие не растёт.
@@ -255,7 +256,8 @@ end
 
 -- Доля урона в зале hall оружием уровня level: ниже нужного бьёт слабее
 function TrialRules.levelShare(level, hall)
-	return TrialRules.UNDER_LEVEL ^ math.max(0, TrialRules.hallWeapon(hall) - weaponLevel(level))
+	local gap = math.max(0, TrialRules.hallWeapon(hall) - weaponLevel(level))
+	return gap == 1 and TrialRules.UNDER_ONE or TrialRules.UNDER_LEVEL ^ gap
 end
 
 -- Здоровье всех существ зала вместе. Рассчитано так, чтобы с нужным залу оружием хватило попадать 40% времени
@@ -395,13 +397,13 @@ function TrialRules.canStart(trials, level)
 	return TrialRules.Levels[level] ~= nil and not TrialRules.Levels[level].soon and level >= 1 and level <= (trials.reached or 1)
 end
 
--- Насколько зал труден для этого оружия: "ok" | "hard" (на уровень ниже, но с силой ×2) | "veryHard"
+-- Насколько зал труден для этого оружия: "ok" | "hard" (на уровень ниже) | "veryHard"
 function TrialRules.difficulty(trials, hall)
 	local gap = TrialRules.hallWeapon(hall) - trials.weapon
 	if gap <= 0 then
 		return "ok"
 	end
-	return gap == 1 and trials.power2 and "hard" or "veryHard"
+	return gap == 1 and "hard" or "veryHard"
 end
 
 -- id облика бойца, который открывает уровень, для расы
