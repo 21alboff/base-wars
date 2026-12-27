@@ -634,8 +634,8 @@ return {
 	["Midnight_Brazier"] = { id = 91812038173286 },
 	["Temple_Brazier"] = { id = 91074163793512 },
 	["Pirates_Brazier"] = { id = 128123370457609 },
-	["Altar_Kingdom"] = { id = 135044101839292 },
-	["Altar_Midnight"] = { id = 70567705472260 },
-	["Altar_Pirates"] = { id = 89784874179073 },
-	["Altar_Temple"] = { id = 90496979038593 },
+	["Altar_Kingdom"] = { id = 115891099310836 },
+	["Altar_Midnight"] = { id = 84554989084386 },
+	["Altar_Pirates"] = { id = 74839179506683 },
+	["Altar_Temple"] = { id = 101227387783653 },
 }

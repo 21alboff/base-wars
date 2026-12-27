@@ -357,6 +357,14 @@ local function altarPosition(side)
 	return x, 0
 end
 
+-- стол алтаря расы: глубина, ширина, сдвиг назад от середины (модели из Tripo, скрипт pravka_altarey.py)
+local ALTAR_TOP = {
+	Kingdom = { 2.5, 5, 0.1 },
+	Midnight = { 2, 4.4, 0 },
+	Temple = { 2, 4.6, 0.1 },
+	Pirates = { 3, 5.6, 0.1 },
+}
+
 local function buildAltar(side)
 	local old = altarFolder:FindFirstChild("Altar" .. side)
 	if old then
@@ -408,8 +416,9 @@ local function buildAltar(side)
 		-- алтарь расы лицом к воротам, как сундук казны
 		if dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 }) then
 			-- твёрдым остаётся весь стол, а не столбик посередине: иначе герой входит в него
-			pillar.Size = Vector3.new(2.2, 1.6, 4.4)
-			pillar.CFrame = CFrame.new(x + f * 0.3, y + 1.7, z)
+			local top = ALTAR_TOP[race] or ALTAR_TOP.Midnight
+			pillar.Size = Vector3.new(top[1], 2.2, top[2])
+			pillar.CFrame = CFrame.new(x - f * top[3], y + 2, z)
 		end
 	end
 	model.Parent = altarFolder
