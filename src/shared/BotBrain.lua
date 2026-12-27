@@ -215,7 +215,7 @@ function BotBrain.new(Config, HeroLevels)
 			if M.canTake(bot, i) then
 				local lv = CC.levels[c.level]
 				local way, fight = M.travelTime(bot, c), M.clearTime(bot, i)
-				local score = (lv.gold + lv.xp * 0.1 + lv.shards * 2) / (way + fight)
+				local score = (lv.gold + Levels.campXp(c.level, bot.turn) * 0.1 + lv.shards * 2) / (way + fight)
 				local fits = way + fight + SPARE <= left
 				if partial then
 					score = -fight
@@ -509,7 +509,7 @@ function BotBrain.new(Config, HeroLevels)
 				bot.shards += lv.shards
 				bot.stats.camps += 1
 				bot.stats.gold += gold
-				addXp(bot, lv.xp)
+				addXp(bot, Levels.campXp(c.level, bot.turn))
 				if bot.hooks.campCleared then
 					bot.hooks.campCleared(i)
 				end
