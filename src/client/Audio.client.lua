@@ -173,6 +173,8 @@ end
 
 -- Тема босса на Арене: дорожка начинается вместе с выходом босса (BossThemeAt, часы сервера), с секунды entry.fight под неё
 -- идёт бой, круг entry.loop повторяется до его конца. В бою она тише: слышно удары и предупреждения.
+-- До выхода, пока едет платформа и говорит глашатай, звучит конец круга той же темы: он сам подводит к её началу
+-- (просьба ilias 27.12: музыка босса с первой секунды показа, а не с ворот).
 local function themeVolume(entry)
 	return player:GetAttribute("BossFight") and entry.back or entry.volume
 end
@@ -183,17 +185,28 @@ local function themePlace(entry)
 	if began and (not at or began - at < entry.fight - 0.6) then -- показ пропустили или его не было: бой вступает с его начала
 		t = entry.fight + workspace:GetServerTimeNow() - began
 	end
-	t = entry.from + math.max(0, t)
+	if t < 0 then
+		return math.max(entry.loop.Min, entry.loop.Max + t)
+	end
+	t += entry.from
 	local a, b = entry.loop.Min, entry.loop.Max
 	return t < b and t or a + (t - a) % (b - a)
 end
+local setMusic, pickMusic
 local function seekTheme(s, entry)
 	if math.abs(s.TimePosition - themePlace(entry)) > 0.12 then
 		s.TimePosition = themePlace(entry)
 	end
+	local left = (player:GetAttribute("BossThemeAt") or 0) - workspace:GetServerTimeNow()
+	if left > 0 and not player:GetAttribute("BossFight") then -- вступление кончится в миг, когда откроются ворота
+		task.delay(left, function()
+			if tracks[currentTrack] == s then
+				seekTheme(s, entry)
+			end
+		end)
+	end
 end
 
-local setMusic, pickMusic
 local waiting = {} -- [имя] = true: тема ещё качается
 local function themeReady(name)
 	local s = trackSound(name)
@@ -298,7 +311,7 @@ function pickMusic()
 	end
 	local theme = player:GetAttribute("BossTheme")
 	if theme and player:GetAttribute("InTrials") and Bank.assetId(Bank.Music[theme]) then
-		-- своя музыка босса, с выхода из ворот и до конца боя: ставит TrialBoss. Пока не скачалась — барабаны
+		-- своя музыка босса, с начала показа и до конца боя: ставит TrialBoss. Пока не скачалась — барабаны
 		return themeReady(theme) and theme or "Boss"
 	end
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
@@ -368,7 +381,7 @@ player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
 	end
 end)
 
--- показ босса начался: его музыка качается, пока идёт подъём, она должна вступить ровно с выходом из ворот
+-- герой встал на платформу арки: музыка её босса качается заранее, чтобы вступить с первой секунды показа
 player:GetAttributeChangedSignal("BossNext"):Connect(function()
 	local name = player:GetAttribute("BossNext")
 	local s = Bank.MusicEnabled and name and Bank.Music[name] and trackSound(name)
@@ -388,7 +401,7 @@ player:GetAttributeChangedSignal("BossFight"):Connect(function()
 	local entry = currentTrack and Bank.Music[currentTrack]
 	local s = currentTrack and tracks[currentTrack]
 	if s and entry.loop and player:GetAttribute("BossFight") then
-		if s.TimePosition < entry.from + entry.fight - 0.6 then -- показ пропустили: сразу туда, где вступает бой
+		if math.abs(s.TimePosition - themePlace(entry)) > 0.6 then -- показ пропустили: сразу туда, где вступает бой
 			seekTheme(s, entry)
 		end
 		fadeTo(s, themeVolume(entry), 1.2)

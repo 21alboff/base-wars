@@ -5179,6 +5179,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				m.Parent = nil
 			end
 		end
+		local heard = false
 		local lost, socket, stump = nil, nil, nil -- «b»: одна кость босса с клипами приезжает только к 11-й секунде
 		if short == "b" then
 			lost = beasts()[1]:FindFirstChild("HD"):FindFirstChildWhichIsA("Bone", true)
@@ -5190,6 +5191,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				stump = workspace.TrialBossFX:FindFirstChild("BossPuppet")
 				check("без одной кости босс всё равно на выходе", stump ~= nil)
 				lost.Parent, lost = socket, nil
+			end
+			if not heard and clock - started >= 2 and short ~= "n" and short ~= "k" and short ~= "p" and short ~= "o" then
+				heard = true -- отзыв ilias 27.12: с первой секунды показа музыка босса, а не лобби
+				local entry, T = require("SoundBank").Music[Bosses.Own[hall].music], Bosses.timing(last("State").run.intro.full, hall)
+				local audio = game:GetService("SoundService").GameAudio
+				local theme = audio:FindFirstChild("Music_" .. Bosses.Own[hall].music)
+				local gate = T.music and T.walk[1] or T.length - entry.fight
+				local want = gate > 0 and entry.loop.Max - gate or entry.from - gate
+				check(string.format("музыка босса идёт с начала показа: %.2f, надо %.2f", theme.TimePosition, want), math.abs(theme.TimePosition - want) < 0.3)
+				for _, s in ipairs(audio:GetChildren()) do
+					check("вместе с темой босса не играет " .. s.Name, string.sub(s.Name, 1, 6) ~= "Music_" or s == theme or not s.IsPlaying)
+				end
 			end
 			if short == "n" or short == "k" then
 				local own = Bosses.timing(true, hall)
