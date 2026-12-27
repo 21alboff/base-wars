@@ -110,22 +110,6 @@ local CUES = {
 	["mage.W.C.orb"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 4 }) }, shots[4]),
 	["mage.R.A"] = join({ cast(0.4, "mage.R.A", { places = { { 5, 1 }, { -5, 1 }, { -9.5, 3 } } }),
 		cast(2.9, "mage.W.B", { from = V3(-7, 3, 0), to = V3(16, 3, 0) }) }, blows("mage", { 1.5, 2.1 })),
-	["mage.R.B"] = { cast(0.3, "mage.R.B", { dur = 3.75, energy = function()
-		return math.clamp((clock - 0.9) / 3, 0, 1)
-	end, alive = function()
-		return clock < 4.06
-	end }), { 0.9, function()
-		Show.play("mage.R.B.beam", { dur = 0.8, from = function()
-			return hero().Position + V3(1.6, 0.3, 0)
-		end, to = function()
-			return V3(13, 3, 0)
-		end, alive = function()
-			return clock < 1.7
-		end })
-	end }, cast(1.88, "mage.R.B.nova", { center = G(-3), r = 10 }),
-		cast(2.3, "mage.R.B.field", { r = 10, dur = 1.1, alive = function()
-			return clock < 3.45
-		end }), cast(3.6, "mage.R.B.pull", { center = G(-3), r = 11, dur = 0.45 }), cast(4.05, "mage.R.B.boom", { center = G(-3), r = 12, power = 1 }) },
 	["mage.E.A"] = { cast(0.5, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), { 0.95, function()
 		for i = -1, 1 do
 			local a, b, q = foe(1), hero().Position, 3 * i
@@ -200,6 +184,55 @@ local CUES = {
 	end } },
 	["necro.E.C"] = {},
 }
+do -- Танец теней: тень летит от прошлого места к новому
+	local D = Demos.DANCE
+	local cues = { cast(D.go + 0.2, "rogue.R.A", { center = G(D.start), r = 7, dur = 1.2 }) }
+	local last = V3(D.start, 3, 0)
+	for i = 1, #D.order do
+		local x, z, f = D.at(i)
+		local from, to = last, V3(x, 3, z)
+		last = to
+		table.insert(cues, { D.time(i), function()
+			Show.play("rogue.R.A.hit", { from = from, to = to, at = V3(f[1], 2.2, f[2]), n = i })
+		end })
+	end
+	table.insert(cues, { D.time(#D.order) + D.beat, function()
+		local points = {}
+		for i, f in ipairs(D.foes) do
+			points[i] = V3(f[1], 2.2, f[2])
+		end
+		Show.play("rogue.R.A.end", { center = G(9.6), points = points })
+	end })
+	CUES["rogue.R.A"] = cues
+end
+do -- Костяной исполин
+	local D = Demos.GIANT
+	local stand, z = D.stand, D.z
+	local spot = G(D.x, z)
+	local function crack(at, x, dz, r, n)
+		return { at, function()
+			Show.play("necro.R.A.crack", { center = G(x, dz), r = r, n = n })
+		end }
+	end
+	local cues = { { 0.55, function()
+		Show.play("necro.R.A", { center = spot, r = 7, dur = 2.6 })
+	end }, crack(D.rise + 0.16, D.x + 1.5, z + 1.7, 1.8, 8), crack(D.rise + 0.34, D.x + 1.5, z - 1.7, 1.8, 8),
+		crack(D.rise + 0.62, D.x + 2.6, z + 3.8, 2, 6), crack(D.rise + 0.78, D.x + 2.6, z - 3.8, 2, 6), crack(D.rise + 0.95, D.x, z, 4.2, 14), crack(D.rise + 1.3, D.x, z, 3.6, 8),
+		{ D.rise + 2.02, function()
+			Show.play("necro.R.A.roar", { at = V3(D.x + 0.6, 8.4, z) })
+		end }, { D.slam + 0.88, function()
+			Show.play("necro.R.A.slam", { center = G(stand + 5.6, z), r = 7 })
+		end }, { D.sweep + 0.70, function()
+			Show.play("necro.R.A.sweep", { cf = CFrame.lookAt(V3(stand, 4, z), V3(stand + 5, 4, z)), r = 8.4 })
+		end }, { D.sink + 0.7, function()
+			Show.play("necro.R.A.end", { center = G(stand, z), r = 6 })
+		end }, crack(D.sink + 1.15, stand + 1.5, z, 4, 10), crack(D.sink + 1.6, stand, z, 3.4, 8) }
+	for i = 0, 2 do
+		local at = D.walk + 0.05 + i * 0.5
+		table.insert(cues, crack(at, D.x + (at - D.walk) * D.speed + 2.2, z + (i % 2 == 0 and -2 or 2), 1.6, 3))
+	end
+	CUES["necro.R.A"] = cues
+end
 -- копии бьют и стреляют вслед за магом, каждая со своего места
 local function cloneAt(i)
 	local c = now().clones[i]
@@ -220,12 +253,62 @@ for i = 1, 3 do
 		Show.play("mage.R.A.end", { center = G(at.X, at.Z) })
 	end })
 end
-for n = 0, 2 do
-	for i = 1, 3 do
-		table.insert(CUES["mage.R.B"], { 2.35 + n * 0.35, function()
-			Show.play("mage.R.B.drain", { from = foe(i), to = hero().Position + V3(0, 0.5, 0) })
+do -- Арумагус
+	local D = Demos.ARUMAGUS
+	local x = D.stand
+	local function body() -- середина груди исполина
+		return V3(D.at(clock), 6.9, 0)
+	end
+	local function alive()
+		return clock < D.blast
+	end
+	local cues = { { 0.3, function()
+		Show.play("mage.R.B.gather", { center = G(D.x), at = V3(D.x, 5, 0), dur = 0.6 })
+	end }, { D.form, function()
+		Show.play("mage.R.B", { body = true, dur = D.blast - D.form, alive = alive, follow = function()
+			return V3(D.at(clock), 3, 0)
+		end, energy = function()
+			return math.clamp((clock - D.beam) / 4, 0, 1)
+		end })
+	end }, { D.form + 0.36, function()
+		Show.play("mage.R.B.grow", { at = V3(D.x, 7.4, 0) })
+	end }, { D.form + 0.95, function()
+		Show.play("mage.R.B.land", { center = G(D.x), r = 6 })
+	end }, { D.beam + 0.2, function()
+		Show.play("mage.R.B.beam", { dur = 1.4, size = 1.7, from = function()
+			return body() + V3(1.1, -0.6, 0)
+		end, to = function()
+			return V3(15, 1.6, 0)
+		end, alive = function()
+			return clock < D.beam + 1.6
+		end })
+	end }, { D.nova + 0.4, function()
+		Show.play("mage.R.B.land", { center = G(x + 3.6), r = 5 })
+		Show.play("mage.R.B.nova", { center = G(x), r = 14 })
+	end }, { D.drain + 0.1, function()
+		Show.play("mage.R.B.field", { r = 13, dur = 1.7, follow = function()
+			return V3(x, 3, 0)
+		end, alive = function()
+			return clock < D.boom
+		end })
+	end }, { D.boom, function()
+		Show.play("mage.R.B.pull", { center = G(x), r = 14, dur = 0.45 })
+	end }, { D.blast, function()
+		Show.play("mage.R.B.boom", { center = G(x), r = 14, power = 1 })
+	end } }
+	for i = 0, 3 do
+		table.insert(cues, { D.run + 0.06 + i * 0.34, function()
+			Show.play("mage.R.B.step", { center = G(D.at(clock) + 1.4, i % 2 == 0 and 1.8 or -1.8) })
 		end })
 	end
+	for n = 0, 3 do
+		for i = 1, 5 do
+			table.insert(cues, { D.drain + 0.25 + n * 0.35 + i * 0.02, function()
+				Show.play("mage.R.B.drain", { from = foe(i), to = body() + V3(1.4, 0, 0) })
+			end })
+		end
+	end
+	CUES["mage.R.B"] = cues
 end
 for i = 0, 5 do
 	table.insert(CUES["necro.W.B"], { 0.75 + i * 0.4, function()
@@ -362,7 +445,10 @@ for _, name in ipairs(all) do
 			print("HIDE 1") -- героя не видно: он сгусток энергии
 		end
 		for _, c in ipairs(s.clones or {}) do
-			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a))
+			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a) .. (c.ago and " " .. math.floor(c.ago * OUT + 0.5) or ""))
+		end
+		for _, q in ipairs(s.giant or {}) do
+			print("GIANT " .. q[1] .. " " .. n3(q[2]) .. " " .. n3(q[3]) .. " " .. n3(q[4]) .. " " .. n3(q[5]))
 		end
 		for i, w in ipairs(s.foes) do
 			wolf(i, pack[i], w, 1 / OUT / 2)

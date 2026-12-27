@@ -21,11 +21,11 @@ local PAL = {
 	mage = { tex = "Mage", hot = rgb(200, 238, 255), core = rgb(246, 253, 255), main = rgb(46, 140, 255), edge = rgb(159, 228, 255), accent = rgb(120, 210, 255) },
 	rogue = { tex = "Rogue", hot = rgb(232, 196, 255), core = rgb(255, 244, 255), main = rgb(155, 52, 255), edge = rgb(220, 160, 255), accent = rgb(196, 110, 255), dark = rgb(20, 12, 28) },
 	necro = { tex = "Necro", hot = rgb(205, 255, 222), core = rgb(242, 255, 244), main = rgb(24, 224, 122), edge = rgb(157, 255, 192), accent = rgb(120, 255, 170) },
-	astral = { core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
+	astral = { tex = "Mage", hot = rgb(205, 250, 255), core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
 		leaf = "petal", leaves = { rgb(120, 240, 255), rgb(235, 130, 255), rgb(140, 165, 255) } },
+	nebula = { tex = "Rogue", hot = rgb(250, 205, 255), core = rgb(255, 240, 255), main = rgb(205, 90, 255), edge = rgb(235, 120, 255), accent = rgb(235, 130, 255) }, -- вторая краска Арумагуса
 }
 Show.PAL = PAL
-local STONE = rgb(104, 98, 104)
 local UP = Vector3.yAxis
 
 local function up(p, y)
@@ -39,38 +39,6 @@ end
 ------------------------------------------------------------------
 -- Общие приёмы
 ------------------------------------------------------------------
-local function flash(pos, pal, r, delay)
-	Fx.ball({ center = pos, r = r * 0.3, r1 = r, color = pal.core, life = 0.3, delay = delay, alpha = 0.55 })
-end
-
--- Столб света из земли: внизу шире, вверху жало
-local function column(pos, h, width, color, delay, life)
-	Fx.blade({ a = up(pos, -h * 0.3), b = up(pos, h), width = width * 0.8, color = color, life = life or 0.6, delay = delay, draw = 0.25 })
-end
-
--- Рассыпание: лепестки или листья цвета класса разлетаются и опадают
-local function scatter(center, r, count, pal, delay, speed)
-	Fx.after(delay or 0, function()
-		Fx.leaves({ center = up(center, 0.8), pal = pal, count = count, spread = r * 0.6, high = 1.5, speed = speed or 13, rise = -3 })
-	end)
-end
-
--- Взрыв с куполом — главный приём ролика
-local function burst(center, r, pal, delay, life)
-	delay, life = delay or 0, life or 1
-	Fx.dome({ center = center, r = r, pal = pal, delay = delay, life = life })
-	scatter(center, r, 16, pal, delay + life * 0.8)
-	Fx.fountain({ center = up(center, 0.4), r = r * 1.25, count = 9, width = 0.75, colors = { pal.accent, pal.edge, pal.main }, life = 0.85, delay = delay + 0.04 })
-	Fx.debris({ center = center, r = r * 0.9, count = 9, color = STONE, delay = delay })
-	Fx.debris({ center = center, r = r, count = 6, color = pal.accent, material = Enum.Material.Neon, long = true, delay = delay, up = 1.2 })
-	Fx.ring({ center = center, r = r * 0.4, r1 = r * 1.3, width = 0.9, color = pal.main, core = pal.core, life = 0.6, delay = delay })
-	Fx.ring({ center = center, r = r * 0.9, r1 = r * 1.05, width = 0.45, color = pal.edge, life = life, delay = delay + 0.08 })
-	Fx.after(delay, function()
-		Fx.light(up(center, 3), pal.main, math.min(40, r * 3.2), life)
-		Fx.sparks(up(center, 1.5), pal.accent, 18, r * 2.6)
-	end)
-end
-
 ------------------------------------------------------------------
 -- Способности. Стиль «Могильное пламя» (выбор ilias 28.12.2026), приёмы — BlazeFx
 ------------------------------------------------------------------
@@ -380,15 +348,32 @@ cast["mage.R.A.end"] = function(c)
 	Blaze.sparks(up(c.center, 2.5), p, 14, 10)
 end
 
--- Арумагус: герой сжался, вспышка, и на его месте висит сгусток энергии. c.energy() 0..1 — накопленный запас: с ним
--- сгусток крупнее и искрит чаще. Живёт, пока c.alive()
+-- Арумагус (облик «Галактика», выбор ilias): маг стягивает ману, и из шара встаёт исполин из сгустков. Тело рисует FormShow
+-- из модели Ult_Arumagus, тогда c.body. Модель не приехала — вместо тела шар с кольцами. Голубое пламя вперемешку с фиолетовым.
+-- c.energy() 0..1 — накопленный запас: с ним искрит чаще. Живёт, пока c.alive()
 cast["mage.R.B"] = function(c)
-	local p = PAL.astral
+	local p, q = PAL.astral, PAL.nebula
 	local ground = Fx.ground(c.follow())
 	if not c.late then -- увидел облик посреди срока: вспышки превращения уже не было
-		burst(ground, 6, p, 0.12, 0.7)
-		column(ground, 18, 2.8, p.accent, 0.05, 0.7)
-		Fx.helix({ a = ground, b = up(ground, 9), r = 3.4, r1 = 0.6, turns = 2, width = 0.7, color = p.edge, life = 0.7, draw = 0.5 })
+		Blaze.glint(c.follow(), p, 14)
+		Blaze.slam(ground, 8, p, { life = 2.2 })
+		Blaze.sparks(c.follow(), q, 24, 20)
+		for i = 1, Fx.n(8) do
+			local a = i / Fx.n(8) * 6.283
+			Blaze.puff(up(around(ground, a, 2.4), 1 + i % 4 * 1.8), i % 2 == 0 and p or q, 4.4, { delay = i * 0.03, life = 1, rise = 5 })
+		end
+		for i = 0, 3 do
+			Blaze.trail(function(t)
+				return around(ground, i * 1.57 + t * 7, 4.5 - t * 2.5, 0.6 + t * 9)
+			end, 0.9, i % 2 == 0 and p or q, { size = 2.6, every = 26, tail = 0.5, alpha = 0.75 })
+		end
+		if c.body then
+			Fx.after(0.95, function() -- ступни встали на землю
+				if c.alive() then
+					Blaze.slam(Fx.ground(c.follow()), 6.5, p)
+				end
+			end)
+		end
 	end
 	local start = os.clock()
 	local seen = 0
@@ -396,153 +381,175 @@ cast["mage.R.B"] = function(c)
 		seen += (c.energy() - seen) * 0.08
 		return 1 + 0.45 * seen
 	end
+	local high = c.body and 3.4 or 0.6
+	local wide = c.body and 1.6 or 1
 	local function at()
 		local t = os.clock() - start
-		return CFrame.new(c.follow() + Vector3.new(0, 0.6 + 0.35 * math.sin(t * 2.6), 0))
+		return CFrame.new(c.follow() + Vector3.new(0, high + 0.35 * math.sin(t * 2.6), 0))
 	end
-	local function solid(material, color, d, alpha, wave)
-		Fx.solid({ shape = Enum.PartType.Ball, material = material, color = color, life = c.dur, delay = 0.12, alive = c.alive, step = function(_, t)
-			return at(), Vector3.one * (d * size() * Fx.out(t / 0.25) * (1 + 0.06 * math.sin(t * wave))), alpha
-		end })
+	if not c.body then
+		local function solid(material, color, d, alpha, wave)
+			Fx.solid({ shape = Enum.PartType.Ball, material = material, color = color, life = c.dur, delay = 0.12, alive = c.alive, step = function(_, t)
+				return at(), Vector3.one * (d * size() * Fx.out(t / 0.25) * (1 + 0.06 * math.sin(t * wave))), alpha
+			end })
+		end
+		solid(Enum.Material.Neon, p.core, 2.3, 0, 9)
+		solid(Enum.Material.Neon, p.main, 3.2, 0.72, 7)
+		solid(Enum.Material.ForceField, p.edge, 4.6, 0.05, 5)
+		for i = 0, 2 do -- кольца крутятся в трёх плоскостях
+			Fx.arc({ at = at, r = 2.7 + i * 0.35, from = 0, to = 250, tilt = 25 + i * 60, pitch = i * 40, spin = (i % 2 == 0 and 1 or -1) * (260 - i * 40) * c.dur, width = 0.5 - i * 0.08,
+				color = i == 1 and p.edge or p.accent, life = c.dur, delay = 0.15, hold = true, thin = i > 0, alive = c.alive })
+		end
 	end
-	solid(Enum.Material.Neon, p.core, 2.3, 0, 9)
-	solid(Enum.Material.Neon, p.main, 3.2, 0.72, 7)
-	solid(Enum.Material.ForceField, p.edge, 4.6, 0.05, 5)
-	-- кольца крутятся в трёх плоскостях
-	for i = 0, 2 do
-		Fx.arc({ at = at, r = 2.7 + i * 0.35, from = 0, to = 250, tilt = 25 + i * 60, pitch = i * 40, spin = (i % 2 == 0 and 1 or -1) * (260 - i * 40) * c.dur, width = 0.5 - i * 0.08,
-			color = i == 1 and p.edge or p.accent, life = c.dur, delay = 0.15, hold = true, thin = i > 0, alive = c.alive })
+	-- два огонька кружат и тянут за собой пламя
+	for i = 0, 1 do
+		Blaze.trail(function(t)
+			local a = i * math.pi + t * 2.4
+			return (at() * CFrame.new(math.cos(a) * 2.7 * wide * size(), 1.3 * wide * math.sin(a * 1.3 + i), math.sin(a) * 2.7 * wide * size())).Position
+		end, c.dur, i == 0 and p or q, { size = 1.5, every = 9, tail = 0.6, alpha = 0.6, delay = 0.3, alive = c.alive })
 	end
-	-- осколки по орбите
-	for i = 0, Fx.n(4) - 1 do
-		local phase = i * 1.7
-		Fx.solid({ shape = Enum.PartType.Block, color = i % 2 == 0 and p.accent or p.edge, life = c.dur, delay = 0.2, alive = c.alive, step = function(_, t)
-			local a = phase + t * (2.2 + i * 0.3)
-			local r = 3.4 * size()
-			return at() * CFrame.new(math.cos(a) * r, math.sin(a * 1.3 + i) * 1.4, math.sin(a) * r) * CFrame.Angles(t * 4, t * 3, 0), Vector3.one * 0.42 * Fx.out(t / 0.3), 0
-		end })
-	end
-	Fx.swirl({ at = function()
-		local pos = c.follow()
-		return CFrame.new(pos.X, pos.Y - 2.7, pos.Z)
-	end, r = 4.4, color = p.main, life = c.dur, delay = 0.15, speed = 150, alpha = 0.7, alive = c.alive })
-	-- разряды в землю: с полным запасом вдвое чаще
+	-- пламя у ступней и разряды в землю: с полным запасом вдвое чаще
 	local function spark()
 		if c.alive() then
 			local from = at().Position
 			local a = Fx.rand(0, 6.28)
-			Fx.lightning({ a = from, b = Fx.ground(around(from, a, Fx.rand(2.5, 4.5))), n = 4, width = 0.4, color = Fx.rand(0, 1) < 0.5 and p.accent or p.edge, life = 0.22, thin = true })
-			Fx.leaves({ center = from, pal = p, count = 3, points = 1, speed = 4, rise = 1, size = 0.5, spread = 1.5 })
-			Fx.after(0.55 - 0.3 * c.energy(), spark)
+			local foot = Fx.ground(around(from, a, Fx.rand(2.5, 4.5) * wide))
+			local pal = Fx.rand(0, 1) < 0.5 and p or q
+			Blaze.bolt(from, foot, pal, 0.5 * wide, 0.22)
+			Blaze.puff(up(foot, 0.6), pal, 2.2, { life = 0.6, alpha = 0.6, rise = 3 })
+			Fx.after(0.6 - 0.32 * c.energy(), spark)
 		end
 	end
-	Fx.after(0.5, spark)
+	Fx.after(0.8, spark)
 end
 
--- Луч сгустка: держится, пока герой бьёт, концы едут за ним. c.from(), c.to()
+-- Шаг исполина. c.center
+cast["mage.R.B.step"] = function(c)
+	Blaze.dust(c.center, 1.5, { count = 3, alpha = 0.4, life = 0.9 })
+	Blaze.puff(up(c.center, 0.5), PAL.astral, 2, { life = 0.45, alpha = 0.5 })
+	Blaze.sparks(up(c.center, 0.3), PAL.astral, 5, 8)
+end
+
+-- Луч: держится, пока герой бьёт, концы едут за ним. c.from(), c.to(), c.size — толщина (исполин бьёт из груди)
 cast["mage.R.B.beam"] = function(c)
-	local p = PAL.astral
+	local p, q = PAL.astral, PAL.nebula
+	local size = c.size or 1
 	local function rod(color, width, alpha, wave)
 		Fx.solid({ shape = Enum.PartType.Block, color = color, life = c.dur, alive = c.alive, step = function(_, t)
 			local a, b = c.from(), c.to()
 			local tip = a:Lerp(b, Fx.out(t / 0.12))
-			local w = width * (1 + 0.14 * math.sin(t * wave))
+			local w = width * size * (1 + 0.14 * math.sin(t * wave))
 			return CFrame.lookAt(a:Lerp(tip, 0.5), b) * CFrame.Angles(0, 0, t * 5), Vector3.new(w, w, math.max(0.1, (tip - a).Magnitude)), alpha
 		end })
 	end
 	rod(p.core, 0.55, 0, 31)
-	rod(p.accent, 1.15, 0.45, 23)
-	rod(p.main, 1.9, 0.75, 17)
-	-- две ленты вьются вокруг луча и бегут вперёд
+	rod(p.main, 1.2, 0.5, 23)
+	-- два языка пламени вьются вокруг луча и бегут вперёд
 	for i = 0, 1 do
-		Fx.stroke({ f = function(s, k)
+		Blaze.trail(function(t)
 			local a, b = c.from(), c.to()
-			local d = b - a
-			local cf = CFrame.lookAt(a, b)
-			local turns = d.Magnitude / 7 * 2 * math.pi
-			local w = i * math.pi + turns * s - k * c.dur * 16
-			local r = 1.25
-			return cf * Vector3.new(math.cos(w) * r, math.sin(w) * r, -d.Magnitude * s),
-				cf:VectorToWorldSpace(Vector3.new(-math.sin(w) * r * turns, math.cos(w) * r * turns, -d.Magnitude))
-		end, n = 12, hold = true, flat = true, width = 0.32, color = i == 0 and p.edge or p.accent, life = c.dur, thin = true, core = false, alive = c.alive })
+			local w = i * math.pi + t * 17
+			return CFrame.lookAt(a, b) * Vector3.new(math.cos(w) * 0.9 * size, math.sin(w) * 0.9 * size, -(b - a).Magnitude * ((t * 3.2 + i * 0.5) % 1))
+		end, c.dur, i == 0 and p or q, { size = 1.7 * size, every = 40, tail = 0.3, alpha = 0.8, alive = c.alive })
 	end
+	Blaze.core(function()
+		return c.from()
+	end, c.dur, p, 3 * size, { alive = c.alive })
+	local n = 0
 	local function tip()
 		if c.alive() then
-			local b = c.to()
-			flash(b, p, 1.7)
-			Fx.sparks(b, p.accent, 5, 14)
+			n += 1
+			Blaze.hit(c.to(), n % 2 == 0 and q or p, 0.85, { count = 8 })
 			Fx.after(0.16, tip)
 		end
 	end
 	Fx.after(0.1, tip)
 end
 
--- Волна энергии: от сгустка расходится вал с молниями
+-- Волна энергии: удар в землю, вал пламени и молнии
 cast["mage.R.B.nova"] = function(c)
-	local p = PAL.astral
-	flash(up(c.center, 3), p, 5)
-	for i = 0, 2 do
-		Fx.ring({ center = c.center, r = 1.5, r1 = c.r * (1 - i * 0.12), width = 1.5 - i * 0.4, color = i == 1 and p.edge or p.accent, core = i == 0 and p.core or nil, life = 0.55 + i * 0.08, delay = i * 0.06, y = 0.45 + i * 0.7 })
-	end
-	Fx.debris({ center = c.center, r = c.r * 0.8, count = 10, color = STONE })
-	Fx.fountain({ center = up(c.center, 1), r = c.r * 1.1, count = 10, width = 0.8, colors = { p.accent, p.edge, p.main }, life = 0.6 })
-	for i = 1, Fx.n(6) do
-		local a = i * 1.05 + Fx.rand(-0.3, 0.3)
-		Fx.lightning({ a = up(c.center, 3), b = up(Fx.ground(around(c.center, a, c.r * 0.95)), 1), n = 6, width = 0.6, color = i % 2 == 0 and p.accent or p.edge, life = 0.32, delay = 0.05 })
+	local p, q = PAL.astral, PAL.nebula
+	Blaze.hit(up(c.center, 2), p, 2.4, { count = 36 })
+	Blaze.slam(c.center, c.r * 0.7, p, { life = 2.4, rocks = 14 })
+	Blaze.wave(c.center, c.r, p, { life = 0.6 })
+	Blaze.wave(c.center, c.r * 0.9, q, { life = 0.65, delay = 0.08, y = 0.8 })
+	local n = Fx.n(10)
+	for i = 1, n do
+		local a = i / n * 6.283
+		local pal = i % 2 == 0 and p or q
+		local fly = flight(up(c.center, 1), up(Fx.ground(around(c.center, a, c.r * 0.92)), 1), 0, 1, 0.3)
+		Blaze.trail(fly, 0.3, pal, { size = 2.8, every = 26, tail = 0.55, alpha = 0.85 })
+		if i % 2 == 0 then
+			Blaze.bolt(up(c.center, 3), up(Fx.ground(around(c.center, a + 0.3, c.r * 0.95)), 0.6), pal, 0.7, 0.3, 0.05)
+		end
 	end
 	Fx.after(0, function()
-		Fx.light(up(c.center, 3), p.accent, c.r * 2.4, 0.5)
+		Fx.light(up(c.center, 3), p.main, c.r * 2.4, 0.5)
 	end)
-	scatter(c.center, c.r * 0.6, 14, p, 0.15, 16)
 end
 
--- Выкачивание: круг на земле крутится внутрь, пока тянутся нити
+-- Выкачивание: земля раскалена, туман ползёт внутрь, пока тянутся нити
 cast["mage.R.B.field"] = function(c)
-	local p = PAL.astral
-	local function flatAt()
+	local q = PAL.nebula
+	Blaze.border(c.follow(), c.r, q, c.dur, { alive = c.alive, at = function()
 		local pos = c.follow()
 		return CFrame.new(pos.X, pos.Y - 2.6, pos.Z)
+	end })
+	for i = 0, 3 do
+		Blaze.trail(function(t)
+			local k = (t * 0.9 + i * 0.25) % 1
+			return around(c.follow(), i * 1.57 + t * 2.5, c.r * (1 - k * 0.85), -2 + 2.5 * k)
+		end, c.dur, i % 2 == 0 and q or PAL.astral, { size = 2.2, every = 14, tail = 0.5, alpha = 0.6, alive = c.alive })
 	end
-	Fx.swirl({ at = flatAt, r = c.r, color = p.edge, life = c.dur, speed = -200, alpha = 0.55, alive = c.alive })
-	Fx.arc({ at = flatAt, r = c.r, y = 0.2, from = 0, to = 359, spin = -120, width = 0.6, color = p.edge, life = c.dur, hold = true, thin = true, alive = c.alive, main = true })
 end
 
 -- Нить: сила бежит от врага к сгустку
 cast["mage.R.B.drain"] = function(c)
-	local p = PAL.astral
-	local d = c.to - c.from
-	local side = d:Cross(UP)
-	side = (side.Magnitude > 0.1 and side.Unit or Vector3.xAxis) * Fx.rand(-3, 3)
-	for i = 0, 1 do
-		Fx.ribbon({ p0 = c.from, p1 = c.from + d * 0.25 + side + UP * (4 - i * 2), p2 = c.from + d * 0.7 - side * 0.6 + UP * (3 - i), p3 = c.to, width = 0.9 - i * 0.3, color = i == 0 and p.edge or p.accent, life = 0.6, delay = i * 0.12, draw = 0.5, tail = 0.35 })
-	end
-	flash(c.from, p, 1.8)
+	local q = PAL.nebula
+	local fly = flight(c.from, c.to, Fx.rand(-3, 3), 3, 0.45)
+	Blaze.trail(fly, 0.45, q, { size = 1.7, every = 34, tail = 0.35, alpha = 0.85 })
+	Blaze.core(fly, 0.45, q, 2)
+	Blaze.puff(c.from, q, 2.4, { life = 0.5 })
 end
 
 -- Коллапс: сперва всё стягивается к сгустку…
 cast["mage.R.B.pull"] = function(c)
-	local p = PAL.astral
-	Fx.ring({ center = c.center, r = c.r, r1 = 1, width = 1.2, color = p.edge, life = c.dur + 0.1 })
-	Fx.ring({ center = c.center, r = c.r * 0.8, r1 = 0.5, width = 0.7, color = p.accent, life = c.dur, delay = 0.06, y = 1.6 })
+	local p, q = PAL.astral, PAL.nebula
+	Blaze.wave(c.center, c.r, q, { inward = true, life = c.dur + 0.1 })
+	Blaze.wave(c.center, c.r * 0.8, p, { inward = true, life = c.dur, delay = 0.06, y = 1 })
 	for i = 1, Fx.n(10) do
 		local a = i * 0.63
-		local from = up(around(c.center, a, c.r * 0.95), 1)
-		local mid = up(around(c.center, a + 0.7, c.r * 0.5), 3)
-		Fx.ribbon({ p0 = from, p1 = from:Lerp(mid, 0.6), p2 = mid, p3 = up(c.center, 3), width = 0.8, color = i % 2 == 0 and p.accent or p.edge, life = c.dur + 0.05, draw = 0.8, tail = 0.4 })
+		Blaze.trail(function(t)
+			local k = math.min(1, t / c.dur) ^ 1.6
+			return around(c.center, a + k * 1.6, c.r * 0.95 * (1 - k), 0.8 + 3.4 * k)
+		end, c.dur, i % 2 == 0 and p or q, { size = 2.2, every = 26, tail = 0.35, alpha = 0.8 })
 	end
 end
--- …и взрывается. c.power — накопленная энергия 0..1: чем её больше, тем выше столб и гуще волны
+-- …и взрывается. c.power — накопленная энергия 0..1: чем её больше, тем гуще взрыв
 cast["mage.R.B.boom"] = function(c)
-	local p, power = PAL.astral, c.power or 0
-	burst(c.center, c.r * (0.62 + 0.25 * power), p, 0, 1)
-	column(c.center, 20 + 14 * power, 3 + 2 * power, p.accent, 0, 0.8)
+	local p, q, power = PAL.astral, PAL.nebula, c.power or 0
+	Blaze.glint(up(c.center, 3), p, 18 + 8 * power)
+	Blaze.scar(c.center, c.r * 1.9, p, 3)
+	Blaze.dust(c.center, c.r * 0.55, { count = 12 })
+	Blaze.rocks(c.center, 16, 18, { size = 0.95, r = 2 })
+	Blaze.slabs(c.center, c.r * 0.35, 10, 1.1, { size = 1.4 })
+	Blaze.sparks(up(c.center, 2), q, 40, 28)
 	for i = 0, 1 + math.floor(power * 2 + 0.5) do
-		Fx.ring({ center = c.center, r = 2, r1 = c.r * (1 + i * 0.08), width = 1.6 - i * 0.3, color = i % 2 == 0 and p.accent or p.edge, core = i == 0 and p.core or nil, life = 0.7, delay = i * 0.09, y = 0.45 + i * 0.5 })
+		Blaze.wave(c.center, c.r * (1 + i * 0.08), i % 2 == 0 and p or q, { life = 0.7, delay = i * 0.09, y = 0.3 + i * 0.4 })
 	end
-	for i = 1, Fx.n(5 + math.floor(power * 5)) do
+	local n = Fx.n(10 + math.floor(power * 6))
+	for i = 1, n do
+		local a = i * 2.4
+		local r = c.r * 0.6 * math.sqrt(i / n)
+		Blaze.puff(up(around(c.center, a, r), Fx.rand(1, 5)), i % 2 == 0 and p or q, Fx.rand(5, 7.5), { delay = i * 0.012, life = 1.2, rise = 5, speed = 3 })
+	end
+	for i = 1, Fx.n(4 + math.floor(power * 4)) do
 		local a = i * 0.9 + Fx.rand(-0.3, 0.3)
-		Fx.lightning({ a = up(c.center, 4), b = up(Fx.ground(around(c.center, a, c.r)), 0.5), n = 6, width = 0.7, color = i % 2 == 0 and p.edge or p.accent, life = 0.4, delay = 0.04 })
+		Blaze.bolt(up(c.center, 4), up(Fx.ground(around(c.center, a, c.r)), 0.5), i % 2 == 0 and q or p, 0.8, 0.4, 0.04)
 	end
+	Fx.after(0, function()
+		Fx.light(up(c.center, 4), p.main, 40, 0.9)
+	end)
 end
 
 -- Способности копий: те же, что у мага, но проще и бледнее. Их сразу три, а главным на экране остаётся сам герой
@@ -863,6 +870,182 @@ cast["necro.W.C"] = function(c)
 	end
 	Blaze.border(center, c.r, p, c.dur, { alive = c.alive })
 	Blaze.embers(center, near, math.min(c.dur, 5), p, { count = 4, alive = c.alive })
+end
+
+------------------------------------------------------------------
+-- Танец теней. Детали сервера: "rogue.R.A" начало, ".hit" тень несётся к жертве, ".cut" второй удар того же взмаха,
+-- ".burst" рана вспыхнула, ".end" герой вышел из тени. Сами тени (тела) рисует UltShow
+------------------------------------------------------------------
+cast["rogue.R.A"] = function(c)
+	local p = PAL.rogue
+	local at = up(c.center, 2.4)
+	Blaze.glint(at, p, 9)
+	Blaze.wave(c.center, c.r, p, { life = 0.6 })
+	Blaze.wave(c.center, c.r * 0.6, p, { life = 0.4, inward = true, alpha = 0.7 })
+	Blaze.dust(c.center, 4, { color = p.dark, alpha = 0.8, count = 8 })
+	Blaze.sparks(at, p, 26, 20)
+	for i = 0, 3 do -- тело растворяется в дыму снизу вверх
+		Blaze.puff(up(c.center, 0.8 + i * 1.3), p, 4.4, { delay = i * 0.04, life = 1, rise = 3, spread = 0.8 })
+	end
+	Blaze.border(c.center, c.r, p, c.dur)
+	Blaze.mist(c.center, c.r * 0.9, c.dur, { pal = p, alpha = 0.3, size = 5.5, high = 0.24, count = 3 })
+end
+
+local TILT = { 26, -34, 8, -16 }
+local function shadowCut(at, from, n, delay, size)
+	local p = PAL.rogue
+	local d = Vector3.new(at.X - from.X, 0, at.Z - from.Z)
+	d = d.Magnitude > 0.2 and d.Unit or Vector3.zAxis
+	local way = n % 2 == 0 and -1 or 1
+	Blaze.slash(CFrame.lookAt(at - d * 2.6, at), 4.8 * size, 88 * way, -84 * way, p, { tilt = TILT[n % 4 + 1], delay = delay, life = 0.42, smoke = 4 })
+	Blaze.hit(at, p, 0.85 * size, { delay = delay + 0.05, dir = d, count = 12 })
+end
+cast["rogue.R.A.hit"] = function(c)
+	local p = PAL.rogue
+	local a, b, n = c.from, c.at or c.to, c.n or 1
+	local d = b - a
+	if d.Magnitude > 2 then
+		local fly = flight(a, b, (n % 2 == 0 and 1 or -1) * 1.6, 0.6, 0.13)
+		Blaze.trail(fly, 0.13, p, { size = 3, every = 90, tail = 0.6, alpha = 0.9 })
+		Fx.blade({ a = a, b = b, width = 0.7, color = p.main, core = p.core, life = 0.4, draw = 0.12, tail = 0.7 })
+	end
+	shadowCut(b, a, n, 0.08, 1)
+end
+cast["rogue.R.A.cut"] = function(c)
+	local at = up(c.center, 2.4)
+	shadowCut(at, at + Vector3.new(math.cos(c.n or 1), 0, math.sin(c.n or 1)) * 3, c.n or 1, 0.05, 0.85)
+end
+
+-- Раны вспыхивают крестом на каждом, кого задели
+cast["rogue.R.A.burst"] = function(c)
+	local p = PAL.rogue
+	local at = up(c.center, 2.4)
+	local cam = workspace.CurrentCamera
+	local d = cam and at - cam.CFrame.Position or Vector3.zAxis
+	d = Vector3.new(d.X, 0, d.Z)
+	d = d.Magnitude > 0.5 and d.Unit or Vector3.zAxis
+	local side = d:Cross(UP)
+	for s = -1, 1, 2 do -- крест повёрнут к камере, иначе с ребра его не видно
+		local v = side * (3.4 * s) + UP * 2.8
+		Fx.blade({ a = at + v, b = at - v, width = 1.5, color = p.main, core = p.core, life = 0.5, delay = (s + 1) * 0.03, draw = 0.12, tail = 0.8 })
+	end
+	Blaze.hit(at, p, 1.5, { delay = 0.06, count = 22 })
+	Blaze.scar(c.center, 6.5, p, 1.5, { delay = 0.06 })
+	Blaze.wave(c.center, 4.5, p, { delay = 0.06 })
+	Blaze.puff(up(c.center, 1.2), p, 4, { delay = 0.1, life = 1, rise = 4 })
+end
+
+cast["rogue.R.A.end"] = function(c)
+	local p = PAL.rogue
+	Blaze.glint(up(c.center, 2.6), p, 7)
+	Blaze.wave(c.center, 9, p, { life = 0.6 })
+	Blaze.dust(c.center, 3, { color = p.dark, alpha = 0.75, count = 7 })
+	for i = 0, 2 do
+		Blaze.puff(up(c.center, 1 + i * 1.4), p, 3.6, { delay = i * 0.04, life = 0.9, rise = 4 })
+	end
+	Blaze.embers(c.center, 3, 0.8, p, { count = 3 })
+end
+
+------------------------------------------------------------------
+-- Костяной исполин: "necro.R.A" могила раскрывается, остальное по движениям исполина зовёт UltShow
+------------------------------------------------------------------
+cast["necro.R.A"] = function(c)
+	local p = PAL.necro
+	local center, r = c.center, c.r
+	Blaze.glint(up(center, 1.5), p, 13)
+	Blaze.scar(center, r * 2.5, p, c.dur + 2.2, { cool = 0.8 })
+	Blaze.wave(center, r * 1.7, p, { life = 0.8 })
+	Blaze.dust(center, r * 0.7, { count = 9 })
+	Blaze.slabs(center, r * 0.62, 11, c.dur + 1, { size = 1.5, delay = 0.12 })
+	Blaze.mist(center, r, c.dur, { pal = p, alpha = 0.32, size = 5.5, high = 0.25 })
+	Blaze.embers(center, r, c.dur, p, { count = 4, rise = 6 })
+	for i = 1, Fx.n(8) do
+		local a = i / Fx.n(8) * 6.283
+		local at = Fx.ground(around(center, a, r * 0.95))
+		Blaze.flame(at, p, Fx.rand(2.8, 4), c.dur - 0.3, { delay = 0.1 + i * 0.05, tall = 0.7 })
+		if i % 2 == 0 then
+			Blaze.hand(Fx.ground(around(center, a + 0.35, r * 0.8)), center, 3.8, 0.9, { delay = 0.2 + i * 0.05 })
+		end
+	end
+	for i = 0, 3 do -- столб душ, из которого он встаёт
+		Blaze.trail(function(t)
+			return around(center, i * 1.57 + t * 5, 3.4 - t, 0.5 + 11 * t)
+		end, 1, p, { size = 3, every = 20, tail = 0.7, delay = 0.35, alpha = 0.6 })
+	end
+	Fx.after(0.2, function()
+		Fx.light(up(center, 4), p.main, 30, c.dur)
+	end)
+end
+
+-- Земля лопается: лезет кулак, ступила нога. c.r — размер, c.n — камни
+cast["necro.R.A.crack"] = function(c)
+	local at = Fx.ground(c.center)
+	Blaze.scar(at, c.r * 2, PAL.necro, 1.2, { heat = 0.6 })
+	Blaze.dust(at, c.r * 0.7, { count = 4, alpha = 0.45 })
+	Blaze.rocks(at, c.n or 5, 5 + c.r * 1.5, { size = 0.4 + c.r * 0.08, r = c.r * 0.4 })
+end
+
+-- Рёв: пламя в груди, кольцо по земле, души в стороны. c.at — грудь
+cast["necro.R.A.roar"] = function(c)
+	local p = PAL.necro
+	local ground = Fx.ground(c.at)
+	Blaze.hit(c.at, p, 2.4, { count = 30 })
+	Blaze.wave(ground, 15, p, { life = 0.8 })
+	Blaze.wave(ground, 10, p, { life = 0.7, delay = 0.12, color = p.edge })
+	Blaze.dust(ground, 5, { count = 8 })
+	for i = 0, Fx.n(3) - 1 do
+		Blaze.wraith(function(t)
+			return around(ground, i * 2.1 + t * 3, 2.5 + t * 4.5, 6 + 1.5 * math.sin(t * 4 + i))
+		end, 1.5, p, 2.4, { delay = i * 0.08 })
+	end
+end
+
+-- Кулаками в землю. c.center, c.r
+cast["necro.R.A.slam"] = function(c)
+	local p = PAL.necro
+	local center, r = c.center, c.r
+	Blaze.slam(center, r, p, { life = 2.6, rocks = 16 })
+	Blaze.glint(up(center, 1), p, 12)
+	Blaze.sparks(up(center, 0.8), p, 34, 24)
+	Blaze.slabs(center, r * 0.6, 9, 0.8, { size = 1.5 })
+	for i = 1, Fx.n(7) do
+		local a = i / Fx.n(7) * 6.283
+		local at = Fx.ground(around(center, a, r * Fx.rand(0.5, 0.85)))
+		Blaze.puff(up(at, 1.2), p, 4, { delay = 0.02 + i * 0.015, life = 0.9, rise = 7 })
+		if i % 2 == 1 then
+			Blaze.flame(at, p, 2.6, 1.2, { delay = 0.12, tall = 0.6 })
+		end
+	end
+	Fx.after(0, function()
+		Fx.light(up(center, 3), p.main, 34, 0.7)
+	end)
+end
+
+-- Широкий взмах. c.cf — рамка исполина на высоте кулака, c.r — докуда достаёт
+cast["necro.R.A.sweep"] = function(c)
+	local p = PAL.necro
+	Blaze.slash(c.cf, c.r * 1.08, 88, -82, p, { tilt = 7, life = 0.55, smoke = 9, width = 1.15 })
+	for i = -1, 1 do
+		local at = Fx.ground(c.cf * Vector3.new(math.sin(i * 0.8) * c.r * 0.8, 0, -math.cos(i * 0.8) * c.r * 0.8))
+		Blaze.dust(at, 2, { delay = 0.08 + i * 0.05, count = 3 })
+	end
+	Blaze.sparks(c.cf * Vector3.new(0, 0, -c.r * 0.8), p, 20, 20, -c.cf.RightVector + UP * 0.4, 0.06)
+end
+
+-- Время вышло: пламя гаснет, души уходят вверх, кости оседают
+cast["necro.R.A.end"] = function(c)
+	local p = PAL.necro
+	local center, r = c.center, c.r
+	Blaze.scar(center, r * 2.3, p, 2.4)
+	Blaze.wave(center, r * 1.4, p, { inward = true, life = 0.8 })
+	Blaze.mist(center, r, 1.6, { pal = p, alpha = 0.35, size = 5, high = 0.3 })
+	Blaze.dust(center, r * 0.7, { delay = 0.6, count = 9 })
+	Blaze.rocks(center, 10, 8, { delay = 0.7, colors = { rgb(214, 204, 180), rgb(188, 176, 150) }, r = r * 0.4 })
+	for i = 0, Fx.n(3) - 1 do
+		Blaze.wraith(function(t)
+			return around(center, i * 2.1 + t * 2.6, 3 - t * 0.8, 3 + t * 6)
+		end, 1.8, p, 2.2, { delay = 0.25 + i * 0.15 })
+	end
 end
 
 function Show.has(tag)
