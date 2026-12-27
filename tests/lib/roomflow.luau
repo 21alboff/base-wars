@@ -1252,10 +1252,26 @@ SCENARIOS["способности не достают с крыши"] = function
 		check(name .. " бьёт со склона", hurt(s[1], s[2], s[3], 12) > 0)
 		check(name .. " не бьёт с крыши", hurt(s[1], s[2], s[3], 35) == 0)
 	end
-	require("Sight").floorY = function() -- лучи на стенде пола не находят
-		return c.root.Position.Y - 3
+	-- лучей на стенде нет: пол задаём сами, а край крыши закрывает всё, что намного ниже
+	local Sight = require("Sight")
+	local drop = 0
+	Sight.floorY = function()
+		return c.root.Position.Y - 3 + drop
 	end
-	check("рывок вниз бьёт", hurt("rogue", "Q", "A", 35) > 0)
+	Sight.clear = function(from, to)
+		return from.Y - to.Y < 20
+	end
+	check("рывок вниз бьёт у приземления", hurt("rogue", "Q", "A", 35) > 0)
+	drop = 35
+	Sight.clear = function() -- у самого края двор видно, но герой остался на крыше
+		return true
+	end
+	check("рывок по крыше не бьёт двор", hurt("rogue", "Q", "A", 35) == 0)
+	drop = 0
+	Sight.clear = function() -- стена закрывает и от старта, и от приземления
+		return false
+	end
+	check("рывок не бьёт сквозь стену", hurt("rogue", "Q", "A", 0) == 0)
 end
 
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()

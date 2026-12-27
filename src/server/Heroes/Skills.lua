@@ -315,7 +315,9 @@ end
 -- Урон навыком по одному существу: сила класса, предметы, карточка «Мощь», резонанс, пассивы.
 -- slot — какая способность бьёт ("Q"/"W"), nil — предмет или пассивка. Возвращает нанесённый урон.
 -- hero — где стоит герой, если fromPos не его место (см. blast)
-function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero)
+-- landed — куда рывок приземлил героя: цель под ударом, если видна хоть оттуда, хоть от старта. С крыши
+-- стоящих внизу закрывает её край (проверка в Studio 27.12)
+function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero, landed)
 	local cls = classOf(player)
 	local s = stOf(player)
 	slot = slot or s.slotNow
@@ -342,7 +344,9 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero)
 		return 0
 	end
 	-- способность не бьёт сквозь стены и закрытые ворота (взрыв, луч, рывок — от точки, откуда идёт удар)
-	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide"), nil, hero) then
+	local ignore, side = { model, player.Character }, player:GetAttribute("MatchSide")
+	if fromPos and not Sight.clear(fromPos, c.root.Position, ignore, side, nil, hero)
+		and not (landed and Sight.clear(landed, c.root.Position, ignore, side)) then
 		return 0
 	end
 	local lucky
@@ -619,7 +623,11 @@ Cast.rogue = {
 			deps.stopPush(player)
 			stOf(player).dashKillWindow = now() + 1
 			for _, model in ipairs(victims) do
-				hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium")
+				-- на высоте старта или приземления: рывок вдоль края крыши по двору не бьёт
+				local c = getT(model)
+				if c and (levelWith(from, c.root.Position) or levelWith(landing, c.root.Position)) then
+					hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium", nil, nil, nil, landing)
+				end
 			end
 		else
 			local s = stOf(player)

@@ -251,6 +251,17 @@ box(vec(-30, -1, -30), vec(10, 0, 30))
 check(Sight.landing(me, vec(18, 3, 0), {}).X <= 10, "над пустотой рывок не приземляется")
 table.clear(boxes)
 check(Sight.floorY(me) == nil, "пола нет")
+-- Рывок с крыши (проверка в Studio 27.12): край крыши закрывает стоящих внизу от старта, но не от приземления
+table.clear(boxes)
+box(vec(-60, -1, -60), vec(60, 0, 60))
+box(vec(-40, 0, -30), vec(0, 35, 30))
+local roof = vec(-8, 38, 0)
+local yard = Sight.landing(roof, Sight.reach(roof, vec(14, 38, 0), {}, 1), {})
+check(near(yard.X, 14) and near(yard.Y, 3), "рывок с крыши приземляется во дворе")
+for _, x in ipairs({ 3, 9, 14 }) do
+	check(not Sight.clear(roof, vec(x, 3, 0), {}, 1), "с крыши стоящего у стены не видно (" .. x .. ")")
+	check(Sight.clear(yard, vec(x, 3, 0), {}, 1), "от приземления его видно (" .. x .. ")")
+end
 
 if failed > 0 then
 	error(failed .. " ошибок")
