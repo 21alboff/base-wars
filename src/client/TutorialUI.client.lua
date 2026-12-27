@@ -1380,13 +1380,17 @@ RunService.RenderStepped:Connect(function()
 	local worldName, screenName = nil, nil
 	if active and inMatch() then
 		worldName, screenName = coachFrame(now, root)
+		-- в передышке ворота замка закрыты: к лагерям и пушкам не ведём, шаг ждёт начала хода (отчёт dot 387)
+		if worldName and state and state.phase == "pause" and (worldName == "cannon" or string.sub(worldName, 1, 4) == "camp") then
+			worldName = nil
+		end
 	elseif current then
 		stop()
 	end
 	letSkill()
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen()
 		or (choosing or screenTarget("choice") ~= nil) and current ~= "choice") -- и на компьютере карточка ждёт выбор армии
-	if current == "strong" and not covered and not atCamp(strongCamp()) then
+	if current == "strong" and not covered and state and state.phase ~= "pause" and not atCamp(strongCamp()) then
 		strongLeft -= dt
 	end
 	if covered then
