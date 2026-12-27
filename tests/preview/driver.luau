@@ -8452,7 +8452,7 @@ if SCENARIO == "ui" then
 				for _, c in ipairs({ { coins = 3, want = " монет, доход +" }, { coins = 5000, want = "монет хватает, постройте" } }) do
 					quest("done", 2, nil, c.coins)
 					fakeProfile.base.owned = {}
-					fakeProfile.base.castles.Kingdom.bank = 200
+					fakeProfile.base.castles.Kingdom.bank, fakeProfile.base.castles.Kingdom.since = 200, math.huge -- склад ещё не полон
 					RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 					lobbyCard("дела в замке", {})
 					local _, _, w = rect(t)
@@ -8521,6 +8521,62 @@ if SCENARIO == "ui" then
 				end
 				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
 				page("разговор с управляющим, полный склад")
+			end
+			-- обе базы: полный склад Пиратов важнее неполного и стройки в Королевстве; новая цель разворачивает карточку
+			do
+				local g, feet, lobby = Instance.new("Model"), Instance.new("Part"), Instance.new("Model")
+				local real = workspace:FindFirstChild("LobbyCastle")
+				if real then
+					real.Name = "LobbyCastleOff"
+				end
+				g.Name, feet.Name, lobby.Name = "QuestGoblin", "Counter", "LobbyCastle"
+				feet.CFrame, feet.Parent, g.Parent, lobby.Parent = CFrame.new(1500, 60, 0), g, lobby, workspace
+				local was = localPlayer:GetAttribute("TutorialDone")
+				localPlayer:SetAttribute("TutorialDone", true)
+				local card, head, t = find("HomeQuestCard", "Step"), find("HomeQuestCard", "StepTitle"), find("HomeQuestCard", "StepText")
+				local line = find("BattleUI", "Status")
+				local lineWas = line.Visible
+				local hero = localPlayer.Character:FindFirstChild("HumanoidRootPart")
+				local spotWas = hero.CFrame
+				-- панель «Перед боем» и строка поиска прячут карточку: выходим из круга и убираем «Поиск остановлен»
+				hero.CFrame = CFrame.new(1500, 60, 60)
+				heartbeat:__fire(1)
+				line.Visible = false
+				local function castles(coins, bank, pirates)
+					quest("done", 2, nil, coins)
+					fakeProfile.base.owned, fakeProfile.base.race = { Pirates = true }, "Kingdom"
+					fakeProfile.base.quests = { Kingdom = "done", Pirates = "done" }
+					fakeProfile.base.castles.Kingdom = { coins = coins, bank = bank, since = math.huge, extra = 0, sawmill = true, quarry = true }
+					fakeProfile.base.castles.Pirates = { coins = 3, bank = pirates, since = math.huge, extra = 0, sawmill = true, quarry = true }
+					RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+					heartbeat:__fire(1)
+				end
+				for _, c in ipairs({
+					{ 3, 36, 100000, "Замок: соберите доход", "Остров пиратов" },
+					{ 5000, 0, 100000, "Замок: соберите доход", "Остров пиратов" },
+					{ 5000, 100000, 100000, "Замок: соберите доход", "Остров Королевства: склад полон" },
+					{ 5000, 0, 0, "Замок: можно строить", "постройте" },
+				}) do
+					castles(c[1], c[2], c[3])
+					if not shown(card) or head.Text ~= c[4] or not string.find(t.Text, c[5], 1, true) then
+						bad("две базы: «" .. head.Text .. "» / «" .. t.Text .. "»")
+					end
+				end
+				castles(3, 100000, 100000)
+				find("HomeQuestCard", "Tap").Activated:__fire()
+				heartbeat:__fire(1)
+				local folded = not t.Visible
+				castles(3, 0, 100000)
+				if not folded or not t.Visible then
+					bad("карточка не развернулась для другого замка")
+				end
+				line.Visible = lineWas
+				hero.CFrame = spotWas
+				lobby:Destroy()
+				if real then
+					real.Name = "LobbyCastle"
+				end
+				localPlayer:SetAttribute("TutorialDone", was)
 			end
 			quest("done", 2)
 			-- опоздавшее сообщение: игрок уже не в замке, окно не открывается
@@ -11533,6 +11589,22 @@ if SCENARIO == "homeguard" then
 	send(B, "leave")
 	send(B, "visit", 1)
 	check(not Home.isInside(B), "после удавшегося входа приглашение потрачено")
+
+	-- с Арены гость возвращается туда, где гостил: позванный без новой просьбы, непрошеный остаётся в лобби
+	pass(11)
+	send(A, "invite", 2)
+	send(B, "visit", 1)
+	send(B, "leave")
+	local asked = count(A, "knock")
+	B:SetAttribute("HomeBaseReturn", 1)
+	task.spawn(Home.back, B)
+	pass(5)
+	check(Home.isInside(B) and baseOf(A) ~= nil and baseOf(B) == nil and count(A, "knock") == asked,
+		"с Арены гость вернулся в замок хозяина")
+	check(B:GetAttribute("HomeBaseReturn") == nil, "метка возврата одноразовая")
+	send(B, "leave")
+	B:SetAttribute("HomeBaseReturn", 99)
+	check(Home.back(B) == false and not Home.isInside(B) and count(A, "knock") == asked, "хозяин ушёл из игры: гость в лобби")
 
 	-- хозяин закрыл замок, пока гость собирался
 	send(A, "setVisitors", "all")

@@ -144,8 +144,8 @@ local function goalOf(data, race, land)
 	end)
 end
 
--- Куда звать из лобби, когда квесты сданы: раса базы и её цель (HomeQuest.goal) или nil. Сначала база, что стоит сейчас,
--- потом любая другая с полным складом (отчёт dot 358). Стройка ждёт: полный склад дохода больше не копит.
+-- Куда звать из лобби, когда квесты сданы: раса базы и её цель (HomeQuest.goal) или nil. Полный склад дохода больше не
+-- копит, поэтому он первый: у базы, что стоит сейчас, потом у любой другой. Дальше сбор и стройка на той, что стоит.
 local function lobbyCall(data)
 	local function owns(r)
 		return Races.isValid(r) and Economy.ownsBase(data, r)
@@ -157,7 +157,7 @@ local function lobbyCall(data)
 	-- пустая запись в профиле значит последнюю выбранную расу
 	local race = Rules.baseRace(data.base, data.lastRace or player:GetAttribute("Race"), owns, Races.Default)
 	local g = look(race)
-	if g and g.kind == "collect" then
+	if g and g.full then
 		return race, g
 	end
 	for _, r in ipairs(Races.Order) do
@@ -166,7 +166,7 @@ local function lobbyCall(data)
 			return r, other
 		end
 	end
-	if g and g.kind == "build" then
+	if g and g.kind ~= "wait" then
 		return race, g
 	end
 	return nil
@@ -445,13 +445,13 @@ cardTap.Activated:Connect(function()
 	cardSmall, cardUntil = not cardSmall, nil -- дальше решает игрок, до нового задания
 	placeCard()
 end)
--- title: заголовок задания на экране, nil: карточки нет
-local function foldCard(title)
+-- task: какое задание на экране, nil: карточки нет. Новое задание разворачивает карточку
+local function foldCard(task)
 	if cardUntil and player:GetAttribute("EntryNote") == true then
 		cardUntil = os.clock() + CARD_TIME -- под надписью дня карточку не видно: это время не считается
 	end
-	if title and title ~= cardFor then
-		cardFor, cardSmall = title, false
+	if task and task ~= cardFor then
+		cardFor, cardSmall = task, false
 		cardUntil = os.clock() + CARD_TIME
 	elseif cardUntil and os.clock() > cardUntil then
 		cardUntil = nil
@@ -641,7 +641,8 @@ local function lobbyGoal(data)
 	if not race then
 		return nil
 	end
-	local t = { title = g.kind == "collect" and "Замок: соберите доход" or "Замок: можно строить", done = g.plot and math.min(1, g.coins / g.price) or 1 }
+	local collect = g.full or g.kind == "collect"
+	local t = { key = race .. (collect and " collect" or " build"), title = collect and "Замок: соберите доход" or "Замок: можно строить", done = g.plot and math.min(1, g.coins / g.price) or 1 }
 	if g.full then
 		t.text = string.format("%s: склад полон, %d монет", ISLANDS[race] or Races.get(race).name, g.stored)
 	elseif g.kind == "collect" then -- карточка в лобби уже, чем в замке, а «соберите доход» сказано в заголовке
@@ -728,7 +729,7 @@ local function update()
 	end
 	local model = local_ and base:FindFirstChild(job.model) or nil
 	pointer.Visible, distance.Visible = target ~= nil, target ~= nil
-	foldCard(card.Visible and job.title or nil)
+	foldCard(card.Visible and (job.key or job.title) or nil) -- у сбора в разных замках заголовок один
 	local away = target and (Vector3.new(target.X, root.Position.Y, target.Z) - root.Position).Magnitude or 0
 	distance.Text = string.format("%d м", math.floor(away + 0.5))
 	if target and away > 9 then
