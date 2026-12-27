@@ -1,4 +1,5 @@
-"""Предметы окна «Инвентарь» (src/client/ItemStage.lua): нашивка, две рамки нашивки, знамёна четырёх рас и бусты.
+"""Предметы окна «Инвентарь» (src/client/ItemStage.lua): нашивка, две рамки нашивки, знамёна четырёх рас, бусты
+и три горки печатей для лавки гоблина.
 Лепит модели Blender (пакет bpy), без Meshy, Tripo и кредитов. Герб на знамени берётся из assets/icons/race_*.png.
 
     pip install bpy pillow numpy
@@ -14,7 +15,7 @@ import os
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ICONS = os.path.join(ROOT, "assets", "icons")
@@ -462,7 +463,87 @@ def power():
     star((0, -0.40, 0.25), 0.55, 0.30, red, 0.24, 4)
 
 
-MODELS = {"Reward_Stone": stone, "Reward_Elixir": elixir, "Reward_Power": power, "Reward_Badge": badge, "Reward_FrameGuard": frame_guard, "Reward_FrameVeteran": frame_veteran}
+def seal(at, r=0.8, tip=0.0, turn=0.0, roll=0.0):
+    """Сургучная печать с короной. tip: 0 — лицом к зрителю, 90 — лежит лицом вверх; turn — вокруг вертикали, roll — в своей плоскости."""
+    wax, deep = material("wax", ((0.36, 0.006, 0.010), 0.0, 0.3)), material("waxdeep", ((0.12, 0.002, 0.006), 0.0, 0.4))
+    crown = material("waxlite", ((0.62, 0.022, 0.020), 0.0, 0.25))
+    n = 40
+    edge = [(1 + 0.045 * math.sin(8 * 2 * math.pi * i / n) + 0.02 * math.sin(3 * 2 * math.pi * i / n + 1)) for i in range(n)]
+    t = r * 0.17
+    # валик по краю: сечение обходит печать по кругу, волна растёт к наружной кромке
+    cut = [(0.69, 0.8), (0.69, -0.45), (0.74, -0.85), (0.82, -1), (0.90, -0.9), (0.97, -0.6), (1, -0.1), (0.98, 0.5), (0.90, 0.9), (0.80, 1)]
+    verts = [(r * k * (1 + (e - 1) * (k - 0.69) / 0.31) * math.cos(2 * math.pi * i / n), t * y, r * k * (1 + (e - 1) * (k - 0.69) / 0.31) * math.sin(2 * math.pi * i / n))
+             for i, e in enumerate(edge) for k, y in cut]
+    c = len(cut)
+    faces = [(i * c + j, (i + 1) % n * c + j, (i + 1) % n * c + (j + 1) % c, i * c + (j + 1) % c) for i in range(n) for j in range(c)]
+    me = bpy.data.meshes.new("rim")
+    me.from_pydata(verts, [], faces)
+    rim = bpy.data.objects.new("rim", me)
+    bpy.context.collection.objects.link(rim)
+    parts = [finish(rim, wax), plate([(0.74 * r * math.cos(2 * math.pi * i / n), 0.74 * r * math.sin(2 * math.pi * i / n)) for i in range(n)], -t * 0.35, t * 0.8, deep),
+             plate([(x * r, z * r) for x, z in ((-0.36, -0.27), (0.36, -0.27), (0.47, 0.18), (0.20, -0.02), (0, 0.38), (-0.20, -0.02), (-0.47, 0.18))],
+                   -t * 0.95, 0, crown, r * 0.03)]
+    m = Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Rotation(math.radians(-tip), 4, "X") @ Matrix.Rotation(math.radians(roll), 4, "Y")
+    for o in parts:
+        o.matrix_world = m @ o.matrix_world
+
+
+def seals_few():
+    """Горсть печатей: одна стоит, прислонившись к стопке."""
+    for i in range(3):
+        seal((0.35 + 0.05 * (i % 2), 0.45, 0.16 + i * 0.29), 0.85, 90, i * 40)
+    seal((-0.35, -0.42, 0.80), 0.85, 18, 8, 6)
+    seal((0.95, -0.75, 0.15), 0.62, 84, 20, 25)
+
+
+def seals_pouch():
+    """Кожаный мешочек, из которого высыпаются печати."""
+    leather, dark, gold = material("leather", ((0.17, 0.062, 0.02), 0.0, 0.7)), material("hide", ((0.10, 0.035, 0.012), 0.0, 0.8)), material("gold", GOLD)
+    lathe([(0.75, 0), (0.98, 0.04), (1.16, 0.15), (1.28, 0.33), (1.35, 0.56), (1.36, 0.80), (1.30, 1.04), (1.19, 1.26), (1.04, 1.46), (0.87, 1.62), (0.72, 1.72), (0.70, 1.80), (0.86, 1.98), (1.06, 2.16), (1.10, 2.20),
+           (1.00, 2.18), (0.72, 1.98)], leather, 40)
+    lathe([(0.73, 1.66), (0.81, 1.72), (0.81, 1.82), (0.73, 1.88)], gold)
+    lathe([(0.80, 2.02), (0.86, 2.06), (0.60, 2.08)], dark)
+    seal((-0.28, -0.12, 2.42), 0.56, 14, 14, 10)
+    seal((0.38, 0.06, 2.34), 0.54, 20, -22, -20)
+    seal((-1.15, -1.30, 0.60), 0.64, 16, 14, -8)
+    seal((-0.15, -1.45, 0.13), 0.62, 86, 0, 30)
+    seal((1.05, -1.25, 0.13), 0.62, 86, 30, 60)
+    seal((1.10, -1.28, 0.58), 0.58, 35, -22, 12)
+
+
+def seals_chest():
+    """Открытый сундук, доверху полный печатей."""
+    wood, gold, iron = material("wood", ((0.13, 0.052, 0.02), 0.0, 0.6)), material("gold", GOLD), material("iron", IRON)
+    w, d, h = 3.4, 2.0, 1.35
+    plate([(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], -d / 2, d / 2, wood, 0.05)
+    for x in (-w / 2 + 0.16, 0, w / 2 - 0.16):
+        plate([(x - 0.15, -0.03), (x + 0.15, -0.03), (x + 0.15, h + 0.04), (x - 0.15, h + 0.04)], -d / 2 - 0.05, d / 2 + 0.05, gold, 0.03)
+    plate([(-w / 2 - 0.05, h - 0.16), (w / 2 + 0.05, h - 0.16), (w / 2 + 0.05, h + 0.06), (-w / 2 - 0.05, h + 0.06)], -d / 2 - 0.06, -d / 2 + 0.12, gold, 0.03)
+    plate([(-0.30, 0.62), (0.30, 0.62), (0.30, 1.28), (-0.30, 1.28)], -d / 2 - 0.16, -d / 2, iron, 0.05)
+    ball((0, -d / 2 - 0.16, 0.98), 0.10, gold, 0.6)
+    # откинутая крышка: половина бочонка, видна изнутри
+    n, r = 12, d / 2
+    arc = [(-r * math.cos(math.pi * i / n), 0.62 * r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    inner = [(x * 0.86, z * 0.82) for x, z in arc]
+    lid = []
+    for x0, x1, pts, mat in ((-w / 2, w / 2, arc + inner[::-1], wood), (-w / 2, -w / 2 + 0.14, arc, wood), (w / 2 - 0.14, w / 2, arc, wood),
+                             (-w / 2 - 0.04, -w / 2 + 0.28, [(x * 1.04, z * 1.06) for x, z in arc] + inner[::-1], gold),
+                             (w / 2 - 0.28, w / 2 + 0.04, [(x * 1.04, z * 1.06) for x, z in arc] + inner[::-1], gold)):
+        o = plate(pts, x0, x1, mat, 0.02)
+        lid.append((o, Matrix.Rotation(math.radians(90), 4, "Z")))
+    hinge = Matrix.Translation((0, d / 2, h)) @ Matrix.Rotation(math.radians(-105), 4, "X") @ Matrix.Translation((0, -d / 2, 0))
+    for o, m in lid:
+        o.matrix_world = hinge @ m @ o.matrix_world
+    # печати горкой
+    spots = [(-1.15, -0.45, 1.42, 62, 12), (-0.40, -0.55, 1.46, 58, -8), (0.40, -0.50, 1.44, 64, 14), (1.12, -0.45, 1.42, 60, -14),
+             (-0.80, 0.05, 1.72, 40, 16), (0.02, -0.02, 1.80, 34, -4), (0.82, 0.05, 1.72, 40, -16), (-0.40, 0.42, 2.06, 24, 10), (0.44, 0.42, 2.06, 24, -12)]
+    for i, (x, y, z, tip, turn) in enumerate(spots):
+        seal((x, y, z), 0.52, tip, turn, i * 37)
+    seal((-1.20, -1.42, 0.13), 0.55, 86, 10, 20)
+    seal((1.35, -1.36, 0.50), 0.55, 20, -16, 8)
+
+
+MODELS = {"Reward_Seals_1": seals_few, "Reward_Seals_2": seals_pouch, "Reward_Seals_3": seals_chest, "Reward_Stone": stone, "Reward_Elixir": elixir, "Reward_Power": power, "Reward_Badge": badge, "Reward_FrameGuard": frame_guard, "Reward_FrameVeteran": frame_veteran}
 for _n in BANNERS:
     MODELS[_n] = lambda n=_n: banner(n)
 

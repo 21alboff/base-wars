@@ -1,6 +1,9 @@
 {
  "comment": "Предметы окна «Инвентарь»: лепит collection_blender.py, без Meshy, Tripo и кредитов. Загрузка: hdcloud.py upload tools/hdcloud/collection.json --out ПАПКА",
  "items": [
+  {"name": "Reward_Seals_1"},
+  {"name": "Reward_Seals_2"},
+  {"name": "Reward_Seals_3"},
   {"name": "Reward_Stone"},
   {"name": "Reward_Elixir"},
   {"name": "Reward_Power"},

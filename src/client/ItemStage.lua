@@ -29,6 +29,9 @@ local SHOTS = {
 	Reward_FrameVeteran = { w = 3.7, h = 2.3, y = 1.1 },
 	Reward_Stone = { w = 4.4, h = 2, y = 0.55, tilt = 18 },
 	Reward_Elixir = { w = 2.5, h = 3.3, y = 1.58, tilt = 8 },
+	Reward_Seals_1 = { w = 3.3, h = 1.9, y = 0.8, tilt = 12 },
+	Reward_Seals_2 = { w = 3.9, h = 3.2, y = 1.45, tilt = 10 },
+	Reward_Seals_3 = { w = 4.4, h = 3.6, y = 1.6, tilt = 12 },
 	Reward_Power = { w = 2.8, h = 2.7, y = 1.3 },
 	Banner = { w = 5, h = 8.4, y = 9.6, swing = 20 }, -- полотнище и навершие, без нижней половины древка
 	Sword = { w = 6.2, h = 5.2, y = 0 },

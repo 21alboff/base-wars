@@ -107,13 +107,20 @@ closeButton.TextSize = 16
 UiFit.keepCorner(closeButton, window, 44)
 
 -- Разделы. «Предложение дня» стоит первой строкой в своём разделе и помечено на его кнопке.
--- «Наборы» продаются только за Robux: вкладка есть, если в ShopProducts вписан номер хоть одного набора.
+-- Печати и наборы на вкладке «Наборы» продаются только за Robux: вкладка есть, если в ShopProducts вписан номер хоть одного.
 local sections = table.clone(Economy.Sections)
-for _, set in ipairs(Economy.Sets) do
-	if Products[set.id] ~= 0 then
-		table.insert(sections, { id = "sets", name = "Наборы" })
-		break
+local function onSale(list)
+	local out = {}
+	for _, one in ipairs(list) do
+		if Products[one.id] ~= 0 then
+			table.insert(out, one)
+		end
 	end
+	return out
+end
+local packs, sets = onSale(Economy.SealPacks), onSale(Economy.Sets)
+if #packs + #sets > 0 then
+	table.insert(sections, { id = "sets", name = "Наборы" })
 end
 local section = sections[1].id
 local TAB_ICON = { weapon = "sword", base = "castle", sets = "chest" }
@@ -284,7 +291,7 @@ for _, it in ipairs(Economy.Items) do
 			return
 		end
 		if profile.currencies.seals < v.price then
-			note = string.format("Не хватает печатей: ещё %d. Их дают за матчи, Арену и обмен монет.", v.price - profile.currencies.seals)
+			note = string.format("Не хватает печатей: ещё %d. Их дают за матчи, Арену и обмен монет%s.", v.price - profile.currencies.seals, #packs > 0 and ", они есть и в «Наборах»" or "")
 			refresh()
 			return
 		end
@@ -303,11 +310,34 @@ end
 -- Набор — широкая карточка: сверху название, под ним модели всего, что внутри, справа цена. Состав виден целиком до оплаты.
 local SET_W, SET_H, SET_STAGE, SET_BUY = W - 2 * PAD - 10, 118, 56, 126
 local setRows = {}
-if sections[#sections].id == "sets" then
+-- Печати: такие же карточки, как у товаров, вместо цены в печатях цена в Robux
+if #packs > 0 then
+	local group = { head = heading("Печати"), rows = {}, packs = true }
+	for _, pack in ipairs(packs) do
+		local frame = make("Frame", { Name = "Pack_" .. pack.id, Size = UDim2.fromOffset(CARD_W, CARD_H), BackgroundColor3 = Color3.fromRGB(36, 42, 56),
+			BorderSizePixel = 0, Visible = false }, list)
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
+		local row = { frame = frame, set = pack, parts = { { x = 1, y = 3, w = CARD_W - 8, h = STAGE_H - 2, good = { stage = pack.stage, icon = "seal" } } } }
+		text(frame, { Name = "PackName", Text = pack.name, Size = UDim2.fromOffset(CARD_W - 8, 17), Position = UDim2.fromOffset(4, STAGE_H + 3), TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Center })
+		local amount = make("Frame", { Name = "Amount", Size = UDim2.fromOffset(CARD_W - 10, 26), Position = UDim2.fromOffset(5, STAGE_H + 21), BackgroundTransparency = 1 }, frame)
+		SealPrice.new(amount, { text = 17, icon = 22 }).set(tostring(pack.seals))
+		row.buy = button(frame, "Robux", UDim2.fromOffset(CARD_W - 12, BUTTON_H), UDim2.fromOffset(6, CARD_H - BUTTON_H - 6), BLUE)
+		row.buy.TextSize = 15
+		row.buy.Activated:Connect(function()
+			if row.view and not ProfileClient.test then
+				MarketplaceService:PromptProductPurchase(player, Products[pack.id])
+			end
+		end)
+		table.insert(group.rows, row)
+	end
+	table.insert(setRows, group)
+end
+if #sets > 0 then
 	for _, mode in ipairs(Economy.SetModes) do
 		local group = { head = heading(mode.name), rows = {} }
-		for _, set in ipairs(Economy.Sets) do
-			if set.mode == mode.id and Products[set.id] ~= 0 then
+		for _, set in ipairs(sets) do
+			if set.mode == mode.id then
 				local frame = make("Frame", { Name = "Set_" .. set.id, Size = UDim2.fromOffset(SET_W, SET_H), BackgroundColor3 = Color3.fromRGB(36, 42, 56),
 					BorderSizePixel = 0, Visible = false }, list)
 				make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
@@ -319,7 +349,7 @@ if sections[#sections].id == "sets" then
 					local x = 6 + (i - 1) * cell
 					local label = text(frame, { Name = "PartName", Size = UDim2.fromOffset(cell - 6, 28), Position = UDim2.fromOffset(x + 3, 86), TextSize = 12,
 						Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
-					table.insert(row.parts, { x = x, w = cell - 6, good = good, label = label })
+					table.insert(row.parts, { x = x, y = 28, w = cell - 6, h = SET_STAGE, good = good, label = label })
 				end
 				row.buy = button(frame, "Robux", UDim2.fromOffset(SET_BUY, BUTTON_H), UDim2.fromOffset(SET_W - SET_BUY - 8, 34), BLUE)
 				row.buy.TextSize = 15
@@ -361,13 +391,13 @@ local function placeStages(now)
 	for _, group in ipairs(setRows) do
 		for _, row in ipairs(group.rows) do
 			local y = row.frame.Position.Y.Offset
-			local seen = gui.Enabled and row.frame.Visible and y < bottom and y + SET_H > top
+			local seen = gui.Enabled and row.frame.Visible and y < bottom and y + row.frame.Size.Y.Offset > top
 			for _, part in ipairs(row.parts) do
 				if part.stage and not seen then
 					part.stage.destroy()
 					part.stage = nil
 				elseif seen and not part.stage then
-					part.stage = ItemStage.new(row.frame, part.good.stage, part.good.icon, { Size = UDim2.fromOffset(part.w, SET_STAGE), Position = UDim2.fromOffset(part.x + 3, 28) })
+					part.stage = ItemStage.new(row.frame, part.good.stage, part.good.icon, { Size = UDim2.fromOffset(part.w, part.h), Position = UDim2.fromOffset(part.x + 3, part.y) })
 				end
 				if part.stage and now then
 					part.stage.step(now)
@@ -504,7 +534,18 @@ refresh = function()
 		group.head.Visible = section == "sets" and #group.rows > 0
 		group.head.Position = UDim2.fromOffset(2, y)
 		y += group.head.Visible and HEAD_H or 0
-		for _, row in ipairs(group.rows) do
+		for i, row in ipairs(group.packs and group.rows or {}) do
+			row.view = row.set
+			row.frame.Visible = section == "sets"
+			row.frame.Position = UDim2.fromOffset((i - 1) % 3 * (CARD_W + GAP), y + (i - 1) // 3 * (CARD_H + GAP))
+			local price = not ProfileClient.test and priceOf(Products[row.set.id])
+			row.buy.Text = ProfileClient.test and "Недоступно" or price and price .. " Robux" or "За Robux"
+			row.buy.BackgroundColor3 = ProfileClient.test and GREY or BLUE
+		end
+		if group.packs and section == "sets" then
+			y += math.ceil(#group.rows / 3) * (CARD_H + GAP)
+		end
+		for _, row in ipairs(group.packs and {} or group.rows) do
 			local v = Economy.setView(profile, row.set)
 			row.view = v
 			row.frame.Visible = section == "sets"

@@ -5,7 +5,7 @@
 -- Правила (решения ilias, 22.12):
 --   * главный доход это матчи (MatchRewards); Арена и база приносят намного меньше;
 --   * манекены и бусты работают только на Арене, в матчах все равны; уровни оружия не продаются (ilias, 23.12);
---   * печати за Robux не продаются, случайных наборов нет;
+--   * печати продаются и за Robux (просьба ilias, 28.12), случайных наборов нет;
 --   * базы рас, кроме Королевства, покупаются; играть любой расой в матче можно сразу.
 --
 -- Все функции, которые меняют data, зовите внутри Profiles.update. now — os.time().
@@ -529,6 +529,13 @@ Economy.Sets = {
 	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, parts = { { key = "power2" }, { key = "base_Midnight" } } },
 }
 
+-- Печати за Robux. Одна печать тут не дешевле, чем в товарах с ценой в Robux: напрямую брать никогда не дороже (tests/economy.luau).
+Economy.SealPacks = {
+	{ id = "seals_100", seals = 100, robux = 49, name = "Горсть печатей", stage = "Reward_Seals_1" },
+	{ id = "seals_500", seals = 500, robux = 199, name = "Мешочек печатей", stage = "Reward_Seals_2" },
+	{ id = "seals_1500", seals = 1500, robux = 559, name = "Сундук печатей", stage = "Reward_Seals_3" },
+}
+
 -- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности,
 -- owned — всё постоянное уже есть, locked — есть часть: второй раз за неё платить не предлагаем.
 function Economy.setView(data, set)
@@ -592,13 +599,19 @@ function Economy.robuxList()
 end
 
 -- Выдать оплаченное. Деньги уже списаны Roblox, поэтому товар выдаётся всегда: если игрок за это время
--- получил его сам, вместо товара приходят точильные камни на ту же сумму Robux (печати за Robux не выдаём никогда).
+-- получил его сам, вместо товара приходят точильные камни на ту же сумму Robux (печати приходят только за покупку печатей).
 -- Предел запаса бустов здесь не действует: оплаченное не должно пропасть. Возвращает true и текст, или false.
 function Economy.grantPaid(data, key, now)
 	local function instead(robux)
 		local n = math.max(1, math.ceil(robux / Economy.STONE_ROBUX))
 		data.trials.stones += n
 		return true, string.format("Это у вас уже было, вместо покупки: точильных камней %d", n)
+	end
+	for _, pack in ipairs(Economy.SealPacks) do
+		if pack.id == key then
+			Schema.addCurrency(data, "seals", pack.seals)
+			return true, string.format("%s, %d шт.", pack.name, pack.seals)
+		end
 	end
 	for _, set in ipairs(Economy.Sets) do
 		if set.id == key then
