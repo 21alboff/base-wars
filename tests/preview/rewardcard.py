@@ -140,6 +140,37 @@ end
     if case in ("stats", "stats-empty"):
         drive = 'playerGui:FindFirstChild("Stats"):FindFirstChild("Open"):Fire()\n'
 
+    if case == "win":
+        drive += """
+do -- на Арене и в замке карточки нет, в лобби она возвращается; закрытая не возвращается (отчёт dot 380)
+	local gui = playerGui:FindFirstChild("MatchReward")
+	local function shown(want, text)
+		assert((gui.Enabled == true) == want, text)
+	end
+	local payload = %s
+	shown(true, "в лобби карточка видна")
+	for _, name in ipairs({ "InTrials", "InHomeBase" }) do
+		player:SetAttribute(name, true)
+		shown(false, name .. ": карточка спрятана")
+		player:SetAttribute(name, nil)
+		shown(true, name .. ": вернулся, карточка снова видна")
+	end
+	player:SetAttribute("InTrials", true)
+	for _, c in ipairs(gui:FindFirstChild("Card")._children) do
+		if c._props.Text == "Дальше" then
+			c.Activated:Fire()
+		end
+	end
+	player:SetAttribute("InTrials", nil)
+	shown(false, "закрытая карточка не возвращается")
+	player:SetAttribute("InHomeBase", true)
+	RewardEvent.OnClientEvent:Fire(payload)
+	shown(false, "опоздавшая награда не открывается в замке")
+	player:SetAttribute("InHomeBase", nil)
+	shown(true, "опоздавшая награда видна в лобби")
+end
+""" % payload
+
     if case == "claim":
         drive += """
 do -- нажали «Взять»: сервер ответил, карточка показывает открытое и новую цель

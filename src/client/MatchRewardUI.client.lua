@@ -374,6 +374,14 @@ local function close()
 	claimed = {}
 end
 
+-- На Арене и в своём замке карточка не висит поверх нового места: ждёт возвращения в лобби (отчёт dot 380).
+-- Закрытая игроком (current = nil) сама не вернётся.
+local function place()
+	gui.Enabled = current ~= nil and player:GetAttribute("InTrials") == nil and player:GetAttribute("InHomeBase") == nil
+end
+player:GetAttributeChangedSignal("InTrials"):Connect(place)
+player:GetAttributeChangedSignal("InHomeBase"):Connect(place)
+
 local waiting = false
 local waitingFor = nil -- id награды, за которую ждём ответа
 -- номер запроса: старый таймер и старая квитанция не путаются с новым запросом (отчёт dot 91).
@@ -483,7 +491,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	current = out
 	claimed = {}
 	render()
-	gui.Enabled = true
+	place()
 end)
 
 -- начался новый матч: карточка прошлого больше не нужна
