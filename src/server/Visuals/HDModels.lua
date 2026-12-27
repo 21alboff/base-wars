@@ -948,15 +948,21 @@ function HDModels.loadAssets()
 	-- юнитам, которые появляются уже во время матча.
 	local loaded, pending = 0, 0
 	local ARENA_RETRY = { 5, 15, 40, 90 } -- через сколько секунд пробовать снова
+	local function hasParts(container) -- пустой или битый ассет приходит без единой детали
+		return container:IsA("BasePart") or container:FindFirstChildWhichIsA("BasePart", true) ~= nil
+	end
 	local function loadOne(name, entry, id)
 		local ok, container = pcall(InsertService.LoadAsset, InsertService, id)
-		if not (ok and container) and string.sub(name, 1, 6) == "Arena_" then
+		if not (ok and container and hasParts(container)) and string.sub(name, 1, 6) == "Arena_" then
 			-- залы Арены ждут все свои модели: одна неудача оставляла их простыми до перезапуска (отчёт dot 339). Мир повторов не ждёт
 			pending -= 1
 			for _, wait in ipairs(ARENA_RETRY) do
 				task.wait(wait)
-				ok, container = pcall(InsertService.LoadAsset, InsertService, id)
 				if ok and container then
+					container:Destroy() -- пришёл пустым
+				end
+				ok, container = pcall(InsertService.LoadAsset, InsertService, id)
+				if ok and container and hasParts(container) then
 					break
 				end
 			end
@@ -966,7 +972,7 @@ function HDModels.loadAssets()
 			local kids = container:GetChildren()
 			local m = #kids == 1 and kids[1] or container
 			-- шаблон без единой детали (пустой или битый ассет) в папку не кладём
-			if not (m:IsA("BasePart") or m:FindFirstChildWhichIsA("BasePart", true)) then
+			if not hasParts(m) then
 				warn("HDModels: в ассете " .. tostring(id) .. " для " .. name .. " нет деталей")
 				container:Destroy()
 			elseif not folder:FindFirstChild(name) then
