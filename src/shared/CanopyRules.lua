@@ -16,9 +16,28 @@ CanopyRules.BlockBetween = 0.92 -- у построек детали в неск�
 CanopyRules.BlockMargin = 1
 CanopyRules.BlockBehind = 3 -- за героем постройка мешает, только если он стоит к ней вплотную
 
+-- Бойцы: в кого попала сама камера, тот у этого игрока пропадает (BattleFX). Изнутри модель видна рваными кусками,
+-- а полупрозрачная ещё и в несколько слоёв, поэтому прячем совсем.
+CanopyRules.UnitIn = 1 -- за столько стадов до модели боец начинает таять
+CanopyRules.UnitOut = 2.5 -- и возвращается, когда камера отошла на столько: на границе он не мигает
+CanopyRules.UnitFade = 8 -- долей прозрачности в секунду
+CanopyRules.Limb = 0.16 -- рука на взмахе выходит из коробки модели: радиус вокруг кости в долях роста
+CanopyRules.LimbOf = { Midnight_Cavalry_3 = { RightHand = 0.38 } } -- у исполина вместо кисти молот
+
 -- Радиус кроны при масштабе 1 и доля высоты, с которой она начинается (замерено по моделям Green_*)
 CanopyRules.Radius = { oak = 10.8, pine = 10.1, birch = 3.4, bush = 2.9 }
 local START = { Olive = 0.1, Pine = 0.38 }
+
+-- Точка eye в коробке размера size (в её осях, центр в нуле) с запасом margin
+function CanopyRules.inBox(size, eye, margin)
+	return math.abs(eye.X) <= size.X / 2 + margin and math.abs(eye.Y) <= size.Y / 2 + margin and math.abs(eye.Z) <= size.Z / 2 + margin
+end
+
+-- Радиус вокруг кости bone бойца вида kind ростом height, ближе которого камера уже в его руке, ноге или оружии
+function CanopyRules.limb(kind, bone, height)
+	local own = CanopyRules.LimbOf[kind]
+	return (own and own[bone] or CanopyRules.Limb) * height
+end
 
 -- Сколько места для кроны в точке (x, z): до ближайшей арены минус обзор. Меньше нуля — на самой поляне
 function CanopyRules.room(x, z, camps)
@@ -67,7 +86,7 @@ end
 function CanopyRules.hideBox(size, eye, hero)
 	local m = CanopyRules.BlockMargin
 	local hx, hy, hz = size.X / 2 + m, size.Y / 2 + m, size.Z / 2 + m
-	if math.abs(eye.X) <= hx and math.abs(eye.Y) <= hy and math.abs(eye.Z) <= hz then
+	if CanopyRules.inBox(size, eye, m) then
 		return CanopyRules.Inside
 	end
 	local wx, wz = hero.X - eye.X, hero.Z - eye.Z
