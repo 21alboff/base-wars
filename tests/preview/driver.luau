@@ -7547,6 +7547,7 @@ if SCENARIO == "ui" then
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
 	local Schema = require("ProfileSchema")
+	local plainOs = os -- часы без сдвига: проверки урока переводят их вперёд, и за 15 экранов набегает час
 	local fakeProfile = Schema.defaults()
 	fakeProfile.currencies.seals = 250
 	fakeProfile.unlocks.badges.rookie = true
@@ -8436,6 +8437,8 @@ if SCENARIO == "ui" then
 			-- квесты сданы: карточка в лобби зовёт в замок, только когда там есть что сделать
 			do
 				local t, head = find("HomeQuestCard", "StepText"), find("HomeQuestCard", "StepTitle")
+				local shifted = os
+				os = plainOs -- склад замка не должен успеть наполниться
 				for _, c in ipairs({ { coins = 3, want = " монет, доход +" }, { coins = 5000, want = "монет хватает, постройте" } }) do
 					quest("done", 2, nil, c.coins)
 					fakeProfile.base.owned = {}
@@ -8455,6 +8458,7 @@ if SCENARIO == "ui" then
 						bad("карточка дел в замке: «" .. head.Text .. "» / «" .. t.Text .. "»")
 					end
 				end
+				os = shifted
 				-- те же условия, что в lobbyCard, но карточки быть не должно: монеты ещё копятся или на экране надпись дня
 				local castle = workspace:FindFirstChild("LobbyCastle")
 				local holder = castle or Instance.new("Model")
@@ -10027,7 +10031,7 @@ if SCENARIO == "ui" then
 				end
 				local folder, bills = Instance.new("Folder"), {}
 				folder.Name, folder.Parent = "Creeps", workspace
-				for level = 1, 2 do
+				for level = 1, 3 do
 					local marker = Instance.new("Part")
 					marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
 					marker:SetAttribute("CampSide", 1)
@@ -10187,6 +10191,46 @@ if SCENARIO == "ui" then
 				clean()
 				step("grow", "camp2")
 			end
+			do -- занятая пушка: ведём к соседней; заняты или пали все — только укрепить
+				local arena = Instance.new("Folder")
+				local old = workspace:FindFirstChild("Arena")
+				if old then
+					old.Name = "ArenaOld"
+				end
+				arena.Name, arena.Parent = "Arena", workspace
+				local prompts1 = {}
+				for slot = 1, 2 do
+					local gun, prompt = Instance.new("Model"), Instance.new("ProximityPrompt")
+					gun.Name, prompt.Name, prompt.ActionText = "Cannon1_1_" .. slot, "Cannon", "Подняться к пушке"
+					prompt.Parent, gun.Parent = gun, arena
+					prompts1[slot] = prompt
+				end
+				for slot = 1, 2 do
+					say("battle", { 0.8, 0.2, 0.2 })
+					prompts1[slot].ActionText = "Занято"
+					step("defense")
+					local _, z = T.place(Cfg, 1, "cannon", 1, require("BattleSim").new(Cfg).laneZ, 3 - slot)
+					if not pointer.Enabled or math.abs(pointer.Adornee.Position.Z - z) > 1 then
+						bad("урок, шаг defense: стрелка ведёт к занятой пушке")
+					end
+					prompts1[slot].ActionText = "Подняться к пушке"
+				end
+				prompts1[1].ActionText, prompts1[2].ActionText = "Занято", "Занято"
+				step("fortify", false)
+				say("battle", { 0.4, 0.4, 0.4 })
+				step("fortify", false)
+				arena:Destroy()
+				if old then
+					old.Name = "Arena"
+				end
+			end
+			do -- герой погиб: стрелки нет до возрождения
+				say("battle", { 0.8, 1, 1 })
+				local hum = Instance.new("Humanoid")
+				hum.Health, hum.Parent = 0, hero
+				step("defense", false)
+				hum:Destroy()
+			end
 			say("battle", { 0.8, 1, 1 })
 			step("defense")
 			pressPrompt("Cannon")
@@ -10196,6 +10240,23 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("HeroLevel", Cfg.HeroClasses.unlock.W)
 			step("skillF", false)
 			localPlayer:SetAttribute("CD_W", 1)
+			do -- герою третьего уровня: к живому голему, через 25 секунд к пушке; бьётся с ним — не отзываем
+				local set, clean = camps12()
+				set(1, false)
+				set(2, false)
+				localPlayer:SetAttribute("HeroLevel", 3)
+				step("strong", "camp3")
+				local gx, gz = T.place(Cfg, 1, "camp3")
+				hrp.Position = Vector3.new(gx, 3, gz)
+				pass(40)
+				step("strong", "camp3")
+				hrp.Position = Vector3.new(cx, 3, cz + 400)
+				pass(30)
+				step("regrow")
+				atCannon("урок, голем по силам, но не пошёл")
+				clean()
+				hrp.Position = Vector3.new(cx, 3, cz)
+			end
 			localPlayer:SetAttribute("Shards", 1)
 			localPlayer:SetAttribute("Pocket", 1)
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
