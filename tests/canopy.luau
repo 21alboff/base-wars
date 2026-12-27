@@ -50,6 +50,7 @@ assert(shown(function() return -1 end, GIANT) == math.huge, "камера вну
 local function out(t) return t < 1 and -1 or 7 end -- секунду внутри, дальше снаружи
 assert(math.abs(shown(out, GIANT) - 1 - 8) < 0.3 and math.abs(shown(out, ARCHER) - 1 - 4) < 0.3, "камера снаружи: боец вернулся, лучник раньше")
 assert(shown(out, GIANT, 20) < 1.2, "разошлись: возвращается сразу")
+assert(Rules.away(v(3, 1, 4), 6) == 5 and shown(out, GIANT, Rules.away(v(0, 32, 0), 6)) < 1.2, "камера поднялась над ним: возвращается сразу")
 -- замахи раз в секунду снова подводят его к камере: не мигает на каждом, но предел есть
 local function swings(t) return (t < 1 or t % 1 < 0.3) and 0 or 4.2 end
 local back = shown(swings, GIANT)

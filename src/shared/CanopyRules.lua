@@ -26,7 +26,7 @@ CanopyRules.UnitOut = 2.5 -- камера вышла, когда до модел
 CanopyRules.UnitHold = 0.6
 CanopyRules.UnitLimit = 0.9
 CanopyRules.UnitCalm = 1 -- до предела ждём ещё, чтобы камера была снаружи секунду подряд: боец не покажется на миг
-CanopyRules.UnitNear = 2 -- камера отошла от места бойца дальше его роста с таким запасом: возвращается сразу
+CanopyRules.UnitNear = 2 -- камера отошла от места бойца или поднялась над ним дальше его роста с таким запасом: возвращается сразу
 CanopyRules.UnitFade = 8 -- долей прозрачности в секунду
 CanopyRules.Limb = 0.16 -- рука на взмахе выходит из коробки модели: радиус вокруг кости в долях роста
 CanopyRules.LimbOf = { Midnight_Cavalry_3 = { RightHand = 0.38 } } -- у исполина вместо кисти молот
@@ -46,9 +46,15 @@ function CanopyRules.limb(kind, bone, height)
 	return (own and own[bone] or CanopyRules.Limb) * height
 end
 
+-- Насколько камера отошла от бойца: по земле или вверх от его ног, что больше. gap — от середины его коробки
+-- высотой tall до камеры
+function CanopyRules.away(gap, tall)
+	return math.max(math.sqrt(gap.X ^ 2 + gap.Z ^ 2), gap.Y + tall / 2)
+end
+
 -- Прятать ли бойца ростом height, раз в кадр. view — его запись { hidden, out, calm }: спрятан ли, сколько секунд
--- камера снаружи всего и подряд. within(margin) — камера в нём с таким запасом; flat — сколько от неё до бойца по земле
-function CanopyRules.hideUnit(view, within, flat, height, dt)
+-- камера снаружи всего и подряд. within(margin) — камера в нём с таким запасом; away — насколько она отошла (CanopyRules.away)
+function CanopyRules.hideUnit(view, within, away, height, dt)
 	if not view.hidden then
 		view.hidden, view.out, view.calm = within(CanopyRules.UnitIn), 0, 0
 	elseif within(CanopyRules.UnitOut) then
@@ -57,7 +63,7 @@ function CanopyRules.hideUnit(view, within, flat, height, dt)
 		view.out += dt
 		view.calm += dt
 		local waited = view.out >= CanopyRules.UnitHold * height and view.calm >= CanopyRules.UnitCalm
-		view.hidden = not waited and view.out < CanopyRules.UnitLimit * height and flat < height + CanopyRules.UnitNear
+		view.hidden = not waited and view.out < CanopyRules.UnitLimit * height and away < height + CanopyRules.UnitNear
 	end
 	return view.hidden
 end
