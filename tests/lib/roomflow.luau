@@ -887,6 +887,12 @@ SCENARIOS["вошёл, пока строится карта"] = function()
 	check("место за ним", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("MatchSlot") == 2)
 	check("на недостроенную карту не перенесли", math.abs(d.Character.PrimaryPart.Position.X) > 400)
 	check("и ему сказали, чего ждём", d:GetAttribute("ArenaWait") == true)
+	local used = 0
+	local realUse = require("Skills").use
+	require("Skills").use = function() used += 1 end
+	fire(game:GetService("ReplicatedStorage"):FindFirstChild("Skill", true).OnServerEvent, a, "use", "Q")
+	require("Skills").use = realUse
+	check("Q до боя не срабатывает и вариант не закрепляет", used == 0 and a:GetAttribute("Skill_Q") == nil)
 	check("карта готова, бой начался", until_(playing, 120))
 	advance(3)
 	check("после заставки плашка снята и окна открыты", until_(function()

@@ -943,8 +943,9 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 	end
 	if action == "use" then
 		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
+		-- Пока строится поле боя (ArenaWait), тоже: первое нажатие Q закрепило бы вариант за весь будущий матч (отчёт dot, a6b30f3)
 		local st = stateOf(player)
-		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held")
+		if st.stunUntil > now or player:GetAttribute("ArenaWait") or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held")
 			or Heroes.choosing(player) then
 			return
 		end
