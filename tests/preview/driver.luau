@@ -10581,6 +10581,18 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 5)
 			pass(40)
 			says("уровень армии", "treasury")
+			do -- окно способностей открыто: полоса легла бы на его заголовок
+				local window = find("SkillsModal", "Upgrade")
+				local was, size = window.Visible, window.AbsoluteSize
+				window.Visible, window.AbsoluteSize = true, Vector2.new(300, 200) -- заглушка размера не считает
+				rs.RenderStepped:__fire(1 / 30)
+				if shown(banner) then
+					bad("полоса про карман поверх окна способностей")
+				end
+				window.Visible, window.AbsoluteSize = was, size
+				rs.RenderStepped:__fire(1 / 30)
+				says("уровень армии", "treasury")
+			end
 			treasury(0) -- уровень купил напарник: золота снова мало
 			pass(1)
 			says("даже если его мало", "treasury")
