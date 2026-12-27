@@ -10601,15 +10601,24 @@ if SCENARIO == "ui" then
 					bad("полоса про карман поверх окна способностей")
 				end
 				window.Visible, window.AbsoluteSize = was, size
-				if touch then -- нажат шар: «Выберите, что прокачать» на том же месте
+				if touch then -- нажат шар: его подсказка («Выберите, что прокачать» или опыт до уровня) на том же месте
 					local tip = find("SkillsUI", "OrbTip")
-					local tipWas = tip.Visible
-					tip.Visible = true
+					local army = localPlayer:GetAttribute("ArmyChoosing")
+					localPlayer:SetAttribute("ArmyChoosing", nil)
+					window.Visible = false -- при открытом окне шар не нажимается
+					find("SkillsUI", "Level").Activated:__fire()
+					if not tip.Visible then
+						find("SkillsUI", "Level").Activated:__fire() -- способности уже светились: первое нажатие их погасило
+					end
 					rs.RenderStepped:__fire(1 / 30)
-					if shown(tip) and shown(banner) then
+					if not shown(tip) then
+						bad("шар нажат, а его подсказки нет: окно " .. tostring(window.Visible) .. ", выбор армии " .. tostring(army))
+					elseif shown(banner) then
 						bad("полоса про карман поверх подсказки шара")
 					end
-					tip.Visible = tipWas
+					pass(12) -- подсказка шара ушла сама
+					window.Visible = was
+					localPlayer:SetAttribute("ArmyChoosing", army)
 				end
 				rs.RenderStepped:__fire(1 / 30)
 				says("уровень армии", "treasury")
