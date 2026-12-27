@@ -397,9 +397,9 @@ local bar = make("Frame", {
 	Name = "Bar", Size = UDim2.new(1, -16, 0, 5), Position = UDim2.new(0, 8, 1, -9), BackgroundColor3 = GREY, BorderSizePixel = 0,
 }, card)
 make("UICorner", { CornerRadius = UDim.new(0, 3) }, bar)
-local barFill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, bar)
+local barFill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(124, 245, 196), BorderSizePixel = 0 }, bar)
 make("UICorner", { CornerRadius = UDim.new(0, 3) }, barFill)
-local cardTitle = text(card, "StepTitle", UDim2.new(1, -62, 0, 18), UDim2.fromOffset(56, 5), 14, GOLD)
+local cardTitle = text(card, "StepTitle", UDim2.new(1, -62, 0, 18), UDim2.fromOffset(56, 5), 14, Color3.new(1, 1, 1))
 local cardText = text(card, "StepText", UDim2.new(1, -62, 0, 34), UDim2.fromOffset(56, 24), 14)
 for _, label in ipairs({ cardTitle, cardText }) do -- на узком телефоне длинные названия чуть мельче
 	label.TextScaled = true

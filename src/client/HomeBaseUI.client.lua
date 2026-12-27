@@ -221,6 +221,7 @@ do
 			ZIndex = 5,
 			Visible = false,
 		}, target)
+		mark:SetAttribute("NoTheme", true) -- тёмный «!» на золотом: тема судила бы о нём по цвету кнопки
 		make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
 		table.insert(marks, mark)
 	end

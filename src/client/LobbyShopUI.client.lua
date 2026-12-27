@@ -86,7 +86,7 @@ local function button(parent, name, size, position, color)
 end
 
 local shopTitle = text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
-Theme.picture(window, "TitleIcon", "seal", 46, UDim2.fromOffset(PAD - 2, 9))
+Theme.picture(window, "TitleIcon", "goblin", 46, UDim2.fromOffset(PAD - 2, 9))
 local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 108, 20), Position = UDim2.fromOffset(PAD + 52, 36),
 	Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = MUTED })
 local closeButton = button(window, "Close", UDim2.fromOffset(48, 48), UDim2.fromOffset(W - PAD - 48, 6), Color3.fromRGB(110, 60, 60))

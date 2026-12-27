@@ -147,15 +147,16 @@ UiFit.onResize(gui, function()
 		label.Position = UDim2.new(0.5, -180, 0, 128)
 		label.TextSize = 15
 		label.TextWrapped = false
-		standButton.Size = UDim2.fromOffset(120, 34)
-		standButton.Position = UDim2.new(0.5, -60, 0, 164)
+		local touch = isTouch() -- планшет: под палец
+		standButton.Size = UDim2.fromOffset(touch and 140 or 120, touch and 44 or 34)
+		standButton.Position = UDim2.new(0.5, touch and -70 or -60, 0, 162)
 	end
 end)
 
 local LANES = { "верхней", "центральной", "нижней" }
 local function refresh()
 	local lane = player:GetAttribute("Gunner")
-	label.Visible = lane ~= nil
+	label.Visible = lane ~= nil and not player:GetAttribute("VoteStrip") -- полоска «Ждём напарника» стоит на её месте
 	standButton.Visible = lane ~= nil
 	if lane then
 		label.Text = string.format("За пушкой %s линии · попаданий %d · %s", LANES[Config.lanePlace(lane, player:GetAttribute("MatchSide"))] or "",
@@ -165,4 +166,5 @@ end
 player:GetAttributeChangedSignal("Gunner"):Connect(refresh)
 UiFit.InputModeChanged:Connect(refresh) -- подсказка «Встать» / «E» за последним способом ввода
 player:GetAttributeChangedSignal("CannonHits"):Connect(refresh)
+player:GetAttributeChangedSignal("VoteStrip"):Connect(refresh)
 refresh()

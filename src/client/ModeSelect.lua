@@ -29,7 +29,7 @@ local COLORS = {
 	soon = Color3.fromRGB(45, 50, 60),
 	neutral = Color3.fromRGB(45, 50, 60),
 	danger = Color3.fromRGB(150, 70, 60),
-	gold = Color3.fromRGB(255, 220, 110),
+	title = Color3.new(1, 1, 1),
 }
 
 local SEARCH_W = 400 -- ширина полосы поиска на телефоне
@@ -88,7 +88,7 @@ function ModeSelect.new(parent, opts)
 	self.frame = make("Frame", { Name = "ModeSelect", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 200) }, parent)
 	-- заголовок: режим зоны крупно, под ним одна строка о режиме
 	self.title = text(self.frame, "Title", 20)
-	self.title.TextColor3 = COLORS.gold
+	self.title.TextColor3 = COLORS.title
 	self.hint = text(self.frame, "Hint", 12)
 	self.hint.TextColor3 = Color3.fromRGB(215, 220, 230)
 
