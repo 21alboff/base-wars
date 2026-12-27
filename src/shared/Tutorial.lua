@@ -23,6 +23,8 @@ M.URGENT = { choice = true } -- эти события показываются, 
 -- Обучение пройдено, когда сделаны все основные шаги и хотя бы раз выбран боец
 M.REQUIRED = { "intro", "move", "fight", "deposit", "skill", "grow", "choice" }
 
+M.HELP = { cannon = "помогайте армии с пушки", tower = "защищайте свою башню" }
+M.FIRST = { "Сначала бейте вожака", "Кабан целится — шаг вбок" } -- {first} шага «Бейте зверей»: волки, кабаны (вожака у них нет)
 M.FINISH_TIME = 9 -- столько секунд висит карточка «Готово»
 M.EVENT_TIMEOUT = 30 -- подсказка-событие (кроме выбора бойца) сама уходит, если игрок не сделал действие
 
@@ -38,18 +40,18 @@ M.STEPS = {
 	},
 	move = {
 		title = "Бегите в лес",
-		pc = "W A S D — идти. Зажмите Shift — бег. Бегите к лагерю с цифрой 1.",
-		pad = "Левый стик — идти, нажмите на него — бег. Бегите к лагерю с цифрой 1.",
-		touch = "Джойстик слева. Дотяните до края — бег. Бегите к лагерю 1.",
-		target = "camp1",
+		pc = "W A S D — идти. Зажмите Shift — бег. Бегите к лагерю с цифрой {camp}.",
+		pad = "Левый стик — идти, нажмите на него — бег. Бегите к лагерю с цифрой {camp}.",
+		touch = "Джойстик слева. Дотяните до края — бег. Бегите к лагерю {camp}.",
+		target = "campEasy",
 		touchTarget = "stick",
 	},
 	fight = {
-		title = "Бейте волков",
-		pc = "Щёлкните мышью — удар, зажмите — серия: третий удар в ней сильнее. Сначала бейте вожака, он крупнее всех.",
-		pad = "R2 — удар, зажмите — серия: третий удар в ней сильнее. Сначала бейте вожака, он крупнее всех.",
-		touch = "Зажмите «Удар» — серия, третий удар сильнее. Сначала вожак.",
-		target = "camp1",
+		title = "Бейте зверей",
+		pc = "Щёлкните мышью — удар, зажмите — серия: третий удар в ней сильнее. {first}.",
+		pad = "R2 — удар, зажмите — серия: третий удар в ней сильнее. {first}.",
+		touch = "Зажмите «Удар» — серия, третий удар сильнее. {first}.",
+		target = "campEasy",
 		touchTarget = "attack",
 	},
 	skill = {
@@ -75,11 +77,12 @@ M.STEPS = {
 		touch = "В казне {treasury} из {price}. Бейте лагерь {camp} и несите золото.",
 		target = "campNext",
 	},
-	-- вместо «Ещё лагерь», пока волки и кабаны побеждены, а на уровень не хватает: идти некуда, стрелки нет
+	-- вместо «Ещё лагерь», пока волки и кабаны побеждены, а золота в кармане нет: идём к целой пушке.
+	-- Без дела новичок стоял до двух минут подряд (отчёт dot 355). {help} — HELP: цела ли хоть одна пушка
 	regrow = {
 		title = "Звери вернутся",
-		text = "Волки и кабаны вернутся на следующем ходу. Пока защитите свою башню.",
-		touch = "Волки и кабаны вернутся на следующем ходу. Защитите башню.",
+		text = "Звери отдыхают до следующего хода. Пока {help}.",
+		target = "cannon",
 	},
 	-- вместо «Ещё лагерь», пока в кармане хватает на уровень: второй лагерь уже не нужен, пора к сундуку
 	carry = {
@@ -165,6 +168,10 @@ M.POCKET = {
 		pad = "Сдайте золото в казну, даже если его мало: у алтаря зажмите Y",
 		touch = "Сдайте золото в казну, даже если его мало",
 	},
+	cannon = {
+		pc = "Звери отдыхают до следующего хода. Пока помогайте армии с пушки",
+		touch = "Звери отдыхают до следующего хода. Помогайте армии с пушки",
+	},
 	horn = {
 		pc = "Рог готов. Нажмите R, чтобы защитить все три линии",
 		pad = "Рог готов. Нажмите крестовину вверх, чтобы защитить все три линии",
@@ -192,12 +199,16 @@ end
 -- Советы первых боёв (отчёт dot 285: против живого соперника новичок не знал про лес, взнос и Рог).
 M.TIP_MATCHES = 3 -- столько первых законченных матчей показываем советы
 M.TIP_TIME = 12 -- секунд на экране
+M.TIP_CANNON_TIME = 25 -- совет про пушку висит дольше: до неё надо добежать по стрелке
+M.TIP_CANNON_AFTER = 5 -- секунд без добычи, когда звери по силам уже побеждены
 M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
--- Какой совет пора начать: "horn", "small", "forest" или nil. shown[вид] = true — в этом матче уже был.
+-- Какой совет пора начать: "horn", "small", "forest", "cannon" или nil. shown[вид] = true — в этом матче уже был
+-- (совет про пушку — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
 -- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
---   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой)
+--   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
+--   cannon (цела пушка, герой не за ней, и до голема, третьего лагеря, он ещё не дорос)
 function M.tip(snap, shown)
 	if not snap.matches or snap.matches >= M.TIP_MATCHES then
 		return nil
@@ -211,7 +222,10 @@ function M.tip(snap, shown)
 		local small = pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
 		return small and not shown.small and "small" or nil
 	end
-	return snap.camp and (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and not shown.forest and "forest" or nil
+	if not snap.camp then
+		return snap.cannon and (snap.lootIdle or 0) >= M.TIP_CANNON_AFTER and not shown.cannon and "cannon" or nil
+	end
+	return (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and not shown.forest and "forest" or nil
 end
 
 -- Совет ещё нужен: игрок его пока не выполнил
@@ -220,6 +234,8 @@ function M.tipHolds(kind, snap)
 		return snap.horn == true
 	elseif kind == "small" then
 		return (snap.pocket or 0) > 0
+	elseif kind == "cannon" then
+		return (snap.pocket or 0) <= 0 and not snap.camp and snap.cannon == true
 	end
 	return (snap.pocket or 0) <= 0 and snap.camp == true
 end
@@ -280,7 +296,7 @@ local function isIn(list, id)
 end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
---   pocket (золото в кармане), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   pocket (золото в кармане), paying (только что сдал, сервер ещё не ответил), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -305,7 +321,9 @@ function M.pick(snap, done, dropped)
 	end
 	-- Пока золото не сдано, подсказку про казну перебивает только выбор бойца: иначе лавка или вторая
 	-- способность уводят новичка, и сдача теряется (живой тест)
-	local holdDeposit = done.fight and not done.deposit
+	-- Лагерь засчитан, а доля золота вышла нулевой: сдавать нечего, сначала ещё лагерь (отчёт dot 357)
+	local broke = snap.pocket == 0 and not snap.paying
+	local holdDeposit = done.fight and not done.deposit and not broke
 	for _, id in ipairs(M.EVENTS) do
 		-- Лавка — после первого взноса и с пустым карманом: гоблин стоит у того же алтаря, а с золотом сначала казна.
 		-- Осколки приходят раньше, чем сервер засчитает лагерь, поэтому holdDeposit тут мало (мелькала на 2 секунды)
@@ -317,12 +335,13 @@ function M.pick(snap, done, dropped)
 	end
 	for _, id in ipairs(M.CORE) do
 		if not done[id] then
-			if id == "grow" and snap.carry then
-				return "carry"
-			elseif id == "grow" and snap.campsEmpty then
-				return "regrow"
+			local hunt = id == "move" or id == "fight" or id == "grow" or id == "deposit" and broke
+			if hunt and snap.carry then
+				return "carry" -- золото могла дать и башня: полоса и стрелка вместе зовут к казне
+			elseif hunt and snap.campsEmpty then
+				return (snap.pocket or 0) > 0 and "deposit" or "regrow"
 			end
-			return id
+			return id == "deposit" and broke and "grow" or id
 		end
 	end
 	return nil
