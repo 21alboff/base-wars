@@ -1231,6 +1231,7 @@ local function placeRing(target)
 	end
 	ring.Position = UDim2.fromOffset(pos.X - 6, pos.Y - 6)
 	ring.Size = UDim2.fromOffset(size.X + 12, size.Y + 12)
+	ringArrow.Visible = pos.Y >= 56 -- выше экрана стрелку не видно, хватит обводки
 	ring.Visible = true
 end
 
@@ -1408,17 +1409,13 @@ RunService.RenderStepped:Connect(function()
 	local worldName, screenName = nil, nil
 	if active and inMatch() then
 		worldName, screenName = coachFrame(now, root)
-		-- в передышке ворота замка закрыты: к лагерям и пушкам не ведём, шаг ждёт начала хода (отчёт dot 387)
-		if worldName and state and state.phase == "pause" and (worldName == "cannon" or string.sub(worldName, 1, 4) == "camp") then
-			worldName = nil
-		end
 	elseif current then
 		stop()
 	end
 	letSkill()
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen()
 		or (choosing or screenTarget("choice") ~= nil) and current ~= "choice") -- и на компьютере карточка ждёт выбор армии
-	if current == "strong" and not covered and state and state.phase ~= "pause" and not atCamp(strongCamp()) then
+	if current == "strong" and not covered and not atCamp(strongCamp()) then
 		strongLeft -= dt
 	end
 	if covered then
@@ -1605,7 +1602,17 @@ RunService.RenderStepped:Connect(function()
 		ringCaption.Position = UDim2.new(0, 0, 1, 6)
 		ringCaption.Size = UDim2.new(1, 0, 0, 30)
 		ringCaption.TextSize = 16
-		placeRing(screenTarget(screenName))
+		local target = screenTarget(screenName)
+		placeRing(target)
+		if ring.Visible and ringCaption.Visible and ring.Position.Y.Offset + ring.Size.Y.Offset + 40 > gui.AbsoluteSize.Y then
+			-- маленький телефон: под окном места нет, подпись встаёт в нём на строку совета (отчёт dot 397)
+			local line = target:FindFirstChild("Focus")
+			if line then
+				ringCaption.Position = UDim2.fromOffset(6, line.AbsolutePosition.Y - target.AbsolutePosition.Y + 6)
+				ringCaption.Size = UDim2.new(1, -12, 0, math.max(18, line.AbsoluteSize.Y))
+				ringCaption.TextSize = 14
+			end
+		end
 	else
 		ring.Visible = false
 	end
