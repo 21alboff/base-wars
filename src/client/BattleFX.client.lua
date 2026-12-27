@@ -583,8 +583,7 @@ local function setAmmoHidden(st, hidden)
 end
 
 -- Попала ли камера в самого бойца: в коробку модели (она идёт за телом) или в руку, которая из коробки вышла
-local function cameraInside(st, eye)
-	local margin = st.viewIn and CanopyRules.UnitOut or CanopyRules.UnitIn
+local function cameraInside(st, eye, margin)
 	for _, p in ipairs(st.solid) do
 		if CanopyRules.inBox(p.Size, p.CFrame:PointToObjectSpace(eye), margin) then
 			return true
@@ -601,9 +600,14 @@ end
 
 -- Боец, внутри которого камера, тает только у этого игрока: изнутри модель закрывала экран рваными кусками.
 -- ghost — на сколько он уже растаял сам (гибель призрака).
-local function clearView(st, eye, dist, dt, ghost)
-	local reach = 1.2 * (st.model:GetAttribute("Top") or st.model.PrimaryPart.Size.Magnitude) + 4
-	st.viewIn = dist < reach and cameraInside(st, eye)
+local function clearView(st, eye, pos, dt, ghost)
+	local height = st.model:GetAttribute("Top") or st.model.PrimaryPart.Size.Magnitude
+	local gap = eye - pos
+	local function within(margin)
+		return gap.Magnitude < 1.2 * height + 5 and cameraInside(st, eye, margin)
+	end
+	st.viewOut = st.viewIn and not within(CanopyRules.UnitOut) and (st.viewOut or 0) + dt or 0
+	st.viewIn = CanopyRules.hideUnit(st.viewIn, within, st.viewOut, math.sqrt(gap.X ^ 2 + gap.Z ^ 2), height)
 	local was = st.view or 0
 	if was == 0 and not st.viewIn then
 		return
@@ -953,7 +957,7 @@ local function updateUnits(dt, now)
 					setAmmoHidden(st, a.atk ~= nil and a.atk < RELOAD[cls])
 				end
 				if not st.popped then
-					clearView(st, camPos, dist, dt, ghost)
+					clearView(st, camPos, pos, dt, ghost)
 				end
 			elseif st.posed then
 				-- далеко от камеры: возвращаем позу покоя и больше не трогаем

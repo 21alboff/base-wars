@@ -19,7 +19,11 @@ CanopyRules.BlockBehind = 3 -- за героем постройка мешает
 -- Бойцы: в кого попала сама камера, тот у этого игрока пропадает (BattleFX). Изнутри модель видна рваными кусками,
 -- а полупрозрачная ещё и в несколько слоёв, поэтому прячем совсем.
 CanopyRules.UnitIn = 1 -- за столько стадов до модели боец начинает таять
-CanopyRules.UnitOut = 2.5 -- и возвращается, когда камера отошла на столько: на границе он не мигает
+CanopyRules.UnitOut = 2.5 -- камера вышла, когда до модели больше этого запаса
+-- В бою боец кружит и замахивается, и стоящая камера оказывается то внутри, то снаружи. Поэтому он возвращается,
+-- только когда камера пробыла снаружи столько секунд или отошла от его места дальше его роста (UnitNear, запас в стадах).
+CanopyRules.UnitHold = 8
+CanopyRules.UnitNear = 2
 CanopyRules.UnitFade = 8 -- долей прозрачности в секунду
 CanopyRules.Limb = 0.16 -- рука на взмахе выходит из коробки модели: радиус вокруг кости в долях роста
 CanopyRules.LimbOf = { Midnight_Cavalry_3 = { RightHand = 0.38 } } -- у исполина вместо кисти молот
@@ -37,6 +41,15 @@ end
 function CanopyRules.limb(kind, bone, height)
 	local own = CanopyRules.LimbOf[kind]
 	return (own and own[bone] or CanopyRules.Limb) * height
+end
+
+-- Прятать ли бойца ростом height. hidden — спрятан ли сейчас; within(margin) — камера в нём с таким запасом;
+-- since — секунд с тех пор, как она вышла; flat — сколько от неё до места бойца по земле
+function CanopyRules.hideUnit(hidden, within, since, flat, height)
+	if not hidden then
+		return within(CanopyRules.UnitIn)
+	end
+	return since < CanopyRules.UnitHold and flat < height + CanopyRules.UnitNear or within(CanopyRules.UnitOut)
 end
 
 -- Сколько места для кроны в точке (x, z): до ближайшей арены минус обзор. Меньше нуля — на самой поляне
