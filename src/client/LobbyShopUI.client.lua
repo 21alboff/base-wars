@@ -257,7 +257,7 @@ local testRow = make("Frame", { Name = "TestMode", Size = UDim2.fromOffset(W - 2
 	BorderSizePixel = 0, Visible = false }, list)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, testRow)
 text(testRow, { Name = "ItemName", Text = "Тестовый режим", Size = UDim2.fromOffset(320, 22), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
-text(testRow, { Name = "ItemNote", Text = "Бесконечная валюта. Настоящий прогресс не меняется, тестовый не сохраняется", Size = UDim2.fromOffset(320, 48),
+text(testRow, { Name = "ItemNote", Text = "Валюта без конца, на Арене высший уровень. «С нуля»: уровень 1. Настоящий прогресс не меняется", Size = UDim2.fromOffset(320, 48),
 	Position = UDim2.fromOffset(10, 28), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
 local testSwitch = button(testRow, "Switch", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(W - 2 * PAD - 18 - BUTTON_W, 15), GREEN)
 local testNew = button(testRow, "StartOver", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(W - 2 * PAD - 24 - 2 * BUTTON_W, 15), BLUE)

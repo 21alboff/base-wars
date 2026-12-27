@@ -1092,7 +1092,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
 	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
-	local free = Skills.inForm(victim) -- «Анигмус»: сгусток энергии не оглушить и не сбить с места
+	local free = Skills.inForm(victim) -- «Арумагус»: сгусток энергии не оглушить и не сбить с места
 	if free then
 		stun = 0
 	elseif opts.stun and opts.stun > stun then
@@ -1102,7 +1102,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 		st.blocking = false
 		st.stunUntil = now + stun
 	end
-	damage = Skills.absorb(victim, damage) -- щит мага и облик «Анигмус»
+	damage = Skills.absorb(victim, damage) -- щит мага и облик «Арумагус»
 	if damage > 0 then
 		if damage >= hum.Health and Skills.preventDeath(victim) then
 			damage = math.max(0, hum.Health - 1) -- Неупокоенный: смертельный удар оставляет живым
@@ -1261,7 +1261,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local look = Vector3.new(lookX, 0, lookZ)
 
 	if Skills.beam(player, root, look) then
-		return -- «Анигмус»: вместо посоха луч
+		return -- «Арумагус»: вместо посоха луч
 	end
 
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
@@ -1534,7 +1534,7 @@ local function onPlayer(player)
 		player:SetAttribute("HeroClass", Config.HeroClasses.order[1]) -- пока не выбрал — маг
 	end
 	applyClass(player)
-	-- матч кончился или игрок из него вышел: щит, облик Анигмуса, копии, скелеты и карточки остаются в нём
+	-- матч кончился или игрок из него вышел: щит, облик Арумагуса, копии, скелеты и карточки остаются в нём
 	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
 		if player:GetAttribute("MatchSide") == nil then
 			Skills.reset(player)

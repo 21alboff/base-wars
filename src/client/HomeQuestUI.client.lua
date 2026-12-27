@@ -1,6 +1,6 @@
 -- LocalScript "HomeQuestUI" -> StarterPlayerScripts.Client
 -- Начальный квест своего замка на экране игрока: «!» над гоблином-управляющим, разговор, договор, карточка задания,
--- светящаяся дорожка до цели, круг и контур у того, с чем взаимодействовать, облёт острова в конце (HomeTour).
+-- пунктир по воздуху от героя к цели, круг и контур у того, с чем взаимодействовать, облёт острова в конце (HomeTour).
 -- Ещё окно здания у таблички свободного места, стол управляющего (сбор монет и обмен) и вращение пилы на лесопилке.
 -- Правила — Shared.HomeQuest, состояние берётся из копии профиля, всё решает сервер (Server.HomeBase.Quest).
 
@@ -246,10 +246,10 @@ local function keysPage()
 	local castle = data and data.base.castles[myRace()]
 	if castle and castle.sawmill then
 		return { "Ключи от замка ваши", "Договор подписан. Лесопилка и каменоломня у вас уже стоят, загляните к ним и соберите монеты.\n\n"
-			.. "Идите по светящейся дорожке.", { "Понятно", close } }
+			.. "Идите вдоль жёлтого пунктира.", { "Понятно", close } }
 	end
 	return { "Ключи от замка ваши", "Договор подписан. Осталось поставить лесопилку и каменоломню, это бесплатно.\n\n"
-		.. "Идите по светящейся дорожке.", { "Понятно", close } }
+		.. "Идите вдоль жёлтого пунктира.", { "Понятно", close } }
 end
 
 -- Управляющий на пристани
@@ -265,7 +265,7 @@ local function reportPage()
 				close()
 			end } }
 	elseif step then
-		return { "Гоблин-управляющий", HomeQuest.text(data, myRace(), step) .. ". Дорожка на земле покажет путь, потом возвращайтесь ко мне.",
+		return { "Гоблин-управляющий", HomeQuest.text(data, myRace(), step) .. ". Жёлтый пунктир покажет, куда идти, потом возвращайтесь ко мне.",
 			{ "Понятно", close } }
 	end
 	return { "Гоблин-управляющий", "Замок в порядке! Свободные места отмечены табличками: подойдите к любой, и увидите, что там можно построить.",
@@ -490,93 +490,34 @@ make("TextLabel", {
 	TextColor3 = Color3.fromRGB(255, 208, 60), TextStrokeColor3 = Color3.fromRGB(70, 36, 0), TextStrokeTransparency = 0, Text = "!",
 }, bang)
 
--- Дорожка до цели: светящаяся полоса во всю длину, по ней к цели бегут стрелки из двух планок уголком
-local STRIP, STRIPS = 8, 45
-local STEP, COUNT, SPEED = 9, 12, 7
-local strips, chevrons = {}, {}
-for i = 1, STRIPS do
-	strips[i] = ghost(Vector3.new(1.1, 0.1, STRIP), GOLD)
-	strips[i].Transparency = 0.45
+-- Пунктир по воздуху от героя прямо к цели (ilias, 27 декабря 2026): штрихи бегут к цели, сквозь стены просвечивают
+local trail = make("Model", { Name = "Trail" }, nil)
+make("Highlight", {
+	Name = "Through", FillColor = GOLD, FillTransparency = 0.45, OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+}, trail)
+local dashes = {}
+for i = 1, HomeQuest.DASHES do
+	dashes[i] = ghost(Vector3.new(0.4, 0.4, 2.9), GOLD)
 end
-for i = 1, COUNT do
-	chevrons[i] = { ghost(Vector3.new(0.7, 0.15, 2.6), GOLD), ghost(Vector3.new(0.7, 0.15, 2.6), GOLD) }
-end
--- Настоящая земля сглажена и местами выше или ниже расчётной, поэтому высоту берём лучами, а не из описания острова.
--- Рельеф ищем с запасом (уступы могут уйти от расчёта на много стадов), настил и пол только рядом с ожидаемой высотой:
--- выше бывают крыши и ветки. Если остров ещё не подгрузился, остаётся расчётная высота.
-local BUMPS = math.ceil(COUNT * STEP / STRIP) + 1 -- бугры ищем только там, где бегут стрелки
-local LOOK = 10 -- на сколько стадов вверх и вниз искать рельеф
-local terrainRays, partRays = RaycastParams.new(), RaycastParams.new()
-terrainRays.FilterType, terrainRays.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
-partRays.FilterType, partRays.RespectCanCollide = Enum.RaycastFilterType.Exclude, true -- трава и огни не мешают
-terrainRays.IgnoreWater, partRays.IgnoreWater = true, true
-local function groundAt(land, origin, x, z)
-	local y = HomeQuest.floor(land, x, z)
-	local function cast(top, depth, rays)
-		local hit = workspace:Raycast(origin * Vector3.new(x, top, z), Vector3.new(0, -depth, 0), rays)
-		return hit and origin:PointToObjectSpace(hit.Position).Y
-	end
-	local soil = cast(y + LOOK, 2 * LOOK, terrainRays)
-	local base = soil and math.max(soil, y) or y
-	local top = cast(base + 3, 6, partRays) -- настил, пол, лестница или тот же рельеф
-	return top or soil or y
-end
--- Точки считаются от цели, поэтому дорожка не ползёт за игроком, когда её перекладывают
-local function layStrip(land, origin, path, length)
-	local marks = HomeQuest.marks(path, STRIP, STRIPS + 1, length % STRIP)
-	partRays.FilterDescendantsInstances = { player.Character }
-	local heights = {} -- высота земли через каждые STRIP стадов: по ней же бегут стрелки
-	for i, m in ipairs(marks) do
-		heights[i] = groundAt(land, origin, m[1], m[2])
-	end
-	-- бугор между отметками, на самой дорожке и по бокам: поднимаем этот отрезок, чтобы он прошёл над ним
-	local between = HomeQuest.marks(path, STRIP, BUMPS, length % STRIP + STRIP / 2)
-	for i = 1, math.min(#between, #marks - 1) do
-		local m, over = between[i], 0
-		for _, s in ipairs({ -1.6, 0, 1.6 }) do
-			over = math.max(over, groundAt(land, origin, m[1] - m[4] * s, m[2] + m[3] * s) - (heights[i] + heights[i + 1]) / 2)
-		end
-		over = math.min(over, 4) -- выше уже стена, а не бугор
-		heights[i] += over
-		heights[i + 1] += over
-	end
-	for i, p in ipairs(strips) do
-		local a, b = marks[i], marks[i + 1]
-		if a and b then
-			local from, to = Vector3.new(a[1], heights[i] + 0.35, a[2]), Vector3.new(b[1], heights[i + 1] + 0.35, b[2])
-			p.Size = Vector3.new(1.1, 0.1, (to - from).Magnitude)
-			p.CFrame = origin * CFrame.lookAt((from + to) / 2, to)
-		end
-		p.Parent = a and b and world or nil
-	end
-	return heights
-end
-local function moveChevrons(origin, path, length, heights)
-	local first = (length + os.clock() * SPEED) % STEP
-	local marks = HomeQuest.marks(path, STEP, COUNT, first)
-	for i, pair in ipairs(chevrons) do
-		local m = marks[i]
-		local k = (first + (i - 1) * STEP - length % STRIP) / STRIP + 1 -- между какими отметками полосы стрелка
-		local low = math.clamp(math.floor(k), 1, math.max(1, #heights))
-		local h = heights[low]
-		local rise = h and (heights[low + 1] or h) - h -- подъём полосы на этом отрезке: стрелка лежит вдоль него
-		for s, p in ipairs(pair) do
-			if m and h then
-				local at, side = Vector3.new(m[1], h + rise * math.clamp(k - low, 0, 1) + 0.6, m[2]), s == 1 and -1 or 1
-				p.CFrame = origin * CFrame.lookAt(at, at + Vector3.new(m[3], rise / STRIP, m[4])) * CFrame.new(side * 0.8, 0, 0)
-					* CFrame.Angles(0, math.rad(side * 40), 0)
+-- to — цель в мире. resize — заново подобрать размер штрихов: дальние толще, иначе с телефона их не видно
+local function moveTrail(from, to, resize)
+	local length = (to - from).Magnitude
+	local step, first = HomeQuest.dashes(length, os.clock())
+	local look = CFrame.lookAt(to, from)
+	for i, p in ipairs(dashes) do
+		local back = first + (i - 1) * step -- сколько от штриха до цели
+		local ahead = length - back
+		local on = back >= 2 and ahead >= 4 -- не закрываем ни цель, ни героя
+		if on then
+			p.CFrame = look * CFrame.new(0, 0, -back)
+			if resize or not p.Parent then
+				local thick = math.clamp(0.3 + ahead * 0.006, 0.35, 1.6)
+				p.Size = Vector3.new(thick, thick, step * 0.45)
 			end
-			p.Parent = m and h and world or nil
 		end
+		p.Parent = on and trail or nil
 	end
-end
-local function hideTrail()
-	for _, p in ipairs(strips) do
-		p.Parent = nil
-	end
-	for _, pair in ipairs(chevrons) do
-		pair[1].Parent, pair[2].Parent = nil, nil
-	end
+	trail.Parent = world
 end
 
 -- Круг на земле и контур: с чем взаимодействовать
@@ -591,7 +532,7 @@ local TARGETS = { desk = "DeskAt", sawmill = "SawmillAt", quarry = "QuarryAt", r
 local MODELS = { desk = "QuestDesk", sawmill = "Work_sawmill", quarry = "Work_quarry", report = "QuestGoblin" }
 
 -- Задание для карточки: { title, text, done = доля полоски, mark, at = точка в рамке локации, model = имя модели, near }.
--- near — отметка для дорожки: к табличке, на которую ещё копят, она ведёт только до первого подхода
+-- near — отметка для пунктира: к табличке, на которую ещё копят, он ведёт только до первого подхода
 local function questTask(data, base, step)
 	local info = HomeQuest.Steps[step]
 	return {
@@ -756,7 +697,7 @@ local function update()
 	end
 	ring.Parent = local_ and away < 200 and world or nil
 	local lead = local_ and not (job.near and visited == job.near)
-	return root, lead and local_ or nil, away
+	return lead and away > 9 and player:GetAttribute("HomeBusy") == nil and not HomeTour.isOn() and target or nil
 end
 
 ------------------------------------------------------------------
@@ -784,13 +725,16 @@ local function scanBlades()
 end
 
 local tick, slow = 0, 0
-local laid = nil
+local aim = nil -- куда ведёт пунктир
 RunService.Heartbeat:Connect(function(dt)
 	for p, b in pairs(blades) do
 		p.CFrame = b[1] * CFrame.Angles(0, 0, -os.clock() * 5) * b[1]:ToObjectSpace(b[2])
 	end
-	if laid then
-		moveChevrons(laid.origin, laid.path, laid.length, laid.heights)
+	local root = aim and player.Character and player.Character.PrimaryPart
+	if root then
+		moveTrail(root.Position, aim, tick + dt >= 0.1)
+	else
+		trail.Parent = nil
 	end
 	tick += dt
 	slow += dt
@@ -798,27 +742,13 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	tick = 0
-	local root, local_, away = update()
+	aim = update()
 	if slow >= 2 then
 		slow = 0
 		scanBlades()
 		if shown == deskPage and window.Visible then
 			fill(deskPage())
 		end
-	end
-	-- дорожка перекладывается, когда игрок прошёл несколько шагов или цель сменилась
-	local origin = player:GetAttribute("HomeOrigin")
-	if root and local_ and origin and away > 9 then
-		local at = origin:PointToObjectSpace(root.Position)
-		if not laid or laid.to ~= local_ or (laid.at - at).Magnitude > 4 then
-			local land = HomeWorlds.get(player:GetAttribute("HomeRace"))
-			local path = HomeQuest.path(land, { at.X, at.Z }, { local_.X, local_.Z })
-			laid = { to = local_, at = at, origin = origin, path = path, length = HomeQuest.length(path) }
-			laid.heights = layStrip(land, origin, path, laid.length)
-		end
-	elseif laid then
-		laid = nil
-		hideTrail()
 	end
 end)
 

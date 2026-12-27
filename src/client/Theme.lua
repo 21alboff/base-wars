@@ -904,7 +904,7 @@ Theme.Icons = {
 -- Иконка способности: класс, слот, вариант
 Theme.SkillIcons = {
 	mage = { Q = { A = "sk_blink", B = "sk_shield" }, W = { A = "sk_warp", B = "sk_arrow", C = "sk_eclipse" }, E = { A = "sk_refund", B = "sk_resonance", C = "sk_spellblade" }, R = { A = "sk_clones", B = "sk_anigmus" },
-		form = { Q = "sk_nova", W = "sk_drain", R = "sk_collapse" } }, -- «Анигмус»: кнопки в облике
+		form = { Q = "sk_nova", W = "sk_drain", R = "sk_collapse" } }, -- «Арумагус»: кнопки в облике
 	rogue = { Q = { A = "sk_dash", B = "sk_smoke" }, W = { A = "sk_poison", B = "sk_kick", C = "sk_mark" }, E = { A = "sk_backstab", B = "sk_luck", C = "sk_lightfeet" } },
 	necro = { Q = { A = "sk_bonewall", B = "sk_deadgrip" }, W = { A = "sk_skeletons", B = "sk_lifesteal", C = "sk_fallen" }, E = { A = "sk_decay", B = "sk_undying", C = "sk_heavystep" } },
 }

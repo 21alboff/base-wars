@@ -1678,8 +1678,8 @@ SCENARIOS["призыв копий"] = function()
 	check("у класса без ультимейта выбирать нечего", a:GetAttribute("Skill_R") == nil)
 end
 
--- Ультимейт мага «Анигмус»: облик со своими способностями и взрывом в конце
-SCENARIOS["анигмус"] = function()
+-- Ультимейт мага «Арумагус»: облик со своими способностями и взрывом в конце
+SCENARIOS["арумагус"] = function()
 	startServer("lobby")
 	local a = enter(1)
 	a:SetAttribute("MatchSide", 1) -- способности принимают только в матче

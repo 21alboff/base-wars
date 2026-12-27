@@ -102,7 +102,14 @@ end
 local bare = Schema.migrate({ version = 1 })
 check(Quest.isOpen(bare, "Kingdom"), "очень старый профиль без базы тоже открыт")
 
--- дорожка: от причала к столу, у каждой локации, где он описан
+-- пунктир: штрихов хватает на всю длину, они идут к цели и не чаще, чем надо
+for _, length in ipairs({ 10, 199, 201, 700 }) do
+	local step, first = Quest.dashes(length, 3.3)
+	check(first > 0 and first <= step and first + (Quest.DASHES - 1) * step >= length - step, "пунктир на " .. length)
+	check(select(2, Quest.dashes(length, 3.35)) < first or first < 0.4, "пунктир бежит к цели")
+end
+
+-- пеший путь: от причала к столу, у каждой локации, где он описан
 for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 	local land = require("../src/shared/HomeWorlds/" .. race .. "Home")
 	if type(land) == "table" and land.castle and land.arrive then

@@ -476,7 +476,7 @@ end)
 local function serverShown(d)
 	local body = d.model.Parent
 	if body and body:GetAttribute("FormHidden") then
-		return false -- «Анигмус»: вместо тела сгусток энергии (FormShow)
+		return false -- «Арумагус»: вместо тела сгусток энергии (FormShow)
 	end
 	for _, o in ipairs(d.originals) do
 		if o.Parent and o.Transparency < 0.99 then
