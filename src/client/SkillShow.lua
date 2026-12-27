@@ -436,7 +436,7 @@ cast["mage.R.B.field"] = function(c)
 		return CFrame.new(pos.X, pos.Y - 2.6, pos.Z)
 	end
 	Fx.swirl({ at = flatAt, r = c.r, color = p.edge, life = c.dur, speed = -200, alpha = 0.55, alive = c.alive })
-	Fx.arc({ at = flatAt, r = c.r, y = 0.2, from = 0, to = 359, spin = -120, width = 0.6, color = p.edge, life = c.dur, hold = true, thin = true, alive = c.alive })
+	Fx.arc({ at = flatAt, r = c.r, y = 0.2, from = 0, to = 359, spin = -120, width = 0.6, color = p.edge, life = c.dur, hold = true, thin = true, alive = c.alive, main = true })
 end
 
 -- Нить: сила бежит от врага к сгустку
@@ -730,7 +730,7 @@ cast["necro.W.C"] = function(c)
 		local a, b = i / 6 * 2 * math.pi, (i + 2) / 6 * 2 * math.pi
 		Fx.blade({ a = up(Fx.ground(around(center, a, 9.5)), 0.4), b = up(Fx.ground(around(center, b, 9.5)), 0.4), width = 0.7, color = p.edge, life = 1.3, delay = 0.2 + i * 0.03, thin = true, draw = 0.25, tail = 0.7 })
 	end
-	Fx.ring({ center = center, r = c.r, r1 = c.r, width = 0.6, color = p.edge, core = false, thin = true, hold = true, alpha = 0.75, life = c.dur, alive = c.alive })
+	Fx.ring({ center = center, r = c.r, r1 = c.r, width = 0.6, color = p.edge, core = false, thin = true, hold = true, alpha = 0.75, life = c.dur, alive = c.alive, main = true })
 	column(center, 22, 3.4, p.main, 0.12, 1)
 	for i = 1, Fx.n(8) do
 		local a = i / Fx.n(8) * 2 * math.pi

@@ -74,7 +74,7 @@ end
 local function wave(center, delay)
 	local life = (R.WAVE_R - R.HIT_R) / R.WAVE_SPEED
 	for i, ring in ipairs({ { 1.7, HOT, 0.5 }, { 0.8, LAVA, 1.1 } }) do
-		Fx.stroke({ n = Fx.isLite() and 10 or 18, flat = true, draw = 0.001, tail = 2, width = ring[1], color = ring[2], core = i == 1 and rgb(255, 250, 235) or nil, life = life, delay = delay,
+		Fx.stroke({ n = Fx.isLite() and 10 or 18, flat = true, draw = 0.001, tail = 2, width = ring[1], color = ring[2], core = i == 1 and rgb(255, 250, 235) or nil, life = life, delay = delay, main = i == 1,
 			f = function(s, k)
 				local a, r = s * 2 * math.pi, R.wave(k * life)
 				return center + Vector3.new(math.cos(a) * r, ring[3], math.sin(a) * r), Vector3.new(-math.sin(a), 0, math.cos(a)) * (r * 2 * math.pi)

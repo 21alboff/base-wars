@@ -12,6 +12,8 @@
 -- раздаёт клиенту WeaponModels.server.lua; пока не доехали, вместо них простые детали.
 -- Все мазки считаются от времени, а не от числа кадров: на 7 кадрах в секунду рисунок тот же, что на 60.
 -- Лучи и детали берутся из запаса и возвращаются в него. Больше предела сразу не рисуем (LIMIT).
+-- Лучей не хватило — эффект ждёт и появляется, как только они освободятся, если ещё не догорает. Последние лучи
+-- (RESERVE) берут только главные сигналы, main = true: куда придёт удар, где лужа и край зоны (отчёт dot 384).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -48,10 +50,12 @@ folder.Name = "StrikeFx"
 folder.Parent = workspace
 
 local rng = Random.new()
-local lite, limitBeams, limitParts, limitPuffs
+local lite, limitBeams, reserveBeams, limitParts, limitPuffs
+local LATE = 0.6 -- мазок, прождавший дольше этой доли жизни, уже гаснет: не начинаем
 local function readGraphics()
 	lite = LiteMode.isOn()
 	limitBeams = lite and 90 or 280
+	reserveBeams = lite and 16 or 32
 	limitParts = lite and 40 or 170
 	limitPuffs = lite and 60 or 160 -- вспышки искр, дыма и листьев
 end
@@ -88,10 +92,12 @@ end
 local freeBeams, freeParts = {}, {}
 local beamsOut, partsOut = 0, 0
 
+-- Хватит ли лучей на n штук сразу; main — главный сигнал, ему доступен и запас
+local function room(n, main)
+	return beamsOut + n <= limitBeams - (main and 0 or reserveBeams)
+end
+
 local function takeBeam()
-	if beamsOut >= limitBeams then
-		return nil
-	end
 	beamsOut += 1
 	local b = table.remove(freeBeams)
 	if b then
@@ -111,9 +117,6 @@ end
 -- Картинки (Fx.quad) держим в своём запасе: у них другие настройки луча
 local freeQuads = {}
 local function takeQuad()
-	if beamsOut >= limitBeams then
-		return nil
-	end
 	local b = table.remove(freeQuads)
 	if not b then
 		b = takeBeam()
@@ -290,6 +293,7 @@ end
 
 -- o: f, n (кусков), width, color, core (цвет сердцевины; false — без неё), life, delay,
 --    draw — за какую долю жизни мазок проходит путь, tail — с какой доли хвост догоняет голову,
+--    main — главный сигнал: ему доступен запас лучей,
 --    flat — ширина ровная (кольцо), shape(u) — своя ширина вдоль мазка 0..1, dark — тёмная тушь без свечения, alpha — непрозрачность, alive
 function Fx.stroke(o)
 	local n = math.max(o.flat and 1 or 2, o.n or 2)
@@ -308,26 +312,27 @@ function Fx.stroke(o)
 			table.insert(layers, { 1.7, 0.84, o.color, 1, -0.15 })
 		end
 	end
-	local set = nil
+	local set = {}
 	local e = { alive = o.alive }
 	function e.stop()
-		for _, l in ipairs(set or {}) do
+		for _, l in ipairs(set) do
 			for _, b in ipairs(l) do
 				giveBeam(b)
 			end
 		end
-		set = nil
+		set = {}
 	end
 	function e.step(k)
-		if not set then
-			set = {}
-			for i, l in ipairs(layers) do
+		-- слой берём только целиком, тело раньше сердцевины и свечения: обрывок кольца хуже, чем кольцо без сердцевины
+		if #set < #layers and k < (o.hold and 0.85 or LATE) then
+			for i = #set + 1, #layers do
+				if not room(n, o.main) then
+					break
+				end
+				local l = layers[i]
 				set[i] = {}
 				for j = 1, n do
 					local b = takeBeam()
-					if not b then
-						break
-					end
 					b.beam.Color = ColorSequence.new(l[3])
 					b.beam.LightEmission = l[4]
 					b.beam.ZOffset = l[5]
@@ -337,6 +342,9 @@ function Fx.stroke(o)
 					set[i][j] = b
 				end
 			end
+		end
+		if #set == 0 then
+			return
 		end
 		local s1 = o.hold and 1 or out(k / draw)
 		local s0 = o.hold and 0 or (k > tail and out((k - tail) / (1 - tail)) * (o.chase or 0.7) or 0)
@@ -348,8 +356,9 @@ function Fx.stroke(o)
 			joints[j] = { pos, d, o.flat and 1 or o.shape and o.shape(u) or o.spear and math.sin(math.pi * u ^ 0.75) ^ 1.7 or math.sin(math.pi * u ^ 0.8) ^ 1.1 }
 		end
 		local ds = (s1 - s0) / n
-		for i, l in ipairs(layers) do
-			for j, b in ipairs(set[i]) do
+		for i, beams in ipairs(set) do
+			local l = layers[i]
+			for j, b in ipairs(beams) do
 				local p, q = joints[j - 1], joints[j]
 				b.a0.WorldCFrame = frameOf(p[1], p[2])
 				b.a1.WorldCFrame = frameOf(q[1], q[2])
@@ -476,10 +485,10 @@ function Fx.quad(o)
 	end
 	function e.step(k, t)
 		if not b then
-			b = takeQuad()
-			if not b then
+			if not room(1, o.main) then
 				return
 			end
+			b = takeQuad()
 			b.beam.Texture = o.tex
 			b.beam.Color = ColorSequence.new(o.color)
 			b.beam.LightEmission = o.emission or 0.6
@@ -965,24 +974,23 @@ function Fx.slash(o)
 			return cf.Position + away * r, cf:VectorToWorldSpace(Vector3.new(-math.cos(a), 0, math.sin(a))) * (r * span), away
 		end
 	end
-	local set = nil
+	local set = {}
 	local e = {}
 	function e.stop()
-		for _, b in ipairs(set or {}) do
+		for _, b in ipairs(set) do
 			b.beam.Texture = ""
 			b.beam.TextureLength = 1
 			giveBeam(b)
 		end
-		set = nil
+		set = {}
 	end
 	function e.step(k, t)
-		if not set then
-			set = {}
-			for i = 1, 2 do
-				local b = takeBeam()
-				if not b then
+		if #set < 2 and k < 0.56 then -- дальше серп уже рвётся
+			for i = #set + 1, 2 do
+				if not room(1, o.main) then
 					break
 				end
+				local b = takeBeam()
 				b.beam.Color = ColorSequence.new(i == 1 and o.color or o.core or WHITE)
 				b.beam.LightEmission = i == 1 and 0.05 or 0.3
 				b.beam.Brightness = i == 1 and 1.3 or 1.7
@@ -993,6 +1001,9 @@ function Fx.slash(o)
 				b.beam.TextureSpeed = 0
 				set[i] = b
 			end
+		end
+		if #set == 0 then
+			return
 		end
 		local s1 = out(t / grow)
 		s1 = math.max(0.12, s1)
@@ -1172,7 +1183,7 @@ end
 -- Вихрь на земле: крутится, раскрывается за 0,3 с. cf — плоскость (ось Y вверх от земли), r — радиус
 function Fx.swirl(o)
 	local speed = o.speed or 160
-	return Fx.quad({ tex = Fx.TEX.swirl, color = o.color, life = o.life, delay = o.delay, alive = o.alive, emission = o.emission, step = function(k, t)
+	return Fx.quad({ tex = Fx.TEX.swirl, color = o.color, life = o.life, delay = o.delay, alive = o.alive, main = o.main, emission = o.emission, step = function(k, t)
 		local grow = Fx.out(t / (o.open or 0.3))
 		local fade = math.min(1, t * 6, (1 - k) * o.life * 3.5)
 		return (o.at and o.at() or o.cf) * CFrame.Angles(0, math.rad(speed) * t, 0), o.r * 2 * (0.35 + 0.65 * grow), (o.alpha or 0.8) * fade
@@ -1200,7 +1211,7 @@ function Fx.vortex(o)
 			local p = point(s, t, grow)
 			return c + p, (point(s + 0.02, t, grow) - p) * 50
 		end, n = lite and 3 or 4, hold = true, width = (o.width or r1 * 0.24) * (0.7 + 0.6 * y0), color = colors[i % 3 + 1], core = i % 3 == 0 and pal.core or false, thin = true,
-			alpha = o.alpha or 0.85, life = life, delay = o.delay, alive = o.alive })
+			alpha = o.alpha or 0.85, life = life, delay = o.delay, alive = o.alive, main = o.main })
 	end
 	-- листья затягивает в смерч, пока он стоит
 	for i = 0, math.max(0, math.floor(life / 0.35) - 1) do
