@@ -158,6 +158,14 @@ local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+-- Где стоит герой: от этого зависит, подняты ли его ворота для взрывов и скелетов. Живого хозяина нет —
+-- точка вдали от всех ворот: иначе Sight берёт за героя сам взрыв или скелета (отчёт dot 362)
+local NOWHERE = Vector3.new(1e6, 0, 1e6)
+local function heroAt(player)
+	local _, _, root = charParts(player)
+	return root and root.Position or NOWHERE
+end
+
 ------------------------------------------------------------------
 -- Эффекты: простые светящиеся детали, которые тают сами
 ------------------------------------------------------------------
@@ -373,8 +381,7 @@ end
 -- Взрыв в стороне от героя: свои ворота для него открыты, только если герой сам у ворот. Иначе взрыв, поставленный
 -- к закрытой створке, доставал врага за ней (отчёт dot 349)
 function blast(player, model, hits, center, knock, mult, slot)
-	local _, _, root = charParts(player)
-	return hitCreep(player, model, hits, center, knock, mult, slot, root and root.Position)
+	return hitCreep(player, model, hits, center, knock, mult, slot, heroAt(player))
 end
 
 -- Резонанс мага: каждый третий навык сильнее
@@ -617,15 +624,17 @@ Cast.rogue = {
 				return noRoom(player, root, "нет места для рывка")
 			end
 			-- бьёт по тому пути, который и правда пролетел: рывок могли укоротить (отчёт dot 136)
-			local victims = inLine(player, from, look, math.max(1, flat(landing - from).Magnitude), sk.width, true)
+			local len = math.max(1, flat(landing - from).Magnitude)
+			local victims = inLine(player, from, look, len, sk.width, true)
 			tagFx(boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25), "rogue.Q.A", player)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			deps.stopPush(player)
 			stOf(player).dashKillWindow = now() + 1
 			for _, model in ipairs(victims) do
-				-- на высоте старта или приземления: рывок вдоль края крыши по двору не бьёт
+				-- высоту сравниваем с самим путём над целью: с крыши рывок ранит у приземления, но не под стартом (отчёт dot 363)
 				local c = getT(model)
-				if c and (levelWith(from, c.root.Position) or levelWith(landing, c.root.Position)) then
+				local part = c and math.clamp(flat(c.root.Position - from):Dot(look) / len, 0, 1)
+				if c and levelWith(from + (landing - from) * part, c.root.Position) then
 					hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium", nil, nil, nil, landing)
 				end
 			end
@@ -1260,9 +1269,8 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if best then
 				local c = getT(best)
-				local _, _, ownerRoot = charParts(sm.owner)
 				if bestD <= 4.5 and Sight.clear(sm.root.Position, c.root.Position, { best, model }, sm.owner:GetAttribute("MatchSide"), nil,
-					ownerRoot and ownerRoot.Position) then
+					heroAt(sm.owner)) then
 					sm.hum:MoveTo(sm.root.Position)
 					if t >= sm.nextHit then
 						sm.nextHit = t + 1

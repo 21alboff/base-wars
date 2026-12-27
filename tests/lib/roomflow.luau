@@ -1225,7 +1225,7 @@ SCENARIOS["способности не достают с крыши"] = function
 	a:SetAttribute("HeroLevel", 10)
 	-- сколько попаданий получил моб от способности героя, стоящего выше на up. Считаем по цифрам урона,
 	-- а не по здоровью: существо, бросившее погоню, тут же лечится
-	local function hurt(class, slot, variant, up)
+	local function hurt(class, slot, variant, up, ahead)
 		a:SetAttribute("HeroClass", class)
 		a:SetAttribute("Skill_" .. slot, variant)
 		a:SetAttribute("Mana", 500)
@@ -1233,7 +1233,7 @@ SCENARIOS["способности не достают с крыши"] = function
 		hum.MaxHealth, hum.Health = 1e6, 1e6 -- стая кусается, а проверяем не её
 		c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
 		local at = c.root.Position
-		a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, up, 6), at + Vector3.new(0, up, 0))
+		a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, up, ahead or 6), at + Vector3.new(0, up, 0))
 		local from = #__FIRED + 1
 		for _, f in ipairs(use.handlers) do
 			task.spawn(f, a, "use", slot, at)
@@ -1267,7 +1267,9 @@ SCENARIOS["способности не достают с крыши"] = function
 	Sight.clear = function(from, to)
 		return from.Y - to.Y < 20
 	end
-	check("рывок вниз бьёт у приземления", hurt("rogue", "Q", "A", 35) > 0)
+	check("рывок вниз бьёт у приземления", hurt("rogue", "Q", "A", 35, 15) > 0)
+	check("рывок вниз не бьёт под стартом", hurt("rogue", "Q", "A", 35, 1) == 0)
+	check("рывок по ровному бьёт и у старта", hurt("rogue", "Q", "A", 0, 1) > 0)
 	drop = 35
 	Sight.clear = function() -- у самого края двор видно, но герой остался на крыше
 		return true
@@ -1278,6 +1280,57 @@ SCENARIOS["способности не достают с крыши"] = function
 		return false
 	end
 	check("рывок не бьёт сквозь стену", hurt("rogue", "Q", "A", 0) == 0)
+end
+
+SCENARIOS["скелеты погибшего хозяина не бьют сквозь ворота"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Creeps, Sight = require("Creeps"), require("Sight")
+	local wolf = nil
+	for _, m in ipairs(Creeps.inRadius(Vector3.zero, 1e4)) do
+		if not Creeps.get(m).spec.stoneSkin then
+			wolf = m
+			break
+		end
+	end
+	local c = Creeps.get(wolf)
+	c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
+	local at = c.root.Position
+	-- свои ворота у самого волка: открыты, пока хозяин рядом, как в Sight.gateOpenFor
+	Sight.clear = function(from, _, _, _, _, hero)
+		return ((hero or from) - at).Magnitude <= 18
+	end
+	a:SetAttribute("HeroLevel", 10)
+	a:SetAttribute("HeroClass", "necro")
+	a:SetAttribute("Skill_W", "A")
+	a:SetAttribute("Mana", 500)
+	local hum = a.Character:FindFirstChildOfClass("Humanoid")
+	hum.MaxHealth, hum.Health = 1e6, 1e6
+	a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, 0, 3), at)
+	for _, f in ipairs(remotes.Parent:FindFirstChild("HeroRemotes").Skill.OnServerEvent.handlers) do
+		task.spawn(f, a, "use", "W", at)
+	end
+	check("скелеты встали", a:GetAttribute("Mana") < 500)
+	local Damage, hits = Creeps.damage, 0
+	Creeps.damage = function(model, amount, player, dir, knock, sprint, opts)
+		if model == wolf and opts and opts.taunt then
+			hits += 1
+		end
+		return Damage(model, amount, player, dir, knock, sprint, opts)
+	end
+	local function strikes()
+		hits = 0
+		for _ = 1, 30 do
+			c.root.CFrame = CFrame.new(at) -- волк не уходит от ворот
+			advance(0.1)
+			fire(game:GetService("RunService").Heartbeat, 0.1)
+		end
+		return hits
+	end
+	check("хозяин у ворот: скелеты бьют", strikes() > 0)
+	hum.Health = 0
+	check("хозяин погиб: сквозь ворота не бьют", strikes() == 0)
 end
 
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
