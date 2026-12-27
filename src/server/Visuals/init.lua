@@ -462,10 +462,11 @@ function Visuals.buildHomeGround(origin, parent)
 			end
 			local k = Kit.new(trees, origin * CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0),
 				rng:NextNumber(0.9, 1.3), nil)
+			local look = Random.new(rng:NextInteger(1, 1000000000)) -- вид дерева не сдвигает места остальных, как в Nature.scatter
 			if (i + edge) % 3 == 0 then
-				Nature.oak(k, rng)
+				Nature.oak(k, look)
 			else
-				Nature.pine(k, rng)
+				Nature.pine(k, look)
 			end
 		end
 	end

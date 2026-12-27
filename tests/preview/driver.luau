@@ -792,6 +792,53 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 			end)
 		end
 	end
+	-- лес одинаков, загрузились шаблоны моделей или нет (отчёт dot 349): стволы на тех же местах
+	do
+		local Nature, HD = require("Nature"), require("HDModels")
+		local storage = game:GetService("ServerStorage")
+		local was, prop = storage:FindFirstChild("HDModels"), HD.prop
+		if was then
+			was.Parent = nil
+		end
+		local function forest(greens, props)
+			local store = Instance.new("Folder")
+			store.Name = "HDModels"
+			for _, name in ipairs(greens) do
+				local t = Instance.new("Part")
+				t.Name, t.Size, t.Parent = "Green_" .. name, Vector3.new(3, 5, 4), store
+			end
+			store.Parent = storage
+			HD.prop = function(_, _, rng)
+				if props then
+					rng:NextInteger(1, 3)
+				end
+				return props
+			end
+			local holder, list = Instance.new("Folder"), {}
+			Nature.scatter(holder, Visuals.Geo, Config, {})
+			for _, p in ipairs(holder:GetDescendants()) do
+				if p:IsA("BasePart") and p.CollisionGroup == "TreeTrunks" then
+					table.insert(list, string.format("%.2f %.2f %.2f %.2f", p.Position.X, p.Position.Y, p.Position.Z, p.Size.X))
+				end
+			end
+			holder:Destroy()
+			store:Destroy()
+			return list
+		end
+		local full = forest({ "Olive", "Olive_2", "OliveFar", "Pine", "Pine_2", "PineFar", "Cypress", "CypressFar", "Maquis", "Maquis_2", "Oleander", "MaquisFar", "Lavender", "Flowers" }, true)
+		assert(#full > 300, "в лесу мало стволов: " .. #full)
+		for what, list in pairs({ ["без шаблонов"] = forest({}, false), ["часть шаблонов"] = forest({ "Olive", "Olive_2", "PineFar" }, true) }) do
+			assert(#list == #full, string.format("лес %s: стволов %d, а должно быть %d", what, #list, #full))
+			for i, at in ipairs(full) do
+				assert(list[i] == at, string.format("лес %s: ствол %d в другом месте: %s / %s", what, i, list[i], at))
+			end
+		end
+		HD.prop = prop
+		if was then
+			was.Parent = storage
+		end
+		print("-- лес одинаков с шаблонами и без них, стволов: " .. #full)
+	end
 	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
 	do
 		local posts = Visuals.Geo.roadSigns()
