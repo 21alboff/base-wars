@@ -1176,6 +1176,63 @@ SCENARIOS["Чародейский клинок считает взмахи"] = f
 	check("вспышка на третьем взмахе", hits("skill") > 0)
 end
 
+-- С крыши Цитадели способности не бьют по двору (отчёт dot 352), на склоне бьют
+SCENARIOS["способности не достают с крыши"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Creeps, Skills = require("Creeps"), require("Skills")
+	local wolf = nil
+	for _, m in ipairs(Creeps.inRadius(Vector3.zero, 1e4)) do
+		if not Creeps.get(m).spec.stoneSkin then
+			wolf = m
+			break
+		end
+	end
+	local c = Creeps.get(wolf)
+	local use = remotes.Parent:FindFirstChild("HeroRemotes").Skill.OnServerEvent
+	a:SetAttribute("HeroLevel", 10)
+	-- сколько попаданий получил моб от способности героя, стоящего выше на up. Считаем по цифрам урона,
+	-- а не по здоровью: существо, бросившее погоню, тут же лечится
+	local function hurt(class, slot, variant, up)
+		a:SetAttribute("HeroClass", class)
+		a:SetAttribute("Skill_" .. slot, variant)
+		a:SetAttribute("Mana", 500)
+		local hum = a.Character:FindFirstChildOfClass("Humanoid")
+		hum.MaxHealth, hum.Health = 1e6, 1e6 -- стая кусается, а проверяем не её
+		c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
+		local at = c.root.Position
+		a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, up, 6), at + Vector3.new(0, up, 0))
+		local from = #__FIRED + 1
+		for _, f in ipairs(use.handlers) do
+			task.spawn(f, a, "use", slot, at)
+		end
+		for _ = 1, 10 do -- шары и нить бьют по шагам сервера
+			advance(0.1)
+			fire(game:GetService("RunService").Heartbeat, 0.1)
+		end
+		local hits = 0
+		for i = from, #__FIRED do
+			local f = __FIRED[i]
+			if f.remote == "Hit" and f.data.target == wolf and f.data.attacker == a and (f.data.amount or 0) > 0 then
+				hits += 1
+			end
+		end
+		check(class .. " " .. slot .. " " .. variant .. " применилась", a:GetAttribute("Mana") < 500)
+		advance(60) -- перезарядка, мана, конец длительных умений
+		return hits
+	end
+	for _, s in ipairs({ { "mage", "W", "A" }, { "mage", "W", "B" }, { "mage", "W", "C" }, { "rogue", "W", "B" }, { "necro", "W", "B" } }) do
+		local name = table.concat(s, " ")
+		check(name .. " бьёт со склона", hurt(s[1], s[2], s[3], 12) > 0)
+		check(name .. " не бьёт с крыши", hurt(s[1], s[2], s[3], 35) == 0)
+	end
+	require("Sight").floorY = function() -- лучи на стенде пола не находят
+		return c.root.Position.Y - 3
+	end
+	check("рывок вниз бьёт", hurt("rogue", "Q", "A", 35) > 0)
+end
+
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
 	startServer("lobby")
 	local a, b, c = enter(1), enter(2), enter(3)
