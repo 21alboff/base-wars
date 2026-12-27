@@ -114,7 +114,12 @@ local function styleActionButtons()
 					if caption:IsA("TextLabel") then -- мелко внизу под иконкой, а не посередине поверх неё
 						caption.AnchorPoint = Vector2.zero
 						caption.Position, caption.Size = UDim2.fromScale(-0.1, 0.64), UDim2.fromScale(1.2, 0.3)
-						caption.TextWrapped, caption.TextScaled, caption.TextSize = false, false, 12
+						caption.TextWrapped, caption.TextScaled = false, false
+						local function fitCaption() -- на телефоне «Зелье» и «В казну» по 48 и стоят вплотную: надписи не касаются
+							caption.TextSize = button.Size.X.Offset > 0 and button.Size.X.Offset < 52 and 11 or 12
+						end
+						button:GetPropertyChangedSignal("Size"):Connect(fitCaption)
+						fitCaption()
 						caption.TextXAlignment, caption.TextYAlignment = Enum.TextXAlignment.Center, Enum.TextYAlignment.Center
 					end
 				end
