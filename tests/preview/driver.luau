@@ -10272,6 +10272,36 @@ if SCENARIO == "ui" then
 				end
 				rs.RenderStepped:__fire(1 / 30)
 			end
+			-- следующий уровень пришёл, пока прежняя надпись тает: она уже снята, на экране одна
+			do
+				local was, later = task.delay, {}
+				task.delay = function(t, f, ...)
+					if t == 0 then
+						f(...)
+					elseif t > 1 then
+						table.insert(later, f)
+					end
+				end
+				matchNow += 1
+				army(7, 7)
+				army(8, 7)
+				for _, f in ipairs(later) do
+					f() -- срок вышел, надпись начала таять
+				end
+				army(9, 7)
+				task.delay = was
+				local n = 0
+				for _, o in ipairs(pg.GameFX:GetChildren()) do
+					n += o.Name == "ArmyUp" and 1 or 0
+				end
+				if n ~= 1 then
+					bad("тающая надпись уровня и новая вместе: " .. n)
+				end
+				for _, old in ipairs(pg.GameFX:GetChildren()) do
+					old:Destroy()
+				end
+				matchNow += 1
+			end
 			-- два уровня подряд: надпись одна, о последнем, и с тем решением, которое взяли, а не со своим голосом
 			army(7, 7)
 			army(8, 8, "2")

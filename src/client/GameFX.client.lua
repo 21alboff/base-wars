@@ -544,7 +544,7 @@ local function banner(title, sub, color, hold, big)
 		if dropBanner ~= drop then
 			return -- её уже сменила другая
 		end
-		dropBanner = nil
+		-- dropBanner остаётся: новая надпись убирает и ту, что ещё тает (отчёт dot 387); у снятой надписи он безвреден
 		follow:Disconnect()
 		local info = TweenInfo.new(0.5)
 		for _, l in ipairs({ t, s }) do
