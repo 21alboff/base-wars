@@ -138,20 +138,61 @@ local function lobbyRace(data)
 end
 local ISLANDS = { Kingdom = "Остров Королевства", Midnight = "Пещера Полуночи", Temple = "Горы Лотоса", Pirates = "Остров пиратов" }
 
+local function goalOf(data, race, land)
+	return HomeQuest.goal(land.plots, Rules.builtOf(data.base, race, land), Economy.castle(data, race, math.floor(workspace:GetServerTimeNow())), function(id)
+		return Economy.plotOffer(data, race, land.plots, id).price
+	end)
+end
+
+-- Куда звать из лобби, когда квесты сданы: раса базы и её цель (HomeQuest.goal) или nil. Сначала база, что стоит сейчас,
+-- потом любая другая с полным складом (отчёт dot 358). Стройка ждёт: полный склад дохода больше не копит.
+local function lobbyCall(data)
+	local function owns(r)
+		return Races.isValid(r) and Economy.ownsBase(data, r)
+	end
+	local function look(r)
+		local land = HomeQuest.state(data, r) == "done" and HomeWorlds.get(r)
+		return land and goalOf(data, r, land) or nil
+	end
+	-- пустая запись в профиле значит последнюю выбранную расу
+	local race = Rules.baseRace(data.base, data.lastRace or player:GetAttribute("Race"), owns, Races.Default)
+	local g = look(race)
+	if g and g.kind == "collect" then
+		return race, g
+	end
+	for _, r in ipairs(Races.Order) do
+		local other = r ~= race and owns(r) and look(r)
+		if other and other.full then
+			return r, other
+		end
+	end
+	if g and g.kind == "build" then
+		return race, g
+	end
+	return nil
+end
+
 local function talkPage()
 	local data = ProfileClient.profile
 	local race = data and lobbyRace(data) or nil
 	local state = race and HomeQuest.state(data, race)
+	local call, goal = nil, nil -- квесты сданы: база, куда зовёт карточка, туда гоблин и везёт
+	if data and not race and ProfileClient.status ~= "readonly" then
+		call, goal = lobbyCall(data)
+	end
 	local function sail()
 		local g = goblin()
 		if g then
 			g:SetAttribute("SaleAt", workspace:GetServerTimeNow()) -- гоблин радуется (GoblinLife), только у себя
 		end
-		send("questStart", race)
+		send("questStart", race or call)
 		close()
 	end
 	if not data then
 		return { "Гоблин-управляющий", "Секунду, ищу ваши бумаги. Прогресс ещё загружается.", { "Подождать", close } }
+	elseif goal and goal.full then
+		return { "Гоблин-управляющий", string.format("%s: склад полон, доход больше не копится. Соберите %d монет.", ISLANDS[call] or Races.get(call).name, goal.stored),
+			{ "Отплыть к замку", sail }, { "Позже", close } }
 	elseif not race then
 		return { "Гоблин-управляющий", "Замок работает, лесопилка и каменоломня копят монеты. Заходите почаще и собирайте доход.\n\n"
 			.. "Купите в лавке новую базу, и у меня появится квест на неё.", { "Отплыть к замку", sail }, { "Позже", close } }
@@ -306,6 +347,12 @@ local function deskPage()
 		end } }
 end
 
+-- Стоит ли игрок в замке. Сообщение могло опоздать: игрока уже забрал матч или Арена, там окна замка не нужны
+local function inCastle()
+	return player:GetAttribute("InHomeBase") == true and player:GetAttribute("HomeOrigin") ~= nil and player:GetAttribute("MatchSide") == nil
+		and player:GetAttribute("InTrials") == nil
+end
+
 local wantGoblin = false -- игрок пробовал войти в закрытый замок: ведём к гоблину
 local PAGES = { contract = contractPage, keys = keysPage, questDone = donePage, desk = deskPage }
 RequestEvent.OnClientEvent:Connect(function(s)
@@ -318,14 +365,14 @@ RequestEvent.OnClientEvent:Connect(function(s)
 		end
 	elseif kind == "needQuest" then
 		wantGoblin, wantRace = true, s.popup.race
-	elseif kind == "questDone" and player:GetAttribute("HomeOrigin") then
+	elseif kind == "questDone" and inCastle() then
 		close()
 		HomeTour.play(HomeWorlds.get(myRace()), player:GetAttribute("HomeOrigin"), function()
-			if player:GetAttribute("InHomeBase") then
+			if inCastle() then
 				open(donePage)
 			end
 		end)
-	elseif PAGES[kind] then
+	elseif PAGES[kind] and inCastle() then
 		open(PAGES[kind])
 	end
 end)
@@ -553,14 +600,10 @@ local function questTask(data, base, step)
 	}
 end
 
-local function goalOf(data, race, land)
-	return HomeQuest.goal(land.plots, Rules.builtOf(data.base, race, land), Economy.castle(data, race, math.floor(workspace:GetServerTimeNow())), function(id)
-		return Economy.plotOffer(data, race, land.plots, id).price
-	end)
-end
-
 local function goalText(g)
-	if g.kind == "collect" then
+	if not g.plot then
+		return string.format("Склад полон: соберите %d монет", g.stored)
+	elseif g.kind == "collect" then
 		return string.format("%s: %d из %d монет. Соберите доход +%d", g.plot.name, g.coins, g.price, g.stored)
 	elseif g.kind == "build" then
 		return string.format("%s: монет хватает, постройте за %d", g.plot.name, g.price)
@@ -577,7 +620,7 @@ local function goalTask(data, base)
 	if not g then
 		return nil
 	end
-	local t = { title = string.format("Построено зданий: %d из %d", g.done, g.all), done = math.min(1, g.coins / g.price), text = goalText(g) }
+	local t = { title = string.format("Построено зданий: %d из %d", g.done, g.all), done = g.plot and math.min(1, g.coins / g.price) or 1, text = goalText(g) }
 	if g.kind == "collect" then
 		t.mark, t.at, t.model = "Соберите доход", base:GetAttribute("SawmillAt"), "Work_sawmill"
 		return t
@@ -594,20 +637,19 @@ end
 -- Карточка в лобби, когда квесты сданы: в замке пора собрать доход или уже хватает на здание (отчёт dot 348).
 -- Пока только копится, карточки нет: идти в замок незачем, а место на экране нужно.
 local function lobbyGoal(data)
-	-- тот замок, в который отвезёт гоблин: он стоит у игрока сейчас; пустая запись значит последнюю выбранную расу
-	local race = Rules.baseRace(data.base, data.lastRace or player:GetAttribute("Race"), function(r)
-		return Races.isValid(r) and Economy.ownsBase(data, r)
-	end, Races.Default)
-	local land = HomeQuest.state(data, race) == "done" and HomeWorlds.get(race)
-	local g = land and goalOf(data, race, land)
-	if not g or g.kind == "wait" then
+	local race, g = lobbyCall(data)
+	if not race then
 		return nil
 	end
-	return {
-		title = g.kind == "collect" and "Замок: соберите доход" or "Замок: можно строить", done = math.min(1, g.coins / g.price),
-		-- карточка в лобби уже, чем в замке, а «соберите доход» сказано в заголовке
-		text = g.kind == "collect" and string.format("%s: %d из %d монет, доход +%d", g.plot.name, g.coins, g.price, g.stored) or goalText(g),
-	}
+	local t = { title = g.kind == "collect" and "Замок: соберите доход" or "Замок: можно строить", done = g.plot and math.min(1, g.coins / g.price) or 1 }
+	if g.full then
+		t.text = string.format("%s: склад полон, %d монет", ISLANDS[race] or Races.get(race).name, g.stored)
+	elseif g.kind == "collect" then -- карточка в лобби уже, чем в замке, а «соберите доход» сказано в заголовке
+		t.text = string.format("%s: %d из %d монет, доход +%d", g.plot.name, g.coins, g.price, g.stored)
+	else
+		t.text = goalText(g)
+	end
+	return t
 end
 
 -- Карточка в лобби: замок ещё не открыт или задание в нём не закончено
@@ -615,7 +657,7 @@ local function lobbyTask(race, step)
 	local info = HomeQuest.Steps[step]
 	return {
 		title = string.format("Шаг %d из %d · %s", info.n, HomeQuest.COUNT, info.title), done = (info.n - 1) / HomeQuest.COUNT,
-		text = (ISLANDS[race] or info.title) .. (step == "talk" and ": возьмите квест у гоблина-управляющего" or ": вернитесь, вас отвезёт гоблин-управляющий"),
+		text = (ISLANDS[race] or info.title) .. (step == "talk" and ": возьмите квест у управляющего" or ": вас отвезёт управляющий"),
 	}
 end
 

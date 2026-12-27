@@ -226,12 +226,13 @@ local function port(ctx, parent)
 	body(s, cf, 21, 12, 46, 0, -4.4, -2)
 	body(s, cf, 18, 18, 22, 0, -4, 31)
 	body(s, cf, 13, 15.4, 12, 0, -4, -30)
-	for _, side in ipairs({ -1, 1 }) do -- борта; трап с причала ложится на левый сверху
+	for _, side in ipairs({ -1, 1 }) do -- борта; площадка трапа лежит на левом сверху
 		body(s, cf, 0.8, 4, 42, side * 11.3, 7.6, -3)
 	end
 	-- с трапа на палубу и с палубы на корму ведут дощатые сходни: на ступенях герой с короткими ногами застревал
 	local planks = { rgb(132, 97, 66), M.WoodPlanks }
-	body(parent, cf, 4.8, 0.4, 5, -8.8, BOARD - 0.4, -16)
+	-- площадка выступает за борт: иначе борт торчал бы порогом сквозь верх трапа
+	body(parent, cf, 5.6, 0.4, 5, -9.2, BOARD - 0.4, -16)
 	HDModels.ramp(Kit.new(parent, cf * CFrame.Angles(0, math.rad(180), 0)), 3.2, 8, 0.4, DECK, 13.6, BOARD, planks)
 	HDModels.ramp(Kit.new(parent, cf), 4, 5.6, 0.8, DECK, 20, 14, planks)
 	for _, z in ipairs({ 29, 0, -24.5 }) do
@@ -241,7 +242,7 @@ local function port(ctx, parent)
 	light(parent, cf * CFrame.new(0, 12, 4), 0.4, 26, 1.4)
 	-- трап с площадки причала на палубу, к проёму в борту
 	local from = head * Vector3.new(4, -0.1, 0)
-	local to = cf * Vector3.new(-11, BOARD - 0.2, -16)
+	local to = cf * Vector3.new(-11.9, BOARD - 0.2, -16)
 	from = Vector3.new(from.X, from.Y, to.Z)
 	local slope = CFrame.lookAt((from + to) / 2, to)
 	local length = (to - from).Magnitude

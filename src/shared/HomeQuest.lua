@@ -87,7 +87,8 @@ function HomeQuest.work(data, race, id)
 	return true
 end
 
--- Следующая цель после квеста: первое непостроенное здание, оно же самое дешёвое. nil, если построено всё.
+-- Следующая цель после квеста: первое непостроенное здание, оно же самое дешёвое. full — склад полон, доход больше не
+-- копится. Когда построено всё, цели нет (nil), пока склад не полон: тогда "collect" без plot и price.
 -- castle — ответ Economy.castle, priceOf(id) — цена. kind: "build" — монет хватает, "collect" — пора собрать доход,
 -- "wait" — копим; hours — через сколько часов хватит вместе с тем, что лежит в зданиях. Склад не бесконечный: если
 -- и полного склада мало, то fill — сколько монет он отдаст, hours — когда наполнится, left — сколько ещё не хватит потом
@@ -100,11 +101,12 @@ function HomeQuest.goal(plots, built, castle, priceOf)
 			plot = plot or p
 		end
 	end
+	local full = castle.cap > 0 and castle.stored >= castle.cap
 	if not plot then
-		return nil
+		return full and { kind = "collect", full = true, coins = castle.coins, stored = castle.stored, done = done, all = #plots } or nil
 	end
 	local price = priceOf(plot.id)
-	local g = { plot = plot, price = price, coins = castle.coins, stored = castle.stored, rate = castle.rate, done = done, all = #plots,
+	local g = { plot = plot, price = price, full = full, coins = castle.coins, stored = castle.stored, rate = castle.rate, done = done, all = #plots,
 		missing = math.max(0, price - castle.coins), hours = 0 }
 	if g.missing == 0 then
 		g.kind = "build"
