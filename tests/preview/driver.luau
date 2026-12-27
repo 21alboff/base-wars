@@ -794,7 +794,7 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 	end
 	-- лес одинаков, загрузились шаблоны моделей или нет (отчёт dot 349): стволы на тех же местах
 	do
-		local Nature, HD = require("Nature"), require("HDModels")
+		local Nature, HD, Kit = require("Nature"), require("HDModels"), require("Kit")
 		local storage = game:GetService("ServerStorage")
 		local was, prop = storage:FindFirstChild("HDModels"), HD.prop
 		if was then
@@ -814,24 +814,53 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 				end
 				return props
 			end
-			local holder, list = Instance.new("Folder"), {}
+			local holder, list, at = Instance.new("Folder"), {}, {}
 			Nature.scatter(holder, Visuals.Geo, Config, {})
 			for _, p in ipairs(holder:GetDescendants()) do
 				if p:IsA("BasePart") and p.CollisionGroup == "TreeTrunks" then
+					table.insert(at, p.Position)
 					table.insert(list, string.format("%.2f %.2f %.2f %.2f", p.Position.X, p.Position.Y, p.Position.Z, p.Size.X))
 				end
 			end
 			holder:Destroy()
 			store:Destroy()
-			return list
+			return list, at
 		end
-		local full = forest({ "Olive", "Olive_2", "OliveFar", "Pine", "Pine_2", "PineFar", "Cypress", "CypressFar", "Maquis", "Maquis_2", "Oleander", "MaquisFar", "Lavender", "Flowers" }, true)
+		local full, trunks = forest({ "Olive", "Olive_2", "OliveFar", "Pine", "Pine_2", "PineFar", "Cypress", "CypressFar", "Maquis", "Maquis_2", "Oleander", "MaquisFar", "Lavender", "Flowers" }, true)
 		assert(#full > 300, "в лесу мало стволов: " .. #full)
 		for what, list in pairs({ ["без шаблонов"] = forest({}, false), ["часть шаблонов"] = forest({ "Olive", "Olive_2", "PineFar" }, true) }) do
 			assert(#list == #full, string.format("лес %s: стволов %d, а должно быть %d", what, #list, #full))
 			for i, at in ipairs(full) do
 				assert(list[i] == at, string.format("лес %s: ствол %d в другом месте: %s / %s", what, i, list[i], at))
 			end
+		end
+		-- стволы не срастаются, а рядом с лагерями одинаковы у обеих сторон (отчёт dot 364). Допуск: деревья чуть наклонены
+		local camps, paired = require("GrassRules").camps(Config), 0
+		for i, a in ipairs(trunks) do
+			local fair, twin = require("CanopyRules").room(a.X, a.Z, camps) < 27, false
+			for j, b in ipairs(trunks) do
+				assert(i == j or (a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2 > 5.5 ^ 2, string.format("стволы срослись у (%.0f, %.0f)", a.X, a.Z))
+				twin = twin or (a.X + b.X) ^ 2 + (a.Z - b.Z) ^ 2 < 1.5 ^ 2
+			end
+			assert(twin or not fair, string.format("ствол у лагеря (%.0f, %.0f) только у одной стороны", a.X, a.Z))
+			paired += fair and 1 or 0
+		end
+		assert(paired > 20, "у лагерей почти нет деревьев: " .. paired)
+		-- простое дерево из деталей: крона помечена для Canopy, ствол нет
+		HD.prop = function()
+			return false
+		end
+		for _, what in ipairs({ "oak", "pine", "birch" }) do
+			local holder, crown = Instance.new("Folder"), 0
+			Nature[what](Kit.new(holder, CFrame.new(0, 0, 0), 1, nil), Random.new(5))
+			for _, p in ipairs(holder:GetDescendants()) do
+				if p:IsA("BasePart") then
+					local leaf = p.Material == Kit.Mat.Leaf
+					assert(p:HasTag("Canopy") == leaf, what .. ": метка кроны стоит не там")
+					crown += leaf and 1 or 0
+				end
+			end
+			assert(crown > 3, what .. ": нет кроны")
 		end
 		HD.prop = prop
 		if was then

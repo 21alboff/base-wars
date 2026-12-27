@@ -56,6 +56,12 @@ local function hardTrunk(k, d, len)
 	TreeTrunks.ghost(k.tube(d, len + d, 0, (len - d) / 2, 0, C.bark, Mat.Wood))
 end
 
+-- Часть кроны дерева из деталей: прозрачна перед камерой, как и подробная
+local function leafy(part)
+	part:AddTag(CanopyRules.TAG)
+	return part
+end
+
 -- Дуб (в файле места с шаблонами — олива): толстый ствол с корнями, ветви и пышная крона из многих шаров
 function Nature.oak(k, rng, far)
 	if green(k, { "Olive", "Olive_2" }, "OliveFar", 14, rng, far) or HDModels.prop(k, "Oak", rng) then
@@ -75,13 +81,13 @@ function Nature.oak(k, rng, far)
 		local a = i * 120 + rng:NextNumber(-25, 25)
 		local b = k.sub(0, 8.6, 0, 0, a, 0)
 		b.tube(0.8, 5.4, 0, 1.7, -2.0, C.bark, Mat.Wood, -50, 0, 0)
-		b.ball(rng:NextNumber(5.5, 7), 0, 4.2, -4.4, pick(OAK_LEAVES, rng), Mat.Leaf)
-		Kit.noShadow(b.ball(rng:NextNumber(3.5, 4.5), rng:NextNumber(-1.5, 1.5), 3.0, -6.4, pick(OAK_LEAVES, rng), Mat.Leaf))
+		leafy(b.ball(rng:NextNumber(5.5, 7), 0, 4.2, -4.4, pick(OAK_LEAVES, rng), Mat.Leaf))
+		Kit.noShadow(leafy(b.ball(rng:NextNumber(3.5, 4.5), rng:NextNumber(-1.5, 1.5), 3.0, -6.4, pick(OAK_LEAVES, rng), Mat.Leaf)))
 	end
-	k.ball(8.5, 0, crownY, 0, pick(OAK_LEAVES, rng), Mat.Leaf)
-	k.ball(6.5, 1.8, crownY + 3.2, -1.0, pick(OAK_LEAVES, rng), Mat.Leaf)
-	k.ball(6, -2.2, crownY + 2.0, 1.6, pick(OAK_LEAVES, rng), Mat.Leaf)
-	k.ball(5, 0.4, crownY + 5.4, 0.6, pick(OAK_LEAVES, rng), Mat.Leaf)
+	leafy(k.ball(8.5, 0, crownY, 0, pick(OAK_LEAVES, rng), Mat.Leaf))
+	leafy(k.ball(6.5, 1.8, crownY + 3.2, -1.0, pick(OAK_LEAVES, rng), Mat.Leaf))
+	leafy(k.ball(6, -2.2, crownY + 2.0, 1.6, pick(OAK_LEAVES, rng), Mat.Leaf))
+	leafy(k.ball(5, 0.4, crownY + 5.4, 0.6, pick(OAK_LEAVES, rng), Mat.Leaf))
 end
 
 -- Ель (сосна-зонтик): прямой ствол и ярусы лап, сужающиеся кверху
@@ -95,15 +101,15 @@ function Nature.pine(k, rng, far)
 	local leaf = pick(PINE_LEAVES, rng)
 	local y, d = 5.5, 10.5
 	for i = 1, 8 do
-		local tier = k.tube(d, 2.3, rng:NextNumber(-0.15, 0.15), y, rng:NextNumber(-0.15, 0.15), Kit.vary(leaf, rng, 0.08), Mat.Leaf)
+		local tier = leafy(k.tube(d, 2.3, rng:NextNumber(-0.15, 0.15), y, rng:NextNumber(-0.15, 0.15), Kit.vary(leaf, rng, 0.08), Mat.Leaf))
 		if i > 3 then
 			Kit.noShadow(tier)
 		end
-		k.tube(d * 0.72, 1.4, 0, y + 1.5, 0, Kit.vary(leaf, rng, 0.08), Mat.Leaf)
+		leafy(k.tube(d * 0.72, 1.4, 0, y + 1.5, 0, Kit.vary(leaf, rng, 0.08), Mat.Leaf))
 		y += 2.5
 		d *= 0.8
 	end
-	k.tube(0.9, 2.2, 0, y + 0.2, 0, leaf, Mat.Leaf)
+	leafy(k.tube(0.9, 2.2, 0, y + 0.2, 0, leaf, Mat.Leaf))
 end
 
 -- Берёза (кипарис): тонкий белый ствол с тёмными отметинами и лёгкая крона
@@ -121,7 +127,7 @@ function Nature.birch(k, rng, far)
 	k.tube(0.4, 3.6, -0.7, 10.4, 0.6, C.birch, Mat.Wood, 38, 20, 0)
 	for _ = 1, 6 do
 		local d = rng:NextNumber(3.4, 5)
-		k.ball(d, rng:NextNumber(-2.2, 2.2), rng:NextNumber(11, 16), rng:NextNumber(-2.2, 2.2), pick(BIRCH_LEAVES, rng), Mat.Leaf)
+		leafy(k.ball(d, rng:NextNumber(-2.2, 2.2), rng:NextNumber(11, 16), rng:NextNumber(-2.2, 2.2), pick(BIRCH_LEAVES, rng), Mat.Leaf))
 	end
 end
 
@@ -353,25 +359,48 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		return true
 	end
 
-	-- Деревья: гуще там, где шум «леса» высокий; минимальное расстояние между стволами
-	local taken = {}
-	local function crowded(x, z, cell)
-		local key = math.floor(x / cell) .. ":" .. math.floor(z / cell)
-		if taken[key] then
-			return true
+	-- Деревья: гуще там, где шум «леса» высокий. Между стволами не меньше TRUNK_GAP: ближе они срастаются
+	local TRUNK_GAP = 7
+	local taken = {} -- [клетка] = { места стволов }
+	local function cellOf(x, z)
+		return math.floor(x / TRUNK_GAP), math.floor(z / TRUNK_GAP)
+	end
+	local function crowded(x, z)
+		local cx, cz = cellOf(x, z)
+		for i = cx - 1, cx + 1 do
+			for j = cz - 1, cz + 1 do
+				for _, t in ipairs(taken[i .. ":" .. j] or {}) do
+					if (t.x - x) ^ 2 + (t.z - z) ^ 2 < TRUNK_GAP * TRUNK_GAP then
+						return true
+					end
+				end
+			end
 		end
-		taken[key] = true
 		return false
 	end
+	local function take(x, z)
+		local cx, cz = cellOf(x, z)
+		local key = cx .. ":" .. cz
+		taken[key] = taken[key] or {}
+		table.insert(taken[key], { x = x, z = z })
+	end
+	local function canGrow(x, z)
+		if not free(x, z, 14, 6, 13) then
+			return false
+		end
+		local slope, h = slopeAt(x, z)
+		return slope < 1.3 and h < 50 and h > 0.5 and not crowded(x, z)
+	end
 
+	local FAIR = 30 -- ближе к обзору арены деревья одинаковы у обеих сторон: за стволом прячутся от выстрелов
 	local trees = 0
 	for _ = 1, 5000 * dens do
 		if trees >= 340 * dens then
 			break
 		end
 		local x, z = rng:NextNumber(-hx, hx), rng:NextNumber(-hz, hz)
-		if free(x, z, 14, 6, 13) then
-			local slope, h = slopeAt(x, z)
+		if canGrow(x, z) then
+			local h = Geo.heightAt(x, z)
 			local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 			local chance = math.clamp(0.08 + 1.5 * (forest - 0.38), 0.03, 1)
 			local room = CanopyRules.room(x, z, camps)
@@ -380,11 +409,15 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			if tight and (room < CanopyRules.Radius.birch * 1.5 or rng:NextNumber() < 0.6) then
 				chance = 0
 			end
-			if slope < 1.3 and h < 50 and h > 0.5 and rng:NextNumber() < chance and not crowded(x, z, 7) then
-				trees += 1
-				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3, 1.5)
-				local roll = rng:NextNumber()
-				local far = isFar(x, z, h)
+			local spots = { x }
+			if room < FAIR then
+				-- пара растёт, только если место есть у обеих сторон; она попадается с двух сторон, поэтому шанс вдвое меньше
+				spots[2] = -x
+				chance = canGrow(-x, z) and chance / 2 or 0
+			end
+			if rng:NextNumber() < chance then
+				trees += #spots
+				local yaw, scale, roll = rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), rng:NextNumber()
 				local riverD = math.abs(x - Geo.riverX(z))
 				local kind
 				if tight then
@@ -396,13 +429,17 @@ function Nature.scatter(parent, Geo, Config, clearings)
 				else
 					kind = roll < 0.5 and "oak" or roll < 0.74 and "pine" or roll < 0.95 and "birch" or "deadTree"
 				end
-				if overSign(x, z, (CanopyRules.Radius[kind] or 4) * k.scale) then
-					k = Kit.new(removed, k.origin, k.scale, nil)
+				local blocked = false
+				for _, sx in ipairs(spots) do
+					blocked = blocked or overSign(sx, z, (CanopyRules.Radius[kind] or 4) * scale)
 				end
-				if kind == "deadTree" then
-					Nature.deadTree(k, look())
-				else
-					Nature[kind](k, look(), far)
+				for i, sx in ipairs(spots) do
+					take(sx, z)
+					local k = place(sx, z, i == 1 and yaw or -yaw, scale, 3, 1.5)
+					if blocked then
+						k = Kit.new(removed, k.origin, k.scale, nil)
+					end
+					Nature[kind](k, look(), isFar(sx, z, Geo.heightAt(sx, z)))
 				end
 				if rng:NextNumber() < 0.14 then
 					local mk = place(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0, 1)
