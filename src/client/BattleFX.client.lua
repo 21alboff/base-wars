@@ -450,6 +450,10 @@ local function buildProxy(st, root)
 		}
 	end
 	st.proxy = list
+	st.figure = {}
+	for i, e in ipairs(list) do
+		st.figure[i] = e.part
+	end
 end
 
 local EFFECT_CLASSES = { "ParticleEmitter", "Light", "Fire", "Smoke", "Sparkles", "Trail", "Beam" }
@@ -481,7 +485,6 @@ hideDetail = function(st, hidden)
 		end
 	end
 	st.ammoHidden = nil -- стрела и ядро выставятся заново по ходу перезарядки
-	st.view, st.viewState = 0, nil
 end
 
 local function setFar(st, far)
@@ -496,6 +499,7 @@ local function setFar(st, far)
 		end
 		for _, e in ipairs(st.proxy) do
 			e.part.Transparency = 0
+			e.part.LocalTransparencyModifier = st.view or 0 -- камера могла быть внутри ещё полной модели
 			e.part.Parent = lodFolder
 		end
 		st.proxyPlaced = false
@@ -584,13 +588,13 @@ end
 
 -- Попала ли камера в самого бойца: в коробку модели (она идёт за телом) или в руку, которая из коробки вышла
 local function cameraInside(st, eye, margin)
-	for _, p in ipairs(st.solid) do
+	for _, p in ipairs(st.far and st.figure or st.solid) do
 		if CanopyRules.inBox(p.Size, p.CFrame:PointToObjectSpace(eye), margin) then
 			return true
 		end
 	end
 	local height = st.model:GetAttribute("Top")
-	for name, bone in pairs(height and st.bones or {}) do
+	for name, bone in pairs(height and not st.far and st.bones or {}) do
 		if (bone.TransformedWorldCFrame.Position - eye).Magnitude < CanopyRules.limb(st.kind, name, height) + margin then
 			return true
 		end
@@ -607,17 +611,17 @@ local function clearView(st, eye, pos, dt, ghost)
 		return gap.Magnitude < 1.2 * height + 5 and cameraInside(st, eye, margin)
 	end
 	st.viewState = st.viewState or {}
-	local hidden = CanopyRules.hideUnit(st.viewState, within, math.sqrt(gap.X ^ 2 + gap.Z ^ 2), height, dt)
+	local hidden = CanopyRules.hideUnit(st.viewState, within, CanopyRules.away(gap, st.model.PrimaryPart.Size.Y), height, dt)
 	local was = st.view or 0
 	if was == 0 and not hidden then
 		return
 	end
 	local step = CanopyRules.UnitFade * dt
 	st.view = was + math.clamp((hidden and 1 or 0) - was, -step, step)
-	for _, p in ipairs(st.skins) do
+	for _, p in ipairs(st.far and st.figure or st.skins) do
 		p.LocalTransparencyModifier = math.max(st.view, ghost)
 	end
-	if st.ammoHidden then
+	if st.ammoHidden and not st.far then
 		for _, p in ipairs(st.ammo) do
 			p.LocalTransparencyModifier = 1
 		end
@@ -959,7 +963,11 @@ local function updateUnits(dt, now)
 				if not st.popped then
 					clearView(st, camPos, pos, dt, ghost)
 				end
-			elseif st.posed then
+			else
+				-- фигурка бывает и вблизи: на лёгкой графике места подробных моделей занимают падающие
+				clearView(st, camPos, pos, dt, 0)
+			end
+			if st.far and st.posed then
 				-- далеко от камеры: возвращаем позу покоя и больше не трогаем
 				applyPose(st, {})
 				st.posed = false
