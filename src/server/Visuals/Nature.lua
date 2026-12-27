@@ -256,7 +256,12 @@ end
 -- clearings — список полян { x, z, r }: там стоят мельницы, лагеря и прочие места, природа их не занимает
 function Nature.scatter(parent, Geo, Config, clearings)
 	local Map = Config.Map
-	local rng = Random.new(2024)
+	local rng = Random.new(2024) -- только места, размеры и породы
+	-- Вид растения — на своём генераторе. Сколько чисел он потратит, зависит от того, загрузился ли шаблон модели,
+	-- а места остальных деревьев от этого меняться не должны: лес одинаков на всех серверах
+	local function look()
+		return Random.new(rng:NextInteger(1, 1000000000))
+	end
 	local folder = Instance.new("Folder")
 	folder.Name = "Nature"
 	folder.Parent = parent
@@ -395,13 +400,13 @@ function Nature.scatter(parent, Geo, Config, clearings)
 					k = Kit.new(removed, k.origin, k.scale, nil)
 				end
 				if kind == "deadTree" then
-					Nature.deadTree(k, rng)
+					Nature.deadTree(k, look())
 				else
-					Nature[kind](k, rng, far)
+					Nature[kind](k, look(), far)
 				end
 				if rng:NextNumber() < 0.14 then
 					local mk = place(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0, 1)
-					Nature.mushrooms(mk, rng)
+					Nature.mushrooms(mk, look())
 				end
 			end
 		end
@@ -425,7 +430,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local _, h = slopeAt(x, z)
 		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46 and CanopyRules.room(x, z, camps) > CanopyRules.Radius.bush * 1.4
 	end, function(x, z)
-		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4), nil, 1.2), rng, isFar(x, z, Geo.heightAt(x, z)))
+		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4), nil, 1.2), look(), isFar(x, z, Geo.heightAt(x, z)))
 	end)
 
 	-- Валуны любят склоны и берега
@@ -438,7 +443,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		return slope > 0.55 or riverD < Map.RiverHalf + 10 or rng:NextNumber() < 0.12
 	end, function(x, z)
 		local slope = slopeAt(x, z)
-		Nature.rocks(place(x, z, rng:NextNumber(0, 360), 1), rng, slope > 0.8 and rng:NextNumber() < 0.6)
+		Nature.rocks(place(x, z, rng:NextNumber(0, 360), 1), look(), slope > 0.8 and rng:NextNumber() < 0.6)
 	end)
 
 	-- Цветы только на игровом поле: там их видно
@@ -451,7 +456,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 		return inField(x, z) and free(x, z, 6.5, 4, 3) and slope < 0.6 and h > 0.5 and h < 30 and forest < 0.5
 	end, function(x, z)
-		Nature.flowers(place(x, z, 0, 1, nil, 0.8), rng)
+		Nature.flowers(place(x, z, 0, 1, nil, 0.8), look())
 	end)
 
 	sprinkle(26, 2000, function(x, z)
@@ -460,9 +465,9 @@ function Nature.scatter(parent, Geo, Config, clearings)
 	end, function(x, z)
 		local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.2))
 		if rng:NextNumber() < 0.45 then
-			Nature.log(k, rng)
+			Nature.log(k, look())
 		else
-			Nature.stump(k, rng)
+			Nature.stump(k, look())
 		end
 	end)
 
@@ -484,7 +489,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			local h = Geo.heightAt(x, z)
 			if h < Map.WaterLevel + 1.5 and h > Map.WaterLevel - 2.5 then
 				local k = Kit.new(folder, CFrame.new(x, h, z) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0), rng:NextNumber(0.9, 1.3), nil)
-				Nature.reeds(k, rng)
+				Nature.reeds(k, look())
 			end
 		end
 	end
@@ -494,7 +499,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			local x = Geo.riverX(z) + rng:NextNumber(-Map.RiverHalf + 3, Map.RiverHalf - 3)
 			local k = Kit.new(folder, CFrame.new(x, Map.WaterLevel, z) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0), 1, nil)
 			if rng:NextNumber() < 0.6 then
-				Nature.lilyPad(k, rng)
+				Nature.lilyPad(k, look())
 			else
 				local s = rng:NextNumber(1.6, 3.4)
 				k.ball(s, 0, -s * 0.2, 0, pick(ROCKS, rng), Mat.Slate)
