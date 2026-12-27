@@ -117,7 +117,7 @@ local function dmgT(model, amount, player, dir, knock, sprint, opts)
 		return Creeps.damage(model, amount, player, dir, knock, sprint, opts)
 	end
 	if soldiers and soldiers.get(model) then
-		return soldiers.damage(model, amount * Config.HeroLevels.soldierMult, player, dir, knock == "strong")
+		return soldiers.damage(model, amount * Config.HeroLevels.soldierMult, player, dir, knock == "strong" and (opts and opts.each and "each" or true))
 	end
 	return 0
 end
@@ -372,7 +372,7 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero, landed)
 	amount, lucky = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local dir = flat(c.root.Position - fromPos)
 	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
-	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
+	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil, each = s.form ~= nil })
 	if dealt > 0 then
 		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill", lucky)
 		-- Отток: попадание способностью сокращает перезарядку другой (раз за применение)
@@ -802,7 +802,7 @@ local function collapse(player, form, root)
 		local at = getT(model).root.Position
 		local d = flat(root.Position - at)
 		if d.Magnitude > 2 and Sight.clear(root.Position, at, { model, ignore }, side) then
-			dmgT(model, R.pull * deps.swordHit(player) * (HC.mage.skillMult or 1), player, d.Unit, d.Magnitude > 7 and "strong" or "medium", false, { skill = true })
+			dmgT(model, R.pull * deps.swordHit(player) * (HC.mage.skillMult or 1), player, d.Unit, d.Magnitude > 7 and "strong" or "medium", false, { skill = true, each = true })
 		end
 	end
 end
@@ -946,11 +946,12 @@ Cast.rogue = {
 		return true
 	end,
 	mark = function(player, sk, rank, v, root, aim)
-		local best, bestHp = nil, -1
+		-- сначала мобы: по солдату метка не лечит и мечу не помогает, она уходила впустую на гиганта рядом (отчёт dot 377)
+		local best, bestHp, bestBeast = nil, -1, false
 		for _, model in ipairs(near(player, root.Position, sk.radius)) do
-			local c = getT(model)
-			if c.hum.Health > bestHp then
-				best, bestHp = model, c.hum.Health
+			local hp, beast = getT(model).hum.Health, Creeps.get(model) ~= nil
+			if (beast and not bestBeast) or (beast == bestBeast and hp > bestHp) then
+				best, bestHp, bestBeast = model, hp, beast
 			end
 		end
 		if not best then

@@ -605,6 +605,9 @@ function Inst:ScaleTo(s)
 	end
 	props.__scale = s
 end
+function Inst:GetAttributes()
+	return table.clone(rawget(self, "__attrs"))
+end
 function Inst:Clone()
 	local map = {}
 	local function copy(n)

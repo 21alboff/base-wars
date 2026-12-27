@@ -538,6 +538,9 @@ end
 local openPick -- открыть окно выбора способности слота (ниже)
 local openLit -- пока способности подсвечены, их клавиша открывает окно прокачки (ниже)
 local function useSlot(slot, input)
+	if player:GetAttribute("MatchSide") == nil then
+		return -- вне матча способностей нет (сервер запрос тоже не примет)
+	end
 	if openLit and openLit(slot) then
 		return
 	end

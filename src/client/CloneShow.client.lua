@@ -43,8 +43,11 @@ end
 
 -- Слепок тела героя. Возвращает модель и её детали в том же порядке, что parts у хозяина.
 local KEEP = { BasePart = true, Humanoid = true, Clothing = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true, DataModelMesh = true,
-	Decal = true, SurfaceAppearance = true, Model = true, Accoutrement = true, WrapTarget = true, WrapLayer = true, FaceControls = true }
+	Decal = true, SurfaceAppearance = true, Model = true, Accoutrement = true, WrapTarget = true, FaceControls = true }
 local function kept(d)
+	if d:FindFirstChildWhichIsA("WrapLayer") then
+		return false -- слоёная одежда садится на тело только у живого героя, у копии она висела в воздухе рядом (Studio, ef8e1d6)
+	end
 	for name in pairs(KEEP) do
 		if d:IsA(name) then
 			return true
@@ -138,7 +141,8 @@ local function begin(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	if type(untilT) ~= "number" or untilT <= workspace:GetServerTimeNow() or not root or not hum or hum.Health <= 0 then
+	-- у вошедшего посреди ультимейта тело чужого героя приезжает по частям: без головы ещё рано
+	if type(untilT) ~= "number" or untilT <= workspace:GetServerTimeNow() or not root or not hum or hum.Health <= 0 or not character:FindFirstChild("Head") then
 		return
 	end
 	local c = Config.HeroClasses.mage.color
@@ -248,4 +252,15 @@ for _, p in ipairs(Players:GetPlayers()) do
 	watch(p)
 end
 Players.PlayerAdded:Connect(watch)
+-- тело героя могло прийти позже срока: игрок только вошёл или герой был далеко
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not shows[p] and p:GetAttribute("ClonesUntil") then
+				begin(p)
+			end
+		end
+	end
+end)
 Players.PlayerRemoving:Connect(stop)

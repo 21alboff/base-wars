@@ -48,28 +48,28 @@ local function stop(player)
 	end
 end
 
+local drain -- ниже
 local function begin(player)
 	stop(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	local time = left(player, "FormUntil")
-	if time <= 0 or not root or not hum or hum.Health <= 0 then
+	local cam = workspace.CurrentCamera
+	-- далеко или тело ещё не приехало: пробуем снова раз в полсекунды (внизу)
+	if time <= 0 or not root or not hum or hum.Health <= 0 or cam and (cam.CFrame.Position - root.Position).Magnitude > DISTANCE then
 		return
 	end
 	local s = { character = character, root = root, hum = hum, hidden = false, start = os.clock(), parts = {}, partsAt = 0 }
 	shows[player] = s
-	local cam = workspace.CurrentCamera
-	if cam and (cam.CFrame.Position - root.Position).Magnitude > DISTANCE then
-		return
-	end
-	Show.play("mage.R.B", { dur = time, follow = function()
+	Show.play("mage.R.B", { dur = time, late = time < FORM.duration - 1, follow = function()
 		return root.Position
 	end, energy = function()
 		return player:GetAttribute("FormEnergy") or 0
 	end, alive = function()
 		return shows[player] == s
 	end })
+	drain(player)
 end
 
 -- Свой луч виден сразу при ударе (BeamLocal ставит HeroCombat), чужой — по слову сервера
@@ -139,7 +139,7 @@ RunService:BindToRenderStep("FormShow", Enum.RenderPriority.Last.Value - 1, func
 	end
 end)
 
-local function drain(player)
+function drain(player)
 	local s, time = shows[player], left(player, "DrainUntil")
 	if not s or time <= 0 then
 		if s then
@@ -169,4 +169,14 @@ for _, p in ipairs(Players:GetPlayers()) do
 	watch(p)
 end
 Players.PlayerAdded:Connect(watch)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not shows[p] and p:GetAttribute("FormUntil") then
+				begin(p) -- вошли посреди облика или подошли издалека
+			end
+		end
+	end
+end)
 Players.PlayerRemoving:Connect(stop)

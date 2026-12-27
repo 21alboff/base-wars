@@ -317,9 +317,11 @@ end
 cast["mage.R.B"] = function(c)
 	local p = PAL.mage
 	local ground = Fx.ground(c.follow())
-	burst(ground, 6, p, 0.12, 0.7)
-	column(ground, 18, 2.8, p.accent, 0.05, 0.7)
-	Fx.helix({ a = ground, b = up(ground, 9), r = 3.4, r1 = 0.6, turns = 2, width = 0.7, color = p.edge, life = 0.7, draw = 0.5 })
+	if not c.late then -- увидел облик посреди срока: вспышки превращения уже не было
+		burst(ground, 6, p, 0.12, 0.7)
+		column(ground, 18, 2.8, p.accent, 0.05, 0.7)
+		Fx.helix({ a = ground, b = up(ground, 9), r = 3.4, r1 = 0.6, turns = 2, width = 0.7, color = p.edge, life = 0.7, draw = 0.5 })
+	end
 	local start = os.clock()
 	local seen = 0
 	local function size() -- растёт плавно, а не ступеньками от каждого удара

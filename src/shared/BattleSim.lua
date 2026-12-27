@@ -961,26 +961,31 @@ function BattleSim.new(Config)
 	-- Третий удар серии героя отталкивает группу солдат. x, z — видимое место задетого, и соседей ищем по видимому:
 	-- в проёме ворот оно отличается от боевого (отчёт dot 349)
 	function Sim.pushUnits(m, side, x, z, radius, dirX, dirZ, dist)
+		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius, true)) do
+			Sim.pushUnit(m, u, dirX, dirZ, dist)
+		end
+	end
+
+	-- Толчок одного бойца
+	function Sim.pushUnit(m, u, dirX, dirZ, dist)
 		local len = math.sqrt(dirX * dirX + dirZ * dirZ)
 		if len < 0.001 then
 			return
 		end
-		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius, true)) do
-			-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
-			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
-			if u.throughGate then -- в проёме толчок не вбивает бойца в косяк: вбок не дальше края проёма (отчёт dot 337)
-				local t, n, ax, az = atGate(u, nx, nz)
-				if n < 14 then
-					local was = math.abs((atGate(u, u.x, u.z)))
-					local limit = math.max(was, Map.GateWidth / 2 - u.size[1] / 2 + math.max(0, n - 5) / 9 * 12)
-					local shift = math.clamp(t, -limit, limit) - t
-					nx, nz = nx - az * shift, nz + ax * shift
-				end
+		-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
+		local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
+		if u.throughGate then -- в проёме толчок не вбивает бойца в косяк: вбок не дальше края проёма (отчёт dot 337)
+			local t, n, ax, az = atGate(u, nx, nz)
+			if n < 14 then
+				local was = math.abs((atGate(u, u.x, u.z)))
+				local limit = math.max(was, Map.GateWidth / 2 - u.size[1] / 2 + math.max(0, n - 5) / 9 * 12)
+				local shift = math.clamp(t, -limit, limit) - t
+				nx, nz = nx - az * shift, nz + ax * shift
 			end
-			if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
-				u.x, u.z = nx, nz
-				Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
-			end
+		end
+		if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
+			u.x, u.z = nx, nz
+			Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
 		end
 	end
 
