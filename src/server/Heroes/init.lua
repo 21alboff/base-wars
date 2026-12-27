@@ -1324,7 +1324,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						-- вражеский солдат на линии: меч бьёт вполсилы, третий удар серии отталкивает группу
 						local mySide = player:GetAttribute("MatchSide")
 						if mySide and target:GetAttribute("Side") ~= mySide then
-							local amount = damage * Config.HeroLevels.soldierMult
+							local amount = damage * Config.HeroLevels.soldierMult * Skills.firstHit(player, target)
 							local dealt = soldiers.damage(target, amount, player, dir, finisher)
 							if dealt > 0 then
 								broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), crit and "crit" or kind)
@@ -1829,6 +1829,9 @@ local function trackMotion(player, st, step, now)
 		knocked = now < (st.knockUntil or 0),
 		inAir = hum.FloorMaterial == Enum.Material.Air,
 	})
+	if not Motion.sprintConfirmed(st.motion) then
+		st.sprintHitUsed = nil -- разбег кончился: следующий снова усилит удар (Плащ ветра, отчёт dot 375)
+	end
 end
 
 function Heroes.sprintConfirmed(player)

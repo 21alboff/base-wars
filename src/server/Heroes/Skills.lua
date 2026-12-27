@@ -229,6 +229,22 @@ end
 ------------------------------------------------------------------
 -- Урон навыками
 ------------------------------------------------------------------
+-- Кинжал теней: первый урон по новому врагу двойной, ударом или способностью. Удар оружием по солдату берёт
+-- только эту прибавку: пассивы и метки для него не действуют, а подпись вещи обещает любого врага (отчёт dot 375)
+function Skills.firstHit(player, model)
+	local s = stOf(player)
+	local mult = 1
+	if not s.seen[model] then
+		s.seen[model] = true
+		for _, it in ipairs(itemsOf(player)) do
+			if it.firstHit then
+				mult *= it.firstHit.mult
+			end
+		end
+	end
+	return mult
+end
+
 -- Модификаторы урона героя по существу: пассивы и метки. Работают и для меча, и для навыков.
 -- Второй ответ — сработал ли крит «Удачи»: цифра урона показывает его крупно.
 function Skills.modifyOutgoing(player, model, amount, fromPos)
@@ -263,16 +279,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 	if s.mark == model and now() < (s.markUntil or 0) then
 		amount *= HC.rogue.W.C.mult
 	end
-	-- Кинжал теней: первый урон по новому врагу двойной, ударом или способностью
-	if not s.seen[model] then
-		s.seen[model] = true
-		for _, it in ipairs(itemsOf(player)) do
-			if it.firstHit then
-				amount *= it.firstHit.mult
-			end
-		end
-	end
-	return amount, lucky
+	return amount * Skills.firstHit(player, model), lucky
 end
 
 local hitCreep, blast -- ниже
