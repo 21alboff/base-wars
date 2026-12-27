@@ -4,7 +4,8 @@
 -- Что можно купить и почём, лежит в Config.Goblin; проверяет и списывает сервер (Server.Heroes).
 -- Покупает только кнопка с ценой справа: строку можно трогать и читать, случайной покупки не будет.
 -- Порядок строк ставится при открытии: сначала то, на что хватает реликвий. Пока лавка открыта, строки не прыгают.
--- Кнопка «Магазин» под мини-картой (просьба ilias) открывает тот же список откуда угодно, рядом число реликвий.
+-- Кнопка «Магазин» под мини-картой (просьба ilias) открывает тот же список откуда угодно, рядом число реликвий,
+-- ниже слоты купленных вещей.
 -- Покупать и продавать по-прежнему можно только у гоблина: вдали от него видны цены и описания.
 -- Купленный предмет можно продать обратно за полцены (Config.Goblin.sellShare): кнопка «Продать» в его строке.
 
@@ -401,9 +402,17 @@ local openButton = make("TextButton", {
 	BackgroundColor3 = Color3.fromRGB(70, 52, 84),
 	Font = Enum.Font.GothamBold,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Магазин",
+	Text = "",
 }, rowGui)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, openButton)
+local openIcon = Theme.picture(openButton, "ShopPicture", "coins", 28)
+local openText = make("TextLabel", {
+	Name = "ShopWord",
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Магазин",
+}, openButton)
 local purse = make("Frame", { Name = "RelicPurse", BackgroundColor3 = Color3.fromRGB(32, 26, 36), BackgroundTransparency = 0.15 }, rowGui)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, purse)
 local relicIcon = Theme.picture(purse, "RelicIcon", "relic", 28)
@@ -420,19 +429,72 @@ local function showCount()
 end
 player:GetAttributeChangedSignal("Shards"):Connect(showCount)
 showCount()
+-- Слоты вещей гоблина: сколько герой может носить (Config.Goblin.maxItems); нажатие открывает лавку с описаниями
+local itemSlots = {}
+for i = 1, GC.maxItems do
+	local b = make("TextButton", {
+		Name = "Slot" .. i,
+		BackgroundColor3 = Color3.fromRGB(32, 26, 36),
+		BackgroundTransparency = 0.35,
+		Text = "",
+	}, rowGui)
+	b:SetAttribute("NoTheme", true) -- пустой слот — не кнопка: без плашки и рамки темы
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+	local edge = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(150, 140, 165), Transparency = 0.5, Thickness = 1 }, b)
+	local pic = Theme.picture(b, "ItemPicture", nil, 38, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	pic.Visible = false
+	itemSlots[i] = { button = b, edge = edge, picture = pic }
+end
+local function showSlots()
+	local n = 0
+	for _, item in ipairs(GC.items) do
+		if not item.stack and player:GetAttribute("Item_" .. item.id) and n < #itemSlots then
+			n += 1
+			Theme.setPicture(itemSlots[n].picture, "item_" .. item.id)
+		end
+	end
+	for i, s in ipairs(itemSlots) do
+		s.picture.Visible = i <= n
+		s.button.BackgroundTransparency = i <= n and 0.1 or 0.35
+		s.edge.Transparency = i <= n and 0 or 0.5
+	end
+end
+for _, item in ipairs(GC.items) do
+	player:GetAttributeChangedSignal("Item_" .. item.id):Connect(showSlots)
+end
+showSlots()
 local function placeRow()
-	local _, row = UiFit.miniMap(rowGui, player:GetAttribute("Gunner") ~= nil)
+	local _, row, slots = UiFit.miniMap(rowGui, player:GetAttribute("Gunner") ~= nil)
 	local phone, gap = UiFit.compact(rowGui), 6
 	local w = phone and 50 or 84
-	openButton.Position, openButton.Size = UDim2.fromOffset(row.x, row.y), UDim2.fromOffset(row.w - w - gap, row.h)
-	openButton.TextSize = phone and 11 or 15
-	openButton.Text = (UiFit.isTouch() or row.w < 300) and "Магазин" or "Магазин (B)"
+	local bw = row.w - w - gap
+	openButton.Position, openButton.Size = UDim2.fromOffset(row.x, row.y), UDim2.fromOffset(bw, row.h)
+	-- телефон: картинка и мелкая надпись под ней, на самом узком только картинка; иначе картинка слева
+	openText.Visible = bw >= 70
+	openText.TextSize = phone and 11 or 15
+	openText.Text = UiFit.isTouch() and "Магазин" or "Магазин (B)"
+	if phone then
+		local side = openText.Visible and 28 or 36
+		openIcon.AnchorPoint, openIcon.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, openText.Visible and 1 or 4)
+		openIcon.Size = UDim2.fromOffset(side, side)
+		openText.Position, openText.Size = UDim2.new(0, 0, 1, -15), UDim2.new(1, 0, 0, 13)
+	else
+		openIcon.AnchorPoint, openIcon.Position, openIcon.Size = Vector2.new(0, 0.5), UDim2.new(0, 8, 0.5, 0), UDim2.fromOffset(34, 34)
+		openText.Position, openText.Size = UDim2.fromOffset(44, 0), UDim2.new(1, -48, 1, 0)
+	end
 	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
 	local side = phone and 22 or 30
 	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 2 or 8, 0.5, 0), UDim2.fromOffset(side, side)
 	local left = relicIcon.Position.X.Offset + side
 	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, 0), UDim2.new(1, -left - 2, 1, 0)
 	relicCount.TextSize = phone and 14 or 18
+	for i, s in ipairs(itemSlots) do
+		s.button.Visible = slots ~= nil
+		if slots then
+			local sw = (slots.w - (#itemSlots - 1) * gap) / #itemSlots
+			s.button.Position, s.button.Size = UDim2.fromOffset(slots.x + (i - 1) * (sw + gap), slots.y), UDim2.fromOffset(sw, slots.h)
+		end
+	end
 end
 local function rowOn()
 	rowGui.Enabled = player:GetAttribute("MatchSide") ~= nil and player:GetAttribute("InHomeBase") == nil
@@ -445,11 +507,15 @@ workspace:GetAttributeChangedSignal("MatchOver"):Connect(rowOn)
 player:GetAttributeChangedSignal("Gunner"):Connect(placeRow)
 UiFit.onResize(rowGui, placeRow)
 rowOn()
-openButton.Activated:Connect(function(input)
+local function tapped(input)
 	if not UiFit.isGestureInput(input) then
 		open()
 	end
-end)
+end
+openButton.Activated:Connect(tapped)
+for _, s in ipairs(itemSlots) do
+	s.button.Activated:Connect(tapped)
+end
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.B and rowGui.Enabled then
 		open()

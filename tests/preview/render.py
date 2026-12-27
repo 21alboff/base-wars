@@ -52,6 +52,7 @@ MODULES = {
     "SkillFilms": "src/shared/SkillFilms.lua",
     "SkillPoses": "src/shared/SkillPoses.lua",
     "ArmyChoice": "src/client/ArmyChoice.lua",
+    "ArmyScore": "src/client/ArmyScore.lua",
     "CardStage": "src/client/CardStage.lua",
     "Grounding": "src/shared/Grounding.lua",
     "GroundRigs": "src/shared/GroundRigs.lua",

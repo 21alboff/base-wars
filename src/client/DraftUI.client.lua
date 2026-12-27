@@ -281,6 +281,14 @@ end
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local NewsQueue = require(script.Parent:WaitForChild("NewsQueue"))
+-- Очки трёх шкал армии, свои и врага, на экране боя всё время
+local score = require(script.Parent:WaitForChild("ArmyScore")).new(gui, Theme, Advice.scales(Army.newState(1)))
+local function refreshScore()
+	local a = state and state.army
+	if a then
+		score.set(Advice.scales(Advice.stateOf(a.level, a.pickLine), Advice.stateOf(state.enemyArmyLevel or 1, state.enemyPickLine)))
+	end
+end
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
 	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
@@ -841,9 +849,9 @@ local function placeLeave()
 		leaveButton.AnchorPoint = Vector2.new(1, 0)
 		leaveButton.Position = UDim2.new(1, -10, 0, 116)
 	else
-		-- снизу вверх отступ 10, ряд магазина 44, зазор 6, карта 157 (UiFit.miniMap), зазор 6
+		-- снизу вверх отступ 10, ряды слотов и магазина по 44 с зазором 6, карта 157 (UiFit.miniMap), зазор 6
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
-		leaveButton.Position = UDim2.new(1, -10, 1, -223)
+		leaveButton.Position = UDim2.new(1, -10, 1, -273)
 	end
 end
 
@@ -964,6 +972,13 @@ layoutHeader = function()
 	turnBig.frame.Visible = not compact and inMatch
 	messageShown = not compact and inMatch and messageOpen()
 	newsLine.Visible = messageShown
+	refreshScore()
+	local scored = inMatch and state ~= nil and state.army ~= nil
+	if compact then
+		score.layout(scored and not headerOpen and "row" or nil, UiFit.phoneTop(gui).scores) -- раскрытая плашка закрывает карту и всё под ней
+	else
+		score.layout(scored and "wide" or nil, { d = TURN_D, y = TURN_Y })
+	end
 	if not compact then
 		-- компьютер и планшет: плашки нет, только кружок хода, а под ним на несколько секунд новость
 		header.Visible = false
