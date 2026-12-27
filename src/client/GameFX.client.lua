@@ -518,6 +518,12 @@ local function banner(title, sub, color, hold, big)
 	local scale = Instance.new("UIScale")
 	scale.Scale = from
 	scale.Parent = holder
+	-- на телефоне всё одной мелкой строкой, без вылета
+	local small = UiFit.compact(gui)
+	if small and big and sub then
+		title, sub = title .. " · " .. sub, nil
+	end
+	big = big and not small
 	local t = textLabel(title, UDim2.new(1, 0, big and 0.62 or 1, 0), color)
 	t.Position = UDim2.fromScale(0.5, big and 0.31 or 0.5)
 	t.Parent = holder
@@ -607,9 +613,10 @@ local function optionName(level, pick)
 end
 
 local function celebrateArmy(level, pickName)
-	flashScreen(Color3.fromRGB(255, 214, 110), 0.45)
+	local small = UiFit.compact(gui)
+	flashScreen(Color3.fromRGB(255, 214, 110), small and 0.8 or 0.45)
 	-- без процента силы: проценты ilias отверг, а новых бойцов называет новость, когда они выйдут
-	banner("АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and "Решение: " .. pickName, GOLD, 2.2, true)
+	banner(small and "Армия: " .. level .. " уровень" or "АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and (small and pickName or "Решение: " .. pickName), GOLD, 2.2, true)
 	playPing()
 	local chest = treasuryChest()
 	if chest then
