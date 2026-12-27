@@ -76,6 +76,7 @@ function BotBrain.new(Config, HeroLevels)
 			pocket = 0,
 			shards = 0,
 			items = {},
+			stash = {}, -- куплено вдали, лежит на базе и ещё не действует (как Stash у игрока)
 			camps = {},
 			task = nil,
 			path = nil,
@@ -387,8 +388,11 @@ function BotBrain.new(Config, HeroLevels)
 		if not it then
 			return
 		end
-		if #bot.items < (Config.Goblin.maxItems or 4) then
+		if #bot.items + #bot.stash < (Config.Goblin.maxItems or 4) then
 			return bot.shards >= it.price and it or nil
+		end
+		if not bot.world.inCastle(bot.pos.x, bot.pos.z) or #bot.items == 0 then
+			return nil -- продать старое можно только дома
 		end
 		-- руки заняты: самый ранний предмет продаётся за полцены, если с выручкой хватает на новый
 		local old = itemById[bot.items[1]]
@@ -399,8 +403,13 @@ function BotBrain.new(Config, HeroLevels)
 		return it, old, refund
 	end
 
-	-- У гоблина
+	-- Покупает откуда угодно, как только хватает реликвий; забирает купленное, когда дома (правило игрока: Heroes.buy)
 	local function shop(bot)
+		local home = bot.world.inCastle(bot.pos.x, bot.pos.z)
+		if home and #bot.stash > 0 then
+			table.move(bot.stash, 1, #bot.stash, #bot.items + 1, bot.items)
+			table.clear(bot.stash)
+		end
 		local it, old, refund = nextBuy(bot)
 		if not it then
 			return
@@ -415,7 +424,7 @@ function BotBrain.new(Config, HeroLevels)
 		end
 		bot.shards -= it.price
 		bot.bought += 1
-		table.insert(bot.items, it.id)
+		table.insert(home and bot.items or bot.stash, it.id)
 		if bot.hooks.buy then
 			bot.hooks.buy(it.id)
 		end
@@ -483,6 +492,7 @@ function BotBrain.new(Config, HeroLevels)
 		end
 		blowHorn(bot, view)
 		bankGold(bot, dt)
+		shop(bot)
 		local task = bot.task
 		if not task then
 			bot.nextThink = bot.nextThink or 0
@@ -508,8 +518,8 @@ function BotBrain.new(Config, HeroLevels)
 		end
 
 		if bot.path then
-			-- золото сдано по дороге: до алтаря идёт, только если есть на что зайти к гоблину
-			if task.kind == "deposit" and bot.pocket <= 0 and not nextBuy(bot) then
+			-- золото сдано по дороге: до алтаря идти незачем
+			if task.kind == "deposit" and bot.pocket <= 0 then
 				return finish(bot)
 			end
 			if not walk(bot, dt) then
@@ -549,7 +559,6 @@ function BotBrain.new(Config, HeroLevels)
 			end
 		elseif kind == "deposit" then
 			if bot.pocket <= 0 then
-				shop(bot)
 				finish(bot)
 			end
 		elseif kind == "fortify" then
@@ -610,7 +619,7 @@ function BotBrain.new(Config, HeroLevels)
 			return "думает"
 		end
 		if bot.path then
-			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and (bot.pocket > 0 and "несёт золото" or "идёт к гоблину")) or "бежит к линии"
+			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and "несёт золото") or "бежит к линии"
 		end
 		return ({ farm = "бьёт лагерь", deposit = "сдаёт золото", cannon = "за пушкой", fortify = "укрепляет башню", idle = "отдыхает" })[t.kind] or t.kind
 	end

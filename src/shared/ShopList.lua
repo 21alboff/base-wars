@@ -1,6 +1,6 @@
--- Список покупок лавки гоблина (просьба ilias 27.12.2026): предмет отмечают где угодно, а когда герой у гоблина
--- и реликвий хватает, сервер покупает его сам. Список лежит в атрибуте игрока Wish: id товаров через запятую,
--- в том порядке, в каком их отметили. Меняет его только сервер (Heroes), клиент показывает.
+-- Списки товаров лавки в атрибутах игрока: id через запятую, меняет их только сервер (Heroes), клиент показывает.
+-- Stash — куплено вдали и лежит на своей базе (просьба ilias 27.12.2026): в слоте серое, не действует, пока герой не придёт.
+-- Wish — список покупок, в нём один товар: он купится сам, как только хватит реликвий.
 
 local ShopList = {}
 
@@ -17,16 +17,13 @@ function ShopList.text(list)
 	return #list > 0 and table.concat(list, ",") or nil
 end
 
--- Что купить сейчас. Идём по порядку: раньше отмеченный забирает реликвии первым, но если на него не хватает,
--- а на следующий хватает, берём следующий. item(id) — товар, fits(item) — его можно взять.
-function ShopList.next(list, shards, item, fits)
-	for _, id in ipairs(list) do
-		local it = item(id)
-		if it and it.price <= shards and fits(it) then
-			return it
-		end
+-- Сколько раз товар id есть в списке (зелий может быть два)
+function ShopList.count(text, id)
+	local n = 0
+	for _, have in ipairs(ShopList.parse(text)) do
+		n += have == id and 1 or 0
 	end
-	return nil
+	return n
 end
 
 return ShopList

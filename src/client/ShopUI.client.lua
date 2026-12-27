@@ -6,8 +6,8 @@
 -- Порядок строк ставится при открытии: сначала то, на что хватает реликвий. Пока лавка открыта, строки не прыгают.
 -- Кнопка «Магазин» под мини-картой (просьба ilias) открывает тот же список откуда угодно, рядом число реликвий,
 -- ниже слоты купленных вещей.
--- Покупать и продавать можно только у гоблина. Вдали от него, или пока реликвий мало, кнопка справа ставит предмет
--- в список покупок (атрибут Wish, Shared.ShopList): у гоблина сервер купит его сам, как только реликвий хватит (ilias).
+-- Купить можно откуда угодно, пока хватает реликвий; купленное вдали лежит на базе (атрибут Stash), в слоте оно серое.
+-- Не хватает — кнопка ставит предмет в список покупок (Wish, он один): сервер купит его сам, когда реликвий хватит (ilias).
 -- Купленный предмет можно продать обратно за полцены (Config.Goblin.sellShare): кнопка «Продать» в его строке.
 
 local Players = game:GetService("Players")
@@ -34,6 +34,8 @@ local function make(className, props, parent)
 end
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local ArcBar = require(script.Parent:WaitForChild("ArcBar"))
+local LineIcon = require(script.Parent:WaitForChild("LineIcon"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 -- Открытая лавка лежит поверх кнопок боя («Удар», зелье, умения, Рог, плашка хода): в Studio на телефоне они стояли
 -- на ней и мешали покупать. Только выбор армии (BattleUI 2) выше лавки: у него идёт срок.
@@ -45,6 +47,10 @@ end
 player:GetAttributeChangedSignal("ArmyChoosing"):Connect(placeLayer)
 placeLayer()
 local ROW = 46
+local WIDTH, MAX_H = 504, 440
+-- Кнопка товара из двух частей: слева цена со значком реликвии (70%), справа значок списка покупок (30%, под палец)
+local BUY_W, LIST_W = 100, 44
+local SIDE = BUY_W + LIST_W + 12
 -- Высота строки по длине описания: оно показывается целиком, в одну-три строки (раньше обрезалось многоточием)
 local NOTE_LINE = 15
 local function refundOf(item)
@@ -72,8 +78,8 @@ local HEAD = 60 -- заголовок, валюта и закрытие стоя
 local function maxHeight()
 	local a = UiFit.area(gui)
 	local m = UiFit.MARGIN
-	local s = math.min(1, (a.X - 2 * m) / 440)
-	return math.max(HEAD + ROW + 16, math.min(440, (a.Y - 2 * m) / s))
+	local s = math.min(1, (a.X - 2 * m) / WIDTH)
+	return math.max(HEAD + ROW + 16, math.min(MAX_H, (a.Y - 2 * m) / s))
 end
 local function classOf()
 	local c = player:GetAttribute("HeroClass")
@@ -88,16 +94,23 @@ local function visibleItems()
 	end
 	return list
 end
+local GLASS, MINT = Color3.fromRGB(11, 15, 18), ArcBar.COOL[1]
+local function glass(b) -- тёмное стекло с тонкой обводкой, как у панели героя
+	b:SetAttribute("NoTheme", true)
+	make("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+	return make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.new(1, 1, 1), Thickness = 1.5, Transparency = 0.8 }, b)
+end
 local panel = make("Frame", {
 	Name = "Shop",
-	Size = UDim2.fromOffset(440, HEAD + 10 + #visibleItems() * (ROW + 6)),
-	Position = UDim2.new(0.5, -220, 0.5, -230),
-	BackgroundColor3 = Color3.fromRGB(32, 26, 36),
-	BackgroundTransparency = 0.08,
+	Size = UDim2.fromOffset(WIDTH, HEAD + 10 + #visibleItems() * (ROW + 6)),
+	Position = UDim2.new(0.5, -WIDTH / 2, 0.5, -230),
+	BackgroundColor3 = GLASS,
+	BackgroundTransparency = 0.18,
 	Visible = false,
 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
-make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.85 }, panel) -- тонкая светлая рамка общей темы (Theme)
+panel:SetAttribute("NoTheme", true) -- своё стекло, как у панели героя (ilias 27.12.2026)
+make("UICorner", { CornerRadius = UDim.new(0, 18) }, panel)
+make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.82 }, panel)
 local title = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -120, 0, 26),
@@ -114,22 +127,23 @@ local shardsText = make("TextLabel", {
 	Position = UDim2.fromOffset(60, 34),
 	Font = Enum.Font.Gotham,
 	TextSize = 14,
-	TextColor3 = Color3.fromRGB(200, 160, 255),
+	TextColor3 = Color3.fromRGB(190, 197, 208),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "",
 }, panel)
-Theme.picture(panel, "ShopIcon", "relic", 46, UDim2.fromOffset(9, 8))
+LineIcon.relic(panel, 38, 2).Position = UDim2.fromOffset(34, 31)
 local closeButton = make("TextButton", {
 	Name = "Close",
 	Size = UDim2.fromOffset(48, 44), -- под палец
 	Position = UDim2.new(1, -54, 0, 6),
-	BackgroundColor3 = Color3.fromRGB(80, 60, 70),
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 0.9,
 	TextColor3 = Color3.new(1, 1, 1),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
 	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
 }, panel)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
+make("UICorner", { CornerRadius = UDim.new(0, 12) }, closeButton)
 closeButton.ZIndex = 3
 
 -- Список товаров прокручивается, если не влезает (на телефоне влезает 3–4 строки)
@@ -147,22 +161,22 @@ local list = make("ScrollingFrame", {
 UiFit.fit(panel)
 
 local rows = {}
-local BUY, WAIT, WISH, LISTED = Color3.fromRGB(46, 140, 80), Color3.fromRGB(60, 56, 68), Color3.fromRGB(92, 66, 128), Color3.fromRGB(140, 96, 28)
 for i, item in ipairs(GC.items) do
 	local b = make("Frame", {
 		Name = "Row_" .. item.id,
 		Size = UDim2.new(1, -24, 0, rowHeight(item)),
 		Position = UDim2.fromOffset(12, (i - 1) * (ROW + 6)),
-		BackgroundColor3 = Color3.fromRGB(60, 48, 70),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.94,
 		BorderSizePixel = 0,
 	}, list)
-	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 12) }, b)
 	-- картинка товара слева; нет картинки — надписи от края, как раньше
 	local pic = Theme.picture(b, "ItemIcon", item.id == "potion" and "potion" or "item_" .. item.id, 42, UDim2.fromOffset(4, 2))
 	local tx = pic.Visible and 50 or 10
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -(twoButtons(item) and 180 or 92) - tx, 0, 22),
+		Size = UDim2.new(1, -(twoButtons(item) and SIDE + 88 or SIDE) - tx, 0, 22),
 		Position = UDim2.fromOffset(tx, 3),
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
@@ -173,7 +187,7 @@ for i, item in ipairs(GC.items) do
 	make("TextLabel", {
 		BackgroundTransparency = 1,
 		Name = "Note",
-		Size = UDim2.new(1, -(twoButtons(item) and 180 or 92) - tx, 0, noteHeight(item)),
+		Size = UDim2.new(1, -(twoButtons(item) and SIDE + 88 or SIDE) - tx, 0, noteHeight(item)),
 		Position = UDim2.fromOffset(tx, 24),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
@@ -183,26 +197,40 @@ for i, item in ipairs(GC.items) do
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
 	}, b)
-	-- кнопка с ценой, 84×44 под палец
+	-- цена: нажатие покупает
 	local buy = make("TextButton", {
 		Name = "Buy",
-		Size = UDim2.fromOffset(84, 44),
-		Position = UDim2.new(1, -88, 0, 1),
-		BackgroundColor3 = BUY,
+		Size = UDim2.fromOffset(BUY_W, 44),
+		Position = UDim2.new(1, -(BUY_W + LIST_W + 8), 0.5, -22),
+		BackgroundColor3 = GLASS,
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 18,
 		TextColor3 = Color3.new(1, 1, 1),
 		Text = "",
 		ZIndex = 3,
 	}, b)
-	make("UICorner", { CornerRadius = UDim.new(0, 4) }, buy)
+	local buyEdge = glass(buy)
+	local relic, dimRelic = LineIcon.relic(buy, 26, 4)
+	relic.Position = UDim2.new(0.5, item.price < 10 and -18 or -22, 0.5, 0)
 	buy.MouseButton1Click:Connect(function()
-		if ignoreTap() then
-			return
+		if not ignoreTap() and rows[i].canBuy then
+			ShopEvent:FireServer(item.id)
 		end
-		local r = rows[i]
-		if r.act then
-			ShopEvent:FireServer(r.act == "wish" and "wish:" .. item.id or item.id)
+	end)
+	-- список покупок: нажатие ставит туда предмет или убирает
+	local wish = make("TextButton", {
+		Name = "Wish",
+		Size = UDim2.fromOffset(LIST_W, 44),
+		Position = UDim2.new(1, -(LIST_W + 4), 0.5, -22),
+		BackgroundColor3 = GLASS,
+		Text = "",
+		ZIndex = 3,
+	}, b)
+	local wishEdge = glass(wish)
+	local _, dimList = LineIcon.list(wish, 24, 4)
+	wish.MouseButton1Click:Connect(function()
+		if not ignoreTap() and rows[i].canWish then
+			ShopEvent:FireServer("wish:" .. item.id)
 		end
 	end)
 	-- Продажа за полцены: кнопка на месте цены, 84×44 под палец
@@ -212,8 +240,9 @@ for i, item in ipairs(GC.items) do
 		sell = make("TextButton", {
 			Name = "Sell",
 			Size = UDim2.fromOffset(84, 44),
-			Position = UDim2.new(1, -88, 0, 1),
-			BackgroundColor3 = Color3.fromRGB(120, 80, 40),
+			Position = UDim2.new(1, -88, 0.5, -22),
+			BackgroundColor3 = GLASS,
+			BackgroundTransparency = 0.4,
 			Font = Enum.Font.GothamBold,
 			TextSize = 13,
 			TextColor3 = Color3.new(1, 1, 1),
@@ -221,7 +250,7 @@ for i, item in ipairs(GC.items) do
 			Visible = false,
 			ZIndex = 3,
 		}, b)
-		make("UICorner", { CornerRadius = UDim.new(0, 4) }, sell)
+		glass(sell)
 		sell.MouseButton1Click:Connect(function()
 			if ignoreTap() then
 				return
@@ -230,14 +259,18 @@ for i, item in ipairs(GC.items) do
 			SoundBank.ui("Buy")
 		end)
 	end
-	rows[i] = { index = i, frame = b, name = name, buy = buy, item = item, sell = sell }
+	rows[i] = { index = i, frame = b, name = name, buy = buy, item = item, sell = sell, wish = wish,
+		buyEdge = buyEdge, wishEdge = wishEdge, relic = relic, dimRelic = dimRelic, dimList = dimList }
 end
 
+local function stashed(item) -- куплено и лежит на базе
+	return ShopList.count(player:GetAttribute("Stash"), item.id)
+end
 local function owned(item)
 	if item.stack then
-		return (player:GetAttribute("Potions") or 0) >= item.stack
+		return (player:GetAttribute("Potions") or 0) + stashed(item) >= item.stack
 	end
-	return player:GetAttribute("Item_" .. item.id) == true
+	return player:GetAttribute("Item_" .. item.id) == true or stashed(item) > 0
 end
 
 -- Порядок строк: хватает реликвий, ещё не хватает, уже куплено. Внутри группы от ранних к поздним.
@@ -273,23 +306,17 @@ local function rootPart()
 	local character = player.Character
 	return character and character:FindFirstChild("HumanoidRootPart")
 end
-local far = false -- открыли кнопкой вдали от гоблина: смотреть и отмечать в списке
-local function wishes()
-	return ShopList.parse(player:GetAttribute("Wish"))
-end
+local far = false -- открыли кнопкой вдали от гоблина: продать нельзя, остальное можно
 local function refresh()
 	local shards = player:GetAttribute("Shards") or 0
 	local carried = 0
-	local wish, places = wishes(), 0 -- places — столько мест на герое займёт список
 	for _, item in ipairs(GC.items) do
-		if not item.stack and player:GetAttribute("Item_" .. item.id) then
+		if not item.stack and owned(item) then
 			carried += 1
-		elseif not item.stack and table.find(wish, item.id) then
-			places += 1
 		end
 	end
-	shardsText.Text = far and string.format("Реликвий: %d · список купится сам у гоблина", shards)
-		or string.format("Реликвий: %d · предметов: %d из %d", shards, carried, GC.maxItems)
+	shardsText.Text = string.format("Реликвий: %d · ", shards) .. (player:GetAttribute("Stash") and "серое ждёт на базе"
+		or string.format("предметов: %d из %d", carried, GC.maxItems))
 	-- только зелья и предметы своего класса, по порядку от ранних к поздним
 	local y, moved = 0, false
 	for _, r in ipairs(order) do
@@ -306,36 +333,42 @@ local function refresh()
 		lockUntil = os.clock() + 0.5
 	end
 	list.CanvasSize = UDim2.fromOffset(0, y + 4)
-	panel.Size = UDim2.fromOffset(440, math.min(maxHeight(), HEAD + y + 10))
+	panel.Size = UDim2.fromOffset(WIDTH, math.min(maxHeight(), HEAD + y + 10))
 	for _, r in ipairs(rows) do
 		local have = owned(r.item)
 		local afford = shards >= r.item.price
 		local full = not r.item.stack and not have and carried >= GC.maxItems
-		local listed = table.find(wish, r.item.id) ~= nil
-		-- что сделает кнопка: купить, отметить в списке (или снять отметку) или ничего
-		local noRoom = not r.item.stack and not listed and carried + places >= GC.maxItems
-		r.act = not have and (not far and afford and not full and "buy" or (listed or not noRoom) and "wish") or nil
-		r.frame.BackgroundColor3 = have and Color3.fromRGB(45, 70, 50) or listed and Color3.fromRGB(78, 58, 30)
-			or (afford and Color3.fromRGB(70, 52, 84) or Color3.fromRGB(48, 42, 52))
-		r.buy.Visible = not have or r.item.stack ~= nil
+		local listed = player:GetAttribute("Wish") == r.item.id
+		local waits = stashed(r.item) > 0
+		r.canBuy = not have and not full and afford
+		r.canWish = listed or not have and not full and not afford -- хватает реликвий — отмечать незачем, можно купить
+		r.frame.BackgroundColor3 = have and MINT or listed and ArcBar.COOL[2] or Color3.new(1, 1, 1)
+		r.frame.BackgroundTransparency = (have or listed) and 0.86 or 0.94
 		if r.item.stack then
-			r.name.Text = string.format("%s · %d из %d", r.item.name, player:GetAttribute("Potions") or 0, r.item.stack)
-		elseif listed then
-			r.name.Text = string.format("%s · %d реликв.", r.item.name, r.item.price) -- цена с кнопки ушла: там «Убрать»
-		else
-			r.name.Text = r.item.phase and (r.item.name .. " · " .. r.item.phase) or r.item.name
+			r.name.Text = string.format("%s · %d из %d", r.item.name, (player:GetAttribute("Potions") or 0) + stashed(r.item), r.item.stack)
 		end
-		r.buy.Text = have and "Полно"
-			or r.act == "buy" and "Купить\nза " .. r.item.price
-			or listed and "Убрать\nиз списка"
-			or noRoom and "Мест нет\nцена " .. r.item.price
-			or "В список\nза " .. r.item.price
-		r.buy.BackgroundColor3 = r.act == "buy" and BUY or listed and LISTED or r.act and WISH or WAIT
-		r.buy.AutoButtonColor = r.act ~= nil
+		-- слово вместо цены, когда покупать нечего: кнопка тогда одна, во всю ширину
+		local word = have and (waits and "Ждёт на базе" or "Полно") or full and "Мест нет" or nil
+		r.buy.Visible = not have or r.item.stack ~= nil or waits
+		r.wish.Visible = word == nil
+		r.buy.Size = UDim2.fromOffset(word and BUY_W + LIST_W + 4 or BUY_W, 44)
+		r.buy.Text = word or (r.item.price < 10 and "    " or "      ") .. r.item.price
+		r.buy.TextSize = word and 13 or 18
+		r.buy.TextColor3 = (r.canBuy or word) and Color3.new(1, 1, 1) or Color3.fromRGB(150, 156, 166)
+		r.buy.BackgroundTransparency = r.canBuy and 0.2 or 0.5
+		r.buy.AutoButtonColor = r.canBuy
+		r.relic.Visible = word == nil
+		r.dimRelic(r.canBuy and 0 or 1)
+		r.buyEdge.Color, r.buyEdge.Transparency = r.canBuy and MINT or Color3.new(1, 1, 1), r.canBuy and 0.15 or 0.8
+		-- отмеченный в списке светится, остальные приглушены
+		r.dimList(listed and 0 or r.canWish and 0.35 or 1)
+		r.wish.BackgroundTransparency = listed and 0.15 or 0.5
+		r.wish.AutoButtonColor = r.canWish
+		r.wishEdge.Color, r.wishEdge.Transparency = listed and ArcBar.COOL[2] or Color3.new(1, 1, 1), listed and 0 or 0.8
 		if r.sell then
 			-- продать можно то, что есть: предмет или хотя бы одно зелье
-			r.sell.Visible = not far and (r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have))
-			r.sell.Position = UDim2.new(1, r.buy.Visible and -176 or -88, 0, 1)
+			r.sell.Visible = not far and (r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have and not waits))
+			r.sell.Position = UDim2.new(1, r.buy.Visible and -(SIDE + 80) or -88, 0.5, -22)
 		end
 		r.name.TextColor3 = (afford or have or listed) and Color3.new(1, 1, 1) or Color3.fromRGB(150, 150, 160)
 	end
@@ -343,6 +376,7 @@ end
 
 player:GetAttributeChangedSignal("Shards"):Connect(refresh)
 player:GetAttributeChangedSignal("Wish"):Connect(refresh)
+player:GetAttributeChangedSignal("Stash"):Connect(refresh)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh) -- повернули телефон: окно заново по высоте экрана
 player:GetAttributeChangedSignal("Potions"):Connect(refresh)
 player:GetAttributeChangedSignal("HeroClass"):Connect(refresh)
@@ -460,26 +494,20 @@ local function showGold()
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(showGold)
 showGold()
--- Товары списка покупок по порядку
-local function wishedItems()
-	local out = {}
-	for _, id in ipairs(ShopList.parse(player:GetAttribute("Wish"))) do
-		for _, item in ipairs(GC.items) do
-			if item.id == id then
-				table.insert(out, item)
-			end
+local function wished() -- товар из списка покупок
+	for _, item in ipairs(GC.items) do
+		if item.id == player:GetAttribute("Wish") then
+			return item
 		end
 	end
-	return out
+	return nil
 end
--- Хватает реликвий на что-то из списка: число зеленеет, пора к гоблину
+-- Что в списке, показывает сама кнопка магазина: картинка вещи и сколько реликвий накоплено из цены
 local function showCount()
-	local shards, enough = player:GetAttribute("Shards") or 0, false
-	for _, item in ipairs(wishedItems()) do
-		enough = enough or item.price <= shards
-	end
+	local shards, item = player:GetAttribute("Shards") or 0, wished()
 	relicCount.Text = tostring(shards)
-	relicCount.TextColor3 = enough and Color3.fromRGB(132, 240, 150) or Color3.new(1, 1, 1)
+	Theme.setPicture(openIcon, item and (item.stack and "potion" or "item_" .. item.id) or "coins")
+	openText.Text = item and shards .. " / " .. item.price or UiFit.isTouch() and "Магазин" or "Магазин (B)"
 end
 player:GetAttributeChangedSignal("Shards"):Connect(showCount)
 player:GetAttributeChangedSignal("Wish"):Connect(showCount)
@@ -490,15 +518,11 @@ local function half(name, key, about)
 	local f = make("Frame", { Name = name, BackgroundTransparency = 1, BorderSizePixel = 0 }, purse)
 	f:SetAttribute("ThemeRole", "deco")
 	HintTip.attach(f, function()
-		local list = key == "Shards" and wishedItems() or {}
-		if #list > 0 then
-			local names = {}
-			for _, item in ipairs(list) do
-				table.insert(names, item.name .. " за " .. item.price)
-			end
-			return "Реликвии: " .. (player:GetAttribute(key) or 0), "Список покупок: " .. table.concat(names, ", ") .. ". Гоблин у алтаря продаст сам, когда реликвий хватит."
+		local item = key == "Shards" and wished()
+		if item then
+			return "Реликвии: " .. (player:GetAttribute(key) or 0), "В списке: " .. item.name .. " за " .. item.price .. ". Купится само, как только хватит реликвий."
 		end
-		return about .. ": " .. (player:GetAttribute(key) or 0), key == "Shards" and "Куски реликвий падают за зачистку лагерей. Гоблин у алтаря меняет их на зелья и вещи."
+		return about .. ": " .. (player:GetAttribute(key) or 0), key == "Shards" and "Куски реликвий падают за зачистку лагерей. За них в магазине дают зелья и вещи."
 			or "Золото в кармане. Его дают звери в лагерях. Вернитесь на базу: золото само уйдёт в казну, от него растёт уровень армии."
 	end)
 	return f
@@ -521,14 +545,15 @@ for i = 1, GC.maxItems do
 	itemSlots[i] = { button = b, edge = edge, picture = pic }
 	HintTip.attach(b, function()
 		local item = itemSlots[i].item
-		if item and itemSlots[i].wished then
-			return item.name .. ", в списке покупок", "Купится сам у гоблина за " .. item.price .. " реликв. " .. item.note
+		if item and itemSlots[i].waits then
+			return item.name .. ", ждёт на базе", "Вернитесь на базу, чтобы забрать. " .. item.note
 		elseif item then
 			return item.name, item.note
 		end
-		return "Место для вещи", "Вещи продаёт гоблин у алтаря за куски реликвий."
+		return "Место для вещи", "Вещи продаются в магазине за куски реликвий."
 	end, { mouse = true })
 end
+local placeSlots = nil
 local function showSlots()
 	local n = 0
 	for _, item in ipairs(GC.items) do
@@ -538,28 +563,32 @@ local function showSlots()
 			itemSlots[n].item = item
 		end
 	end
-	-- отмеченное в списке покупок стоит в свободных местах бледной картинкой
+	-- купленное вдали лежит на базе: в свободных местах, серое
 	local own = n
-	for _, item in ipairs(wishedItems()) do
-		if not item.stack and n < #itemSlots then
+	for _, item in ipairs(GC.items) do
+		if not item.stack and stashed(item) > 0 and n < #itemSlots then
 			n += 1
 			Theme.setPicture(itemSlots[n].picture, "item_" .. item.id)
 			itemSlots[n].item = item
 		end
 	end
 	for i, s in ipairs(itemSlots) do
-		s.wished = i > own and i <= n
+		s.waits = i > own and i <= n
 		s.picture.Visible = i <= n
-		s.picture.ImageTransparency = s.wished and 0.6 or 0
+		s.picture.ImageColor3 = s.waits and Color3.fromRGB(105, 105, 112) or Color3.new(1, 1, 1)
+		s.picture.ImageTransparency = s.waits and 0.35 or 0
 		s.item = i <= n and s.item or nil
 		s.button.BackgroundTransparency = i <= own and 0.45 or 0.65
 		s.edge.Transparency = i <= own and 0.6 or 0.85
+	end
+	if placeSlots then
+		placeSlots()
 	end
 end
 for _, item in ipairs(GC.items) do
 	player:GetAttributeChangedSignal("Item_" .. item.id):Connect(showSlots)
 end
-player:GetAttributeChangedSignal("Wish"):Connect(showSlots)
+player:GetAttributeChangedSignal("Stash"):Connect(showSlots)
 showSlots()
 local function placeRow()
 	local _, row, slots = UiFit.miniMap(rowGui, player:GetAttribute("Gunner") ~= nil)
@@ -570,7 +599,7 @@ local function placeRow()
 	-- телефон: картинка и мелкая надпись под ней, на самом узком только картинка; иначе картинка слева
 	openText.Visible = bw >= 70
 	openText.TextSize = phone and 11 or 15
-	openText.Text = UiFit.isTouch() and "Магазин" or "Магазин (B)"
+	showCount()
 	if phone then
 		local side = openText.Visible and 28 or 36
 		openIcon.AnchorPoint, openIcon.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, openText.Visible and 1 or 4)
@@ -591,13 +620,30 @@ local function placeRow()
 	local left = relicIcon.Position.X.Offset + side + (phone and 1 or 0)
 	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, phone and 4 or 0), phone and UDim2.new(1, -left - 2, 0, 16) or UDim2.new(1, -left - 2, 1, 0)
 	relicCount.TextSize = phone and 13 or 18
-	for i, s in ipairs(itemSlots) do
-		s.button.Visible = slots ~= nil
-		if slots then
-			local sw = (slots.w - (#itemSlots - 1) * gap) / #itemSlots
-			s.button.Position, s.button.Size = UDim2.fromOffset(slots.x + (i - 1) * (sw + gap), slots.y), UDim2.fromOffset(sw, slots.h)
+	placeSlots = function()
+		for i, s in ipairs(itemSlots) do
+			if slots then
+				local sw = (slots.w - (#itemSlots - 1) * gap) / #itemSlots
+				s.button.Position, s.button.Size = UDim2.fromOffset(slots.x + (i - 1) * (sw + gap), slots.y), UDim2.fromOffset(sw, slots.h)
+				s.picture.Size = UDim2.fromOffset(38, 38)
+				s.button.Visible = true
+			else
+				-- телефон: купленные вещи справа от реликвий, два ряда по две; пустых мест нет
+				local side = (row.h - 4) / 2
+				local x = row.x + row.w + gap
+				local screen = UiFit.area(rowGui).X
+				if x + 2 * side + 4 > screen - 4 then -- справа нет места: в одну строку под реликвиями, левее кнопки зелья
+					local right = math.min(row.x + row.w, screen + UiFit.touchLayout(rowGui).HeroPotion.x - 6)
+					s.button.Position = UDim2.fromOffset(right - i * (side + 4) + 4, row.y + row.h + 4)
+				else
+					s.button.Position = UDim2.fromOffset(x + ((i - 1) % 2) * (side + 4), row.y + math.floor((i - 1) / 2) * (side + 4))
+				end
+				s.button.Size, s.picture.Size = UDim2.fromOffset(side, side), UDim2.fromOffset(side - 3, side - 3)
+				s.button.Visible = s.item ~= nil
+			end
 		end
 	end
+	placeSlots()
 end
 local function rowOn()
 	rowGui.Enabled = player:GetAttribute("MatchSide") ~= nil and player:GetAttribute("InHomeBase") == nil

@@ -586,6 +586,13 @@ local function atCamp(level)
 	return x ~= nil and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP
 end
 
+local CHEAPEST = math.huge -- цена самой дешёвой вещи: с неё урок зовёт в магазин, зелье не в счёт
+for _, item in ipairs(Config.Goblin.items) do
+	if not item.stack then
+		CHEAPEST = math.min(CHEAPEST, item.price)
+	end
+end
+
 local function snapshot()
 	local towerHurt = false
 	if state and state.myTowers then
@@ -611,6 +618,7 @@ local function snapshot()
 		towerHurt = towerHurt,
 		level = player:GetAttribute("HeroLevel") or 1,
 		shards = player:GetAttribute("Shards") or 0,
+		shopPrice = CHEAPEST,
 		skillWLevel = Config.HeroClasses.unlock.W,
 	}
 end
@@ -625,7 +633,7 @@ anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
 local CAMP_LIFT = (74 / 2 + 64 / 2 + 6) / 64 -- половина надписи лагеря, половина стрелки и зазор, в высотах стрелки
-local ANCHOR_HEIGHT = { treasury = 3, goblin = 3, cannon = 4 }
+local ANCHOR_HEIGHT = { treasury = 3, cannon = 4 }
 
 local function placedAnchor(name)
 	local lane, slot = nil, nil
@@ -755,6 +763,9 @@ local function screenTarget(name)
 			return up and up.Visible and slot or skills:FindFirstChild("Level")
 		end
 		return skills and skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
+	elseif name == "shop" then
+		local row = playerGui:FindFirstChild("ShopRow")
+		return row and row:FindFirstChild("OpenShop")
 	elseif name == "horn" then
 		local horn = playerGui:FindFirstChild("HornUI")
 		return horn and horn:FindFirstChild("Horn")
@@ -997,11 +1008,11 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	end
 	lastPocket = pocket
 end)
--- Отмеченное в лавке у гоблина покупается само, без кнопки: реликвий на базе стало меньше — покупка была
+-- Покупают из любого места, а отмеченное покупается само: реликвий стало меньше — покупка была
 local lastShards = player:GetAttribute("Shards") or 0
 player:GetAttributeChangedSignal("Shards"):Connect(function()
 	local shards = player:GetAttribute("Shards") or 0
-	if shards < lastShards and done.deposit and player:GetAttribute("AtBase") then
+	if shards < lastShards and done.deposit then
 		markDone("shop")
 	end
 	lastShards = shards
@@ -1045,9 +1056,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 			LobbyEvent:FireServer("bot", Config.Bot.levels.tutorial and "tutorial" or "easy")
 		end
 		return
-	end
-	if prompt.Name == "GoblinShop" then
-		markDone("shop")
 	end
 end)
 -- Укрепление засчитано по личному ответу сервера: общую кнопку мог погасить напарник (отчёт dot 393)
