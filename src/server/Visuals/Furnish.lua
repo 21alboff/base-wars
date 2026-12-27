@@ -445,6 +445,63 @@ local function kingdomBarracks(k, W, H, D, side)
 	put(k, "Kingdom_Supplies", 9.0, -6.1, 0, 0.62, true)
 end
 
+-- Стол архитектора: наклонная доска с чертежом замка, свитки, линейка и макет дома. Перед (где стоит герой) в -Z.
+-- Кнопку на Handle вешает Server.HomeBase.Architect
+function Furnish.architectDesk(k)
+	local desk = Instance.new("Model")
+	desk.Name = "ArchitectDesk"
+	desk.Parent = k.parent
+	local d = Kit.new(desk, k.origin, k.scale, nil)
+	local wood, dark = rgb(122, 78, 44), rgb(78, 48, 28)
+	for _, x in ipairs({ -2.2, 2.2 }) do
+		for _, z in ipairs({ -1.1, 1.1 }) do
+			d.box(0.34, 2.5, 0.34, x, 1.25, z, dark, Mat.Wood)
+		end
+		d.box(0.24, 0.24, 2.2, x, 0.6, 0, dark, Mat.Wood)
+	end
+	Kit.solid(d.box(5.2, 0.28, 2.9, 0, 2.6, 0, wood, Mat.Planks))
+	-- чертёжная доска: ближний край ниже, дальний выше
+	local b = d.sub(-0.75, 3.15, 0.1, -24, 0, 0)
+	d.box(3.2, 0.7, 0.3, -0.75, 2.95, 0.9, dark, Mat.Wood)
+	b.box(3.5, 0.14, 2.4, 0, 0, 0, wood, Mat.Wood)
+	Kit.noShadow(b.box(3.1, 0.04, 2.0, 0, 0.09, 0, rgb(36, 84, 140), Mat.Smooth))
+	local line = rgb(214, 232, 246)
+	for _, l in ipairs({ { 1.5, 0.05, 0, -0.62 }, { 0.05, 1.0, -0.75, -0.14 }, { 0.05, 1.0, 0.75, -0.14 }, { 1.5, 0.05, 0, 0.34 },
+		{ 0.05, 0.5, -0.18, -0.38 }, { 0.05, 0.5, 0.18, -0.38 }, { 0.4, 0.05, 0, -0.14 }, { 2.6, 0.03, 0, -0.82 } }) do
+		Kit.noShadow(b.box(l[1], 0.03, l[2], l[3], 0.12, l[4], line, Mat.Smooth))
+	end
+	for _, e in ipairs({ -1, 1 }) do -- скаты крыши на чертеже
+		Kit.noShadow(b.box(1.02, 0.03, 0.05, e * 0.42, 0.12, 0.6, line, Mat.Smooth, 0, e * 32, 0))
+	end
+	Kit.noShadow(b.box(1.7, 0.06, 0.16, 0.7, 0.15, -0.72, rgb(222, 184, 104), Mat.Wood, 0, 12, 0)) -- линейка
+	-- макет дома на правом краю
+	d.box(1.1, 0.1, 1.1, 1.9, 2.79, -0.5, rgb(96, 128, 66), Mat.Fabric)
+	d.box(0.7, 0.55, 0.7, 1.9, 3.1, -0.5, rgb(236, 226, 204), Mat.Plaster)
+	for _, e in ipairs({ -1, 1 }) do
+		d.box(0.62, 0.08, 0.86, 1.9 + e * 0.21, 3.54, -0.5, rgb(178, 74, 50), Mat.Wood, 0, 0, -e * 40)
+	end
+	for i, c in ipairs({ rgb(236, 224, 190), rgb(222, 206, 164), rgb(240, 230, 204) }) do -- свитки
+		Kit.noShadow(d.tube(0.26, 1.5, 1.85, 2.88 + (i == 3 and 0.22 or 0), i == 3 and 0.75 or 0.4 + i * 0.28, c, Mat.Smooth, 0, 8 * i, 0))
+	end
+	local lamp = Kit.noShadow(d.ball(0.34, -2.25, 3.25, 1.0, CANDLE, Mat.Neon))
+	d.tube(0.24, 0.5, -2.25, 2.95, 1.0, C.gold, Mat.Metal, 0, 0, 90)
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = CANDLE, 9, 0.9
+	light.Parent = lamp
+	local handle = HDModels.lightPoint(d, 0, 3.6, -0.9)
+	handle.Name = "Handle"
+	return desk
+end
+
+-- На своей базе вместо стола с картой боя стоит стол архитектора: воевать отсюда не с кем
+local atHome = false
+local function mapTable(k, name, x, z, yaw, s, solid, deskX)
+	if atHome then
+		return Furnish.architectDesk(k.sub(deskX or x, FLOOR, z, 0, x < 0 and 270 or 90, 0, 0.9)) -- герой стоит со стороны зала
+	end
+	return put(k, name, x, z, yaw, s, solid)
+end
+
 -- Тронный зал Цитадели: трон на помосте, светильники, колонны, стол с картой у стены
 local function kingdomThrone(k, W, H, D, side)
 	local back = D / 2 - T
@@ -465,7 +522,7 @@ local function kingdomThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2.4, 6.4, 0.1, e * 9.8, H - 4.4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.6, 0.2, 0.2, e * 9.8, H - 1.2, back - 0.15, C.gold, Mat.Metal))
 	end
-	put(k, "Kingdom_WarTable", -9.4, -0.5, 90, 0.75, true)
+	mapTable(k, "Kingdom_WarTable", -9.4, -0.5, 90, 0.75, true, -10) -- стол архитектора глубже, между колоннами
 end
 
 ------------------------------------------------------------------
@@ -516,7 +573,7 @@ local function midnightThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 5.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 5.6, H - 1.3, back - 0.15, COPPER, Mat.Metal))
 	end
-	put(k, "Midnight_WarTable", -6.0, -0.7, 270, 0.6, true)
+	mapTable(k, "Midnight_WarTable", -6.0, -0.7, 270, 0.6, true)
 	put(k, "Midnight_Alchemy", 6.4, -0.7, 90, 0.65, true)
 	lightAt(k, 5.4, 3.6, -0.7, GREENFIRE, 9, 0.8)
 end
@@ -572,7 +629,7 @@ local function templeThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 6.9, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 6.9, H - 1.3, back - 0.15, rgb(196, 158, 70), Mat.Metal))
 	end
-	put(k, "Temple_WarTable", -7.0, -0.6, 270, 0.8, true)
+	mapTable(k, "Temple_WarTable", -7.0, -0.6, 270, 0.8, true)
 	put(k, "Temple_Gong", 7.6, -0.6, 90, 0.75, true)
 end
 
@@ -652,7 +709,7 @@ local function pirateThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 7.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 7.6, H - 1.3, back - 0.15, BRASS, Mat.Metal))
 	end
-	put(k, "Pirates_WarTable", -7.4, -0.8, 270, 0.7, true)
+	mapTable(k, "Pirates_WarTable", -7.4, -0.8, 270, 0.7, true)
 	put(k, "Plaza_Treasure", 8.0, -0.6, 90, 0.75, true)
 end
 
@@ -674,13 +731,19 @@ local HALLS = {
 	Pirates_Citadel = { fill = pirateThrone, need = { "Pirates_Throne", "Pirates_Candelabrum", "Pirates_WarTable",
 		"Pirates_Figurehead", "Plaza_Treasure" } },
 }
-function Furnish.hall(race, btype, side)
+-- home — замок на своей базе: в главной башне стоит стол архитектора
+function Furnish.hall(race, btype, side, home)
 	local hall = HALLS[tostring(race) .. "_" .. btype]
 	if not hall or not HDModels.hasDecor(hall.need) then
 		return nil
 	end
 	return function(k, W, H, D)
-		hall.fill(k, W, H, D, side)
+		atHome = home == true
+		local ok, err = pcall(hall.fill, k, W, H, D, side)
+		atHome = false
+		if not ok then
+			error(err, 0)
+		end
 	end
 end
 

@@ -19,4 +19,6 @@ return {
 	base_Pirates = 0,
 	stone = 0,
 	elixir = 0,
+	facade_Kingdom_Tavern = 0,
+	interior_Kingdom_Tavern = 0,
 }

@@ -10,17 +10,19 @@
 --
 -- Все функции, которые меняют data, зовите внутри Profiles.update. now — os.time().
 
-local Schema, TrialRules, MatchRewards, Races
+local Schema, TrialRules, MatchRewards, Races, Looks
 if script then
 	Schema = require(script.Parent:WaitForChild("ProfileSchema"))
 	TrialRules = require(script.Parent:WaitForChild("TrialRules"))
 	MatchRewards = require(script.Parent:WaitForChild("MatchRewards"))
 	Races = require(script.Parent:WaitForChild("Races"))
+	Looks = require(script.Parent:WaitForChild("BuildingLooks"))
 else
 	Schema = require("./" .. "ProfileSchema")
 	TrialRules = require("./" .. "TrialRules")
 	MatchRewards = require("./" .. "MatchRewards")
 	Races = require("./" .. "Races")
+	Looks = require("./" .. "BuildingLooks")
 end
 
 local Economy = {}
@@ -405,6 +407,22 @@ for _, race in ipairs(Races.Order) do
 			end,
 		})
 	end
+end
+
+-- Облики зданий своей базы: фасады и интерьеры (Shared.BuildingLooks). Ставят их у стола архитектора в главной башне
+for _, l in ipairs(Looks.list(Races.Order)) do
+	item({
+		id = l.id, section = "base", kind = l.part, race = l.race, building = l.building,
+		state = function(data)
+			return { key = l.id, name = l.title, note = "Только внешний вид. Поставить можно у стола архитектора в главной башне",
+				price = l.price, robux = l.robux, owned = Looks.owns(data, l.id),
+				locked = not Economy.ownsBase(data, l.race) and "Сначала откройте эту базу" or nil }
+		end,
+		give = function(data)
+			data.shop.owned[l.id] = true
+			data.base.buildings[l.id] = true -- купленное сразу стоит, обычный вид можно вернуть у стола
+		end,
+	})
 end
 
 item({

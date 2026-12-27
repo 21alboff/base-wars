@@ -4096,7 +4096,7 @@ end
 -- не стоят друг в друге, у дверей и посередине прохода свободно, а во дворе ничего не ушло в стену.
 if SCENARIO == "castledecor" then
 	local HDModels = require("HDModels")
-	local race = RACE or "Kingdom"
+	local race, show = string.match(RACE or "Kingdom", "^(%w+)(.*)$")
 	-- дома: ширина, высота, глубина моделей (перед в +Z: в HDAssets у них yaw 180)
 	local SHELLS = {
 		Kingdom = { Tavern = { 20.68, 27, 18.8 }, Chapel = { 15.42, 33.64, 21.16 }, Stable = { 21.4, 14.94, 18.48 },
@@ -4436,6 +4436,70 @@ if SCENARIO == "castledecor" then
 		end
 	end
 	assert(forms >= 4, "твёрдых домов на базе только " .. forms)
+	-- редактор обликов: у каждого здания списка метка и камера, стол в зале, украшения ставятся и убираются без следа
+	do
+		local Looks, LookDraw = require("BuildingLooks"), require("LookDraw")
+		local houses = {}
+		for _, m in ipairs(game:GetService("CollectionService"):GetTagged("LookHouse")) do
+			houses[m:GetAttribute("Look")] = m
+		end
+		for _, b in ipairs(Looks.Buildings[race]) do
+			local m = houses[race .. "_" .. b.id]
+			assert(m and m:GetAttribute("LookFrame") and m:GetAttribute("LookSize"), "редактор не найдёт здание " .. b.id)
+			assert((m:GetAttribute("InteriorFrame") ~= nil) == (b.room == true), "комната здания не как в списке обликов: " .. b.id)
+			local frame = m:GetAttribute("LookFrame")
+			assert(math.abs(frame.Position.Y - Map.BaseHeight) < 3, "подошва здания не у земли: " .. b.id)
+			for _, part in ipairs(Looks.PARTS) do
+				if Looks.Extra[Looks.id(part, race, b.id)] then
+					local before, colors = #m:GetDescendants(), {}
+					for _, p in ipairs(m:GetDescendants()) do
+						if p:IsA("BasePart") then
+							colors[p] = { p.Color, p.Material, p.Transparency }
+						end
+					end
+					LookDraw.set(m, part, race .. "_" .. b.id)
+					local made = #m:GetDescendants() - before
+					assert(made > 60 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
+					for _, p in ipairs(m:FindFirstChild("Look_" .. part):GetChildren()) do
+						assert(not p.CanCollide and not p.CanQuery, "украшение мешает ходить")
+						if part == "interior" then
+							local q, size = m:GetAttribute("InteriorFrame"):PointToObjectSpace(p.Position), m:GetAttribute("InteriorSize")
+							assert(math.abs(q.X) < size.X / 2 and math.abs(q.Z) < size.Z / 2 and q.Y > 0 and q.Y < size.Y, "отделка вышла за комнату")
+						end
+					end
+					print(string.format("-- облик %s %s: деталей %d", part, b.id, made))
+					LookDraw.set(m, part, nil)
+					assert(#m:GetDescendants() == before, "после примерки остались детали")
+					for p, c in pairs(colors) do
+						assert(p.Color == c[1] and p.Material == c[2] and p.Transparency == c[3], "после примерки цвет не вернулся: " .. p.Name)
+					end
+				end
+			end
+		end
+		local hall = houses[race .. "_Citadel"]
+		local desk = hall:FindFirstChild("ArchitectDesk", true)
+		assert(desk and desk:FindFirstChild("Handle"), "в главной башне нет стола архитектора")
+		local frame, size = hall:GetAttribute("InteriorFrame"), hall:GetAttribute("InteriorSize")
+		local lo, hi = Vector3.new(math.huge, 0, math.huge), Vector3.new(-math.huge, 0, -math.huge)
+		for _, p in ipairs(desk:GetDescendants()) do
+			if p:IsA("BasePart") then
+				local q = frame:PointToObjectSpace(p.Position)
+				lo, hi = Vector3.new(math.min(lo.X, q.X), 0, math.min(lo.Z, q.Z)), Vector3.new(math.max(hi.X, q.X), 0, math.max(hi.Z, q.Z))
+			end
+		end
+		assert(lo.X > -size.X / 2 + 0.8 and hi.X < size.X / 2 - 0.8, string.format("стол архитектора в стене: %.1f..%.1f при комнате %.1f", lo.X, hi.X, size.X))
+		local handle = frame:PointToObjectSpace(desk.Handle.Position)
+		assert(math.abs(handle.X) < math.abs((lo.X + hi.X) / 2), "к столу архитектора подходят не со стороны зала")
+		for _, d in ipairs(hall:GetDescendants()) do
+			assert(d.Name ~= race .. "_WarTable", "стол с картой стоит там же, где стол архитектора")
+		end
+		if show == "-looks" then -- для картинки: castledecor@Kingdom-looks
+			for id, m in pairs(houses) do
+				LookDraw.set(m, "facade", id)
+				LookDraw.set(m, "interior", id)
+			end
+		end
+	end
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
@@ -7729,6 +7793,7 @@ if SCENARIO == "ui" then
 	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
+	require("ArchitectUI")
 	require("HomePlay")
 	require("HomeWorkers")
 	task.spawn(function() require("HomePlots") end)
@@ -8967,6 +9032,117 @@ if SCENARIO == "ui" then
 				bad("облёт острова не закончился")
 			end
 			page("после облёта")
+			-- редактор обликов: фасад, стрелки, примерка, покупка, интерьер, выход
+			do
+				local Shop = RS.LobbyShopRemotes.Request
+				local CS = game:GetService("CollectionService")
+				local bases = Instance.new("Folder")
+				bases.Name = "HomeBases"
+				bases.Parent = workspace
+				local base = Instance.new("Model")
+				base.Parent = bases
+				local made = {}
+				for i, id in ipairs({ "Tavern", "Stable", "Citadel" }) do
+					local m = Instance.new("Model")
+					m.Name = id
+					m:SetAttribute("Look", "Kingdom_" .. id)
+					m:SetAttribute("LookFrame", CFrame.new(i * 40, 12, -1800))
+					m:SetAttribute("LookSize", Vector3.new(20, 27, 19))
+					if id ~= "Stable" then
+						m:SetAttribute("InteriorFrame", CFrame.new(i * 40, 12, -1800))
+						m:SetAttribute("InteriorSize", Vector3.new(13, 9, 12))
+					end
+					m.Parent = base
+					CS:AddTag(m, "LookHouse")
+					made[id] = m
+				end
+				local wall = Instance.new("Part") -- стена двора перед харчевней
+				wall.Size, wall.CFrame = Vector3.new(60, 40, 1), CFrame.new(40, 32, -1785)
+				wall.LocalTransparencyModifier = 0
+				wall.Parent = base
+				local camera = workspace.CurrentCamera
+				camera.FieldOfView, camera.CameraType = 70, Enum.CameraType.Custom
+				local sealsWas, ownedWas = fakeProfile.currencies.seals, fakeProfile.shop.owned
+				fakeProfile.currencies.seals, fakeProfile.shop.owned = 340, {}
+				localPlayer:SetAttribute("HomeRace", "Kingdom")
+				local ui = pg.ArchitectUI
+				local function el(name)
+					return find("ArchitectUI", name)
+				end
+				local function look(where, arrows)
+					for _, name in ipairs({ "Head", "Seals", "Close", "Panel", "Left", "Right", "Plain", "Extra", "Put", "BuySeals", "BuyRobux", "Note", "Switch" }) do
+						inside(el(name), "редактор, " .. where .. ", " .. name)
+					end
+					for _, name in ipairs({ "Close", "Left", "Right", "Plain", "Extra", "Put", "BuySeals", "BuyRobux", "Switch" }) do
+						finger(el(name), "редактор, " .. where .. ", " .. name, 34)
+					end
+					apart({ { el("Head"), "название здания" }, { el("Seals"), "печати" }, { el("Close"), "выход" }, { el("Panel"), "панель обликов" },
+						{ el("Left"), "стрелка влево" }, { el("Right"), "стрелка вправо" } })
+					apart({ { el("Plain"), "обычный облик" }, { el("Extra"), "новый облик" }, { el("BuySeals"), "купить за печати" },
+						{ el("BuyRobux"), "купить за Robux" }, { el("Note"), "подсказка" }, { el("Switch"), "переход" } })
+					apart({ { el("Extra"), "новый облик" }, { el("Put"), "«Поставить»" }, { el("Note"), "подсказка" } })
+					if shown(el("Left")) ~= arrows or shown(el("Right")) ~= arrows then
+						bad("редактор, " .. where .. ": стрелки зданий " .. (arrows and "пропали" or "видны"))
+					end
+				end
+				Request.OnClientEvent:__fire({ popup = { kind = "architect" } })
+				if not ui.Enabled or pg.HomeQuest.Enabled or not root.Anchored or el("Title").Text ~= "Харчевня" then
+					bad("редактор обликов не открылся на харчевне")
+				end
+				if wall.LocalTransparencyModifier ~= 1 then
+					bad("стена между камерой и зданием не спрятана")
+				end
+				look("фасад", true)
+				el("Extra").Activated:__fire()
+				if not made.Tavern:FindFirstChild("Look_facade") or not shown(el("BuySeals")) or shown(el("Put")) or shown(el("BuyRobux")) then
+					bad("примерка нового фасада не работает")
+				end
+				look("примерка", true)
+				-- покупка: запрос, ответ сервера, облик стоит
+				local before = #__FIRED
+				el("BuySeals").Activated:__fire()
+				local sent = __FIRED[before + 1] and __FIRED[before + 1].data
+				if not sent or sent[1] ~= "buy" or sent[2] ~= "facade_Kingdom_Tavern" or sent[5] ~= 300 then
+					bad("редактор не отправил покупку")
+				else
+					fakeProfile.shop.owned[sent[2]], fakeProfile.base.buildings[sent[2]] = true, true
+					Shop.OnClientEvent:__fire({ ok = true, text = "Харчевня: Праздничный", request = sent[4] })
+				end
+				if shown(el("BuySeals")) or not made.Tavern:FindFirstChild("Look_facade") then
+					bad("после покупки облик не стоит")
+				end
+				el("Plain").Activated:__fire()
+				if made.Tavern:FindFirstChild("Look_facade") or not shown(el("Put")) then
+					bad("обычный облик не вернуть")
+				end
+				look("вернуть обычный", true)
+				el("Right").Activated:__fire()
+				step:__fire(0.1)
+				if el("Title").Text ~= "Конюшня" or shown(el("Switch")) or shown(el("Extra")) or not made.Tavern:FindFirstChild("Look_facade") then
+					bad("стрелка не привела к конюшне без комнаты")
+				end
+				look("конюшня", true)
+				el("Left").Activated:__fire()
+				el("Switch").Activated:__fire()
+				if made.Tavern:GetAttribute("LookEditing") ~= "interior" or wall.LocalTransparencyModifier ~= 0 then
+					bad("интерьер не открылся")
+				end
+				el("Extra").Activated:__fire()
+				if not made.Tavern:FindFirstChild("Look_interior") then
+					bad("примерка интерьера не работает")
+				end
+				look("интерьер", false)
+				el("Close").Activated:__fire()
+				if ui.Enabled or not pg.HomeQuest.Enabled or root.Anchored or made.Tavern:FindFirstChild("Look_interior")
+					or made.Tavern:GetAttribute("LookEditing") or camera.FieldOfView ~= 70 then
+					bad("редактор не закрылся начисто")
+				end
+				fakeProfile.currencies.seals, fakeProfile.shop.owned, fakeProfile.base.buildings = sealsWas, ownedWas, {}
+				for _, m in pairs(made) do
+					CS:RemoveTag(m, "LookHouse")
+				end
+				bases:Destroy()
+			end
 			-- в замке: склад полон и на здание хватает: сначала собрать доход, после сбора строить
 			for _, c in ipairs({ { 100000, "Склад полон: соберите 100000 монет" }, { 0, "монет хватает, постройте" } }) do
 				quest("done", 2, nil, 5000)

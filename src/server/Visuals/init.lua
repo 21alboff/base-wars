@@ -230,20 +230,21 @@ function Visuals.buildBuilding(e, parent)
 	local race = e.race or Visuals.sideRace[e.side] -- e.race: своя база игрока строит постройку своей расы
 	-- новая казарма расы зовётся Garrison: шаблон Barracks из файла Studio остаётся запасным
 	local hd = e.btype == "Barracks" and HDModels.find(race, "Garrison") or HDModels.find(race, e.btype)
-	local interior = hd and (Furnish.hall(race, e.btype, e.side) or HDModels.find(race, e.btype .. "_Interior"))
+	local interior = hd and (Furnish.hall(race, e.btype, e.side, e.home) or HDModels.find(race, e.btype .. "_Interior"))
+	local look = e.home and race .. "_" .. e.btype or nil -- на своей базе у здания есть облики
 	Kit.withStyle(e.race and RaceStyles.get(e.race) or styleOf(e.side), function()
 		if e.btype == "Citadel" then
 			-- у Цитадели HD-модель заменяет только корпус: крыша-штаб со столом, парапетом и лестницей остаётся общей
 			local body = hd and function()
 				local ok = HDModels.building(hd, model, origin, { e.size[1], Castle.RoofY - 2, e.size[3] }, e.side, interior,
-					{ roof = Castle.RoofY - 2 })
+					{ roof = Castle.RoofY - 2, look = look })
 				if ok and hd.Name == "Midnight_Citadel" then
 					Castle.neck(Kit.new(model, origin, 1, nil)) -- у этой модели до крыши достают только шпили
 				end
 				return ok
 			end
 			Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng, body)
-		elseif hd and HDModels.building(hd, model, origin, e.size, e.side, interior) then
+		elseif hd and HDModels.building(hd, model, origin, e.size, e.side, interior, { look = look }) then
 			return
 		elseif e.btype == "Tower" then
 			Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
@@ -359,7 +360,7 @@ function Visuals.buildHomeCastle(race, origin, parent)
 	local function place(btype, localZ)
 		local p = (origin * CFrame.new(0, 0, localZ)).Position
 		local size = Config.Buildings[btype].size
-		local e = { btype = btype, side = 1, race = race, x = p.X, y = p.Y, z = p.Z, size = size, facing = front }
+		local e = { btype = btype, side = 1, race = race, x = p.X, y = p.Y, z = p.Z, size = size, facing = front, home = true }
 		local ok, err = pcall(Visuals.buildBuilding, e, parent)
 		if not ok then
 			warn("Своя база: не удалось построить " .. btype .. ": " .. tostring(err))

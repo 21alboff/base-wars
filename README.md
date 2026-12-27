@@ -147,12 +147,14 @@ src/client/ArenaHub.client.lua     — доски у арок для этого 
 src/client/ArenaCrowd.lua          — зрители на трибунах (только у игрока)
 src/shared/TrialBosses.lua         — выход боссов Арены: позы спящих, шаг, рёв, секунды показа, подписи на карточке
 src/client/TrialBoss.client.lua    — выход босса: подъём, глашатай, ворота, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:8, буквы s коротко, g группой)
+src/shared/BuildingLooks.lua       — облики зданий своей базы: список зданий рас, варианты и цены (рисует src/client/LookDraw.lua, редактор src/client/ArchitectUI.client.lua, стол src/server/HomeBase/Architect.lua)
 src/shared/Economy.lua             — лавка гоблина в лобби: товары, цены, предложение дня, казна и доход замков, обмен монет, открытые базы (проверяет tests/economy.luau)
 src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
 src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)
 src/client/LobbyShopUI.client.lua  — окно лавки гоблина в лобби
 src/shared/TestMode.lua            — тестовый режим с бесконечной валютой: копия прогресса, настоящий не меняется (включается в лавке, раздел «Бусты»)
 src/server/TestModeServer.server.lua — кому он доступен: всем в Studio, в опубликованной игре только владельцу
+tests/looks.luau            — облики зданий своей базы: покупка, выбор, что показывается
 tests/economy.luau          — доход, покупки, выдача за Robux и темп прокачки по дням
 tests/trials.luau           — Арена: прокачка оружия, манекен, бусты, боссы, облики, печати и запас по времени на каждом уровне
 tests/arena.luau            — Арена: группа, платформа, сила по самому слабому, рост босса; весь бой группой — render.py trials

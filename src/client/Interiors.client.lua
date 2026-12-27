@@ -148,7 +148,13 @@ while true do
 	do
 		for _, model in ipairs(list) do
 			if model:IsA("Model") and model:GetAttribute("Interior") then
-				setHidden(model, hrp ~= nil and inside(model, hrp.Position))
+				-- редактор обликов (ArchitectUI) смотрит на здания своей камерой: прячем оболочку того дома, куда заглянул он
+				local edit = model:GetAttribute("LookEditing")
+				if edit then
+					setHidden(model, edit == "interior")
+				else
+					setHidden(model, hrp ~= nil and inside(model, hrp.Position))
+				end
 				local door = model:FindFirstChild("Door")
 				local st = door and doorState(door)
 				if st then

@@ -1,0 +1,120 @@
+-- ModuleScript "BuildingLooks" -> ReplicatedStorage.Shared
+-- Облики зданий своей базы: у каждого дома двора обычный вид и дополнительные варианты фасада и интерьера.
+-- Их меняют у стола архитектора в главной башне (Server.HomeBase.Architect, Client.ArchitectUI) или покупают в лавке.
+-- Рисует их клиент (LookDraw), на силу в бою они не влияют. Без обращений к Roblox: tests/looks.luau.
+--
+-- Что хранится в профиле: куплено — shop.owned[id] = true, стоит сейчас — base.buildings[id] = true.
+-- id варианта: "facade_Kingdom_Tavern" или "interior_Kingdom_Tavern".
+
+local Looks = {}
+
+Looks.PARTS = { "facade", "interior" }
+
+-- Здания двора по порядку, в котором их листает редактор. room — внутри есть комната
+Looks.Buildings = {
+	Kingdom = {
+		{ id = "Citadel", name = "Цитадель", room = true },
+		{ id = "Barracks", name = "Казарма", room = true },
+		{ id = "Tavern", name = "Харчевня", room = true },
+		{ id = "Chapel", name = "Часовня", room = true },
+		{ id = "Stable", name = "Конюшня" },
+		{ id = "SiegeWorkshop", name = "Осадная мастерская" },
+	},
+	Midnight = {
+		{ id = "Citadel", name = "Цитадель", room = true },
+		{ id = "Barracks", name = "Казарма", room = true },
+		{ id = "Lab", name = "Лаборатория", room = true },
+		{ id = "GeneratorTower", name = "Башня молний" },
+		{ id = "WolfDen", name = "Логово волков" },
+		{ id = "Crypt", name = "Склеп" },
+	},
+	Temple = {
+		{ id = "Citadel", name = "Цитадель", room = true },
+		{ id = "Barracks", name = "Казарма", room = true },
+		{ id = "TeaHouse", name = "Чайный дом", room = true },
+		{ id = "RobotWorkshop", name = "Мастерская роботов" },
+		{ id = "StupaBell", name = "Колокольня" },
+		{ id = "Pagoda", name = "Пагода" },
+	},
+	Pirates = {
+		{ id = "Citadel", name = "Цитадель", room = true },
+		{ id = "Barracks", name = "Казарма", room = true },
+		{ id = "Tavern", name = "Харчевня", room = true },
+		{ id = "Treasury", name = "Сокровищница", room = true },
+		{ id = "Shipyard", name = "Верфь" },
+		{ id = "Lighthouse", name = "Маяк" },
+	},
+}
+
+-- Цены одни на все здания: { печати, Robux }
+Looks.Price = { facade = { 300, 79 }, interior = { 200, 49 } }
+
+-- Какие дополнительные варианты уже нарисованы (LookDraw). chips — три главных цвета варианта для карточки
+Looks.Extra = {
+	facade_Kingdom_Tavern = { name = "Праздничный", chips = { { 26, 140, 124 }, { 240, 232, 205 }, { 219, 158, 51 } } },
+	interior_Kingdom_Tavern = { name = "Изумрудный зал", chips = { { 18, 84, 76 }, { 56, 33, 23 }, { 219, 158, 51 } } },
+}
+
+function Looks.id(part, race, building)
+	return part .. "_" .. tostring(race) .. "_" .. tostring(building)
+end
+
+function Looks.parse(id)
+	if type(id) ~= "string" then
+		return nil
+	end
+	local part, race, building = string.match(id, "^(%l+)_(%a+)_(%a+)$")
+	if not part or not table.find(Looks.PARTS, part) or not Looks.building(race, building) then
+		return nil
+	end
+	return part, race, building
+end
+
+function Looks.building(race, building)
+	for i, b in ipairs(Looks.Buildings[race] or {}) do
+		if b.id == building then
+			return b, i
+		end
+	end
+	return nil
+end
+
+-- Все нарисованные варианты по порядку зданий: { id, part, race, building, name, title, price, robux }
+function Looks.list(races)
+	local out = {}
+	for _, part in ipairs(Looks.PARTS) do
+		for _, race in ipairs(races) do
+			for _, b in ipairs(Looks.Buildings[race] or {}) do
+				local id = Looks.id(part, race, b.id)
+				local extra = Looks.Extra[id]
+				if extra then
+					table.insert(out, { id = id, part = part, race = race, building = b.id, name = extra.name,
+						title = b.name .. ": " .. extra.name, price = Looks.Price[part][1], robux = Looks.Price[part][2] })
+				end
+			end
+		end
+	end
+	return out
+end
+
+function Looks.owns(data, id)
+	return data.shop.owned[id] == true
+end
+
+-- Стоит ли сейчас дополнительный вариант id. Не купленный не показываем, даже если он записан
+function Looks.isOn(data, id)
+	return Looks.Extra[id] ~= nil and data.base.buildings[id] == true and Looks.owns(data, id)
+end
+
+-- Поставить вариант (on = true) или вернуть обычный. true или false и причина. Зовите внутри Profiles.update
+function Looks.choose(data, id, on)
+	if not Looks.parse(id) or not Looks.Extra[id] then
+		return false, "Такого облика нет."
+	elseif on and not Looks.owns(data, id) then
+		return false, "Этот облик ещё не куплен."
+	end
+	data.base.buildings[id] = on and true or nil
+	return true
+end
+
+return Looks
