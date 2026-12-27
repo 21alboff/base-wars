@@ -386,7 +386,7 @@ S["mage.R.A"] = { time = 4.8, wide = 25, play = function(t, s)
 	say(s, t, 3.3, 5, 4.2, 0, "3 × 35%", p.accent, 1.1)
 end }
 
--- Анигмус: маг сжался и стал сгустком (hero.alpha = 0), дальше луч, волна, нити и взрыв
+-- Арумагус: маг сжался и стал сгустком (hero.alpha = 0), дальше луч, волна, нити и взрыв
 S["mage.R.B"] = { time = 5, wide = 28, play = function(t, s)
 	local p, x0, y0 = PAL.mage, -3, 3.2
 	s.hero.x = x0
