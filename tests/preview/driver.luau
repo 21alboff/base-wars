@@ -8667,6 +8667,33 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
+			-- живые обложки: на обычной и лёгкой графике идут без ошибок, у каждого слоя есть картинка, повёрнутых слоёв нет (рамка их не обрежет)
+			local SetCover, Lite = require("SetCover"), require("LiteMode")
+			local isOn = Lite.isOn
+			for _, one in ipairs({ require("Economy").Sets, require("Economy").SealPacks }) do
+				for _, set in ipairs(one) do
+					for _, lite in ipairs({ true, false }) do
+						Lite.isOn = function()
+							return lite
+						end
+						local parts = {}
+						for i = 1, #(set.parts or { 1 }) do
+							parts[i] = { stage = "Dummy", icon = "seal" }
+						end
+						local cover = SetCover.new(find("LobbyShop", "List"), set.cover, { Size = UDim2.fromOffset(238, 165) }, parts)
+						for t = 0, 12, 0.4 do
+							cover.step(50 + t)
+						end
+						for _, layer in ipairs(cover.frame:GetChildren()) do
+							if (layer.Rotation or 0) ~= 0 or layer.ClassName == "ImageLabel" and (layer.Image or "") == "" then
+								bad("обложка " .. set.id .. ": слой " .. layer.Name)
+							end
+						end
+						cover.destroy()
+					end
+				end
+			end
+			Lite.isOn = isOn
 			if rows ~= #require("Economy").Sets + #require("Economy").SealPacks then
 				bad("наборов на вкладке: " .. rows)
 			end

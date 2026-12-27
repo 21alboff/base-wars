@@ -63,6 +63,7 @@ MODULES = {
     "CardStage": "src/client/CardStage.lua",
     "ItemStage": "src/client/ItemStage.lua",
     "SealPrice": "src/client/SealPrice.lua",
+    "SetCover": "src/client/SetCover.lua",
     "EmotePoses": "src/client/EmotePoses.lua",
     "Grounding": "src/shared/Grounding.lua",
     "GroundRigs": "src/shared/GroundRigs.lua",

@@ -123,7 +123,7 @@ function ItemStage.new(parent, key, icon, props)
 	view.CurrentCamera = camera
 	local world = Instance.new("WorldModel") -- в ней работают суставы и кости бойца
 	world.Parent = view
-	local spare = Theme.picture(view, "StageIcon", icon, 56, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	local spare = Theme.picture(view, "StageIcon", icon, 56, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = (props.ZIndex or 1) + 1 })
 	view.Parent = parent
 
 	local stage = { view = view, ready = false }

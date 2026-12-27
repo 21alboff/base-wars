@@ -519,21 +519,21 @@ end
 -- Покупки за Robux
 ------------------------------------------------------------------
 -- Наборы: постоянный состав, только за Robux, случайного внутри нет. part.key — ключ обычного товара.
--- mode: для Арены, для базы или для всех режимов. Уровней оружия тут нет, и силы в матчах набор не даёт.
+-- mode: для Арены, для базы или для всех режимов. cover — живая обложка (SetCover): чем дороже набор, тем эпичнее. Уровней оружия тут нет, и силы в матчах набор не даёт.
 -- Состав и цены ещё выбирает ilias: пока номер набора в ShopProducts 0, вкладки «Наборы» в лавке нет.
 ------------------------------------------------------------------
 Economy.SetModes = { { id = "weapon", name = "Только для Арены" }, { id = "base", name = "Только для базы" }, { id = "all", name = "Для всех режимов" } }
 Economy.Sets = {
-	{ id = "set_arena", mode = "weapon", name = "Набор гладиатора", robux = 199, parts = { { key = "dummy2" }, { key = "dummy4" }, { key = "stone", n = 5 } } },
-	{ id = "set_base", mode = "base", name = "Набор хозяина", robux = 249, parts = { { key = "sawmill2" }, { key = "quarry2" }, { key = "storage2" } } },
-	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, parts = { { key = "power2" }, { key = "base_Midnight" } } },
+	{ id = "set_arena", mode = "weapon", name = "Набор гладиатора", robux = 199, cover = "arena", parts = { { key = "dummy2" }, { key = "dummy4" }, { key = "stone", n = 5 } } },
+	{ id = "set_base", mode = "base", name = "Набор хозяина", robux = 249, cover = "base", parts = { { key = "sawmill2" }, { key = "quarry2" }, { key = "storage2" } } },
+	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, cover = "night", parts = { { key = "power2" }, { key = "base_Midnight" } } },
 }
 
 -- Печати за Robux. Одна печать тут не дешевле, чем в товарах с ценой в Robux: напрямую брать никогда не дороже (tests/economy.luau).
 Economy.SealPacks = {
-	{ id = "seals_100", seals = 100, robux = 49, name = "Горсть печатей", stage = "Reward_Seals_1" },
-	{ id = "seals_500", seals = 500, robux = 199, name = "Мешочек печатей", stage = "Reward_Seals_2" },
-	{ id = "seals_1500", seals = 1500, robux = 559, name = "Сундук печатей", stage = "Reward_Seals_3" },
+	{ id = "seals_100", seals = 100, robux = 49, name = "Горсть печатей", stage = "Reward_Seals_1", cover = "seals1" },
+	{ id = "seals_500", seals = 500, robux = 199, name = "Мешочек печатей", stage = "Reward_Seals_2", cover = "seals2" },
+	{ id = "seals_1500", seals = 1500, robux = 559, name = "Сундук печатей", stage = "Reward_Seals_3", cover = "seals3" },
 }
 
 -- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности,

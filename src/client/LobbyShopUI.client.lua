@@ -22,6 +22,7 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ItemStage = require(script.Parent:WaitForChild("ItemStage"))
+local SetCover = require(script.Parent:WaitForChild("SetCover"))
 local SealPrice = require(script.Parent:WaitForChild("SealPrice"))
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local RequestEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
@@ -307,65 +308,66 @@ for _, it in ipairs(Economy.Items) do
 	rows[it.id] = row
 end
 
--- Набор — широкая карточка: сверху название, под ним модели всего, что внутри, справа цена. Состав виден целиком до оплаты.
-local SET_W, SET_H, SET_STAGE, SET_BUY = W - 2 * PAD - 10, 118, 56, 126
+-- Набор — широкая карточка: слева живая обложка (SetCover) с объёмными предметами, справа состав, цена и кнопка.
+-- Состав виден целиком до оплаты. Чем дороже набор, тем эпичнее обложка.
+local SET_W, SET_H, COVER_W = W - 2 * PAD - 10, 173, 238
 local setRows = {}
--- Печати: такие же карточки, как у товаров, вместо цены в печатях цена в Robux
+local function sold(name, w, h)
+	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(w, h), BackgroundColor3 = Color3.fromRGB(36, 42, 56), BorderSizePixel = 0, Visible = false }, list)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
+	return frame
+end
+local function robuxButton(frame, id, size, position, ready)
+	local b = button(frame, "Robux", size, position, BLUE)
+	b.TextSize = 16
+	b.Activated:Connect(function()
+		if ready() and not ProfileClient.test then
+			MarketplaceService:PromptProductPurchase(player, Products[id])
+		end
+	end)
+	return b
+end
+-- Печати: карточки как у товаров, вместо цены в печатях цена в Robux
 if #packs > 0 then
 	local group = { head = heading("Печати"), rows = {}, packs = true }
-	for _, pack in ipairs(packs) do
-		local frame = make("Frame", { Name = "Pack_" .. pack.id, Size = UDim2.fromOffset(CARD_W, CARD_H), BackgroundColor3 = Color3.fromRGB(36, 42, 56),
-			BorderSizePixel = 0, Visible = false }, list)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
-		local row = { frame = frame, set = pack, parts = { { x = 1, y = 3, w = CARD_W - 8, h = STAGE_H - 2, good = { stage = pack.stage, icon = "seal" } } } }
-		text(frame, { Name = "PackName", Text = pack.name, Size = UDim2.fromOffset(CARD_W - 8, 17), Position = UDim2.fromOffset(4, STAGE_H + 3), TextSize = 13,
+	for i, pack in ipairs(packs) do
+		local frame = sold("Pack_" .. pack.id, CARD_W, CARD_H)
+		local row = { frame = frame, set = pack, cover = { kind = pack.cover, size = UDim2.fromOffset(CARD_W - 8, STAGE_H + 2), parts = { { stage = pack.stage, icon = "seal" } } } }
+		text(frame, { Name = "PackName", Text = pack.name, Size = UDim2.fromOffset(CARD_W - 8, 17), Position = UDim2.fromOffset(4, STAGE_H + 6), TextSize = 13,
 			TextXAlignment = Enum.TextXAlignment.Center })
-		local amount = make("Frame", { Name = "Amount", Size = UDim2.fromOffset(CARD_W - 10, 26), Position = UDim2.fromOffset(5, STAGE_H + 21), BackgroundTransparency = 1 }, frame)
+		local amount = make("Frame", { Name = "Amount", Size = UDim2.fromOffset(CARD_W - 10, 26), Position = UDim2.fromOffset(5, STAGE_H + 22), BackgroundTransparency = 1 }, frame)
 		SealPrice.new(amount, { text = 17, icon = 22 }).set(tostring(pack.seals))
-		row.buy = button(frame, "Robux", UDim2.fromOffset(CARD_W - 12, BUTTON_H), UDim2.fromOffset(6, CARD_H - BUTTON_H - 6), BLUE)
-		row.buy.TextSize = 15
-		row.buy.Activated:Connect(function()
-			if row.view and not ProfileClient.test then
-				MarketplaceService:PromptProductPurchase(player, Products[pack.id])
-			end
+		row.buy = robuxButton(frame, pack.id, UDim2.fromOffset(CARD_W - 12, BUTTON_H), UDim2.fromOffset(6, CARD_H - BUTTON_H - 6), function()
+			return row.view ~= nil
 		end)
-		table.insert(group.rows, row)
+		group.rows[i] = row
 	end
 	table.insert(setRows, group)
 end
-if #sets > 0 then
-	for _, mode in ipairs(Economy.SetModes) do
-		local group = { head = heading(mode.name), rows = {} }
-		for _, set in ipairs(sets) do
-			if set.mode == mode.id then
-				local frame = make("Frame", { Name = "Set_" .. set.id, Size = UDim2.fromOffset(SET_W, SET_H), BackgroundColor3 = Color3.fromRGB(36, 42, 56),
-					BorderSizePixel = 0, Visible = false }, list)
-				make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
-				local row = { frame = frame, set = set, parts = {} }
-				text(frame, { Name = "SetName", Text = set.name, Size = UDim2.fromOffset(SET_W - SET_BUY - 24, 20), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
-				local cell = (SET_W - SET_BUY - 20) / math.max(3, #set.parts)
-				for i, part in ipairs(set.parts) do
-					local good = GOODS[part.key] or GOODS[string.match(part.key, "^%a+")]
-					local x = 6 + (i - 1) * cell
-					local label = text(frame, { Name = "PartName", Size = UDim2.fromOffset(cell - 6, 28), Position = UDim2.fromOffset(x + 3, 86), TextSize = 12,
-						Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
-					table.insert(row.parts, { x = x, y = 28, w = cell - 6, h = SET_STAGE, good = good, label = label })
-				end
-				row.buy = button(frame, "Robux", UDim2.fromOffset(SET_BUY, BUTTON_H), UDim2.fromOffset(SET_W - SET_BUY - 8, 34), BLUE)
-				row.buy.TextSize = 15
-				row.full = text(frame, { Name = "Apart", Size = UDim2.fromOffset(SET_BUY, 28), Position = UDim2.fromOffset(SET_W - SET_BUY - 8, 87), TextSize = 12,
-					Font = Enum.Font.GothamMedium, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center })
-				row.buy.Activated:Connect(function()
-					local v = row.view
-					if v and not v.owned and not v.locked and not ProfileClient.test then
-						MarketplaceService:PromptProductPurchase(player, Products[set.id])
-					end
-				end)
-				table.insert(group.rows, row)
+for _, mode in ipairs(#sets > 0 and Economy.SetModes or {}) do
+	local group = { head = heading(mode.name), rows = {} }
+	for _, set in ipairs(sets) do
+		if set.mode == mode.id then
+			local frame = sold("Set_" .. set.id, SET_W, SET_H)
+			local row = { frame = frame, set = set, labels = {}, cover = { kind = set.cover, size = UDim2.fromOffset(COVER_W, SET_H - 8), parts = {} } }
+			local x, w = COVER_W + 16, SET_W - COVER_W - 24
+			text(frame, { Name = "SetName", Text = set.name, Size = UDim2.fromOffset(w, 22), Position = UDim2.fromOffset(x, 5), TextSize = 17, TextColor3 = GOLD })
+			for i, part in ipairs(set.parts) do
+				local good = GOODS[part.key] or GOODS[string.match(part.key, "^%a+")]
+				row.cover.parts[i] = { stage = good.stage, icon = good.icon }
+				row.labels[i] = text(frame, { Name = "PartName", Size = UDim2.fromOffset(w, 15), Position = UDim2.fromOffset(x, 1 + i * 28), TextSize = 13 })
+				text(frame, { Name = "PartNote", Text = good.short, Size = UDim2.fromOffset(w, 13), Position = UDim2.fromOffset(x, 15 + i * 28), TextSize = 11,
+					Font = Enum.Font.GothamMedium, TextColor3 = MUTED })
 			end
+			row.buy = robuxButton(frame, set.id, UDim2.fromOffset(w - 112, BUTTON_H), UDim2.fromOffset(x + 112, SET_H - BUTTON_H - 6), function()
+				return row.view and not row.view.owned and not row.view.locked
+			end)
+			row.full = text(frame, { Name = "Apart", Size = UDim2.fromOffset(106, 34), Position = UDim2.fromOffset(x, SET_H - BUTTON_H + 3), TextSize = 12,
+				Font = Enum.Font.GothamMedium, TextColor3 = MUTED })
+			table.insert(group.rows, row)
 		end
-		table.insert(setRows, group)
 	end
+	table.insert(setRows, group)
 end
 
 -- Модели живут, только пока лавка открыта и карточка видна в списке (прокрутка их не копит)
@@ -392,16 +394,15 @@ local function placeStages(now)
 		for _, row in ipairs(group.rows) do
 			local y = row.frame.Position.Y.Offset
 			local seen = gui.Enabled and row.frame.Visible and y < bottom and y + row.frame.Size.Y.Offset > top
-			for _, part in ipairs(row.parts) do
-				if part.stage and not seen then
-					part.stage.destroy()
-					part.stage = nil
-				elseif seen and not part.stage then
-					part.stage = ItemStage.new(row.frame, part.good.stage, part.good.icon, { Size = UDim2.fromOffset(part.w, part.h), Position = UDim2.fromOffset(part.x + 3, part.y) })
-				end
-				if part.stage and now then
-					part.stage.step(now)
-				end
+			local c = row.cover
+			if c.live and not seen then
+				c.live.destroy()
+				c.live = nil
+			elseif seen and not c.live then
+				c.live = SetCover.new(row.frame, c.kind, { Size = c.size, Position = UDim2.fromOffset(4, 4) }, c.parts)
+			end
+			if c.live and now then
+				c.live.step(now or os.clock())
 			end
 		end
 	end
@@ -551,14 +552,14 @@ refresh = function()
 			row.frame.Visible = section == "sets"
 			row.frame.Position = UDim2.fromOffset(0, y)
 			y += row.frame.Visible and SET_H + GAP or 0
-			for i, part in ipairs(row.parts) do
-				part.label.Text = v.parts[i].n > 1 and v.parts[i].name .. " ×" .. v.parts[i].n or v.parts[i].name
+			for i, label in ipairs(row.labels) do
+				label.Text = v.parts[i].n > 1 and v.parts[i].name .. " ×" .. v.parts[i].n or v.parts[i].name
 			end
 			local open = not v.owned and not v.locked and not ProfileClient.test
 			local price = open and priceOf(Products[row.set.id])
 			row.buy.Text = v.owned and "Есть" or open and (price and price .. " Robux" or "За Robux") or "Недоступно"
 			row.buy.BackgroundColor3 = open and BLUE or GREY
-			row.full.Text = v.locked or open and price and price < v.full and "по отдельности " .. v.full or ""
+			row.full.Text = v.locked or open and price and price < v.full and "По отдельности " .. v.full or ""
 		end
 	end
 	exchangeButton.Visible, exchangeHead.Visible = section == "base", section == "base"

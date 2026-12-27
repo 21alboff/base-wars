@@ -779,6 +779,13 @@
    }
   },
   {
+   "name": "SetCover_129188899197038",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://129188899197038"
+   }
+  },
+  {
    "name": "SkillFilms_129396141239052",
    "className": "SurfaceAppearance",
    "properties": {
@@ -909,6 +916,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://133076376895890"
+   }
+  },
+  {
+   "name": "SetCover_133131292917506",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133131292917506"
    }
   },
   {
@@ -1535,6 +1549,13 @@
    }
   },
   {
+   "name": "SetCover_79711278776167",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://79711278776167"
+   }
+  },
+  {
    "name": "StrikeFx_79829857206788",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1647,6 +1668,13 @@
    }
   },
   {
+   "name": "SetCover_82443798255889",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82443798255889"
+   }
+  },
+  {
    "name": "Theme_82703778277362",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1756,6 +1784,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://85285918350327"
+   }
+  },
+  {
+   "name": "SetCover_85303978520445",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://85303978520445"
    }
   },
   {
@@ -2099,6 +2134,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://97129687885788"
+   }
+  },
+  {
+   "name": "SetCover_97209061151130",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://97209061151130"
    }
   },
   {
