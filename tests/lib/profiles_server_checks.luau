@@ -432,7 +432,7 @@ do
 	end)
 	check(Profiles.setTest(p, true), "режим включён")
 	local t = Profiles.get(p)
-	check(t.currencies.seals == TestMode.SEALS and t.trials.weapon == 2 and Profiles.status(p) == "offline", "копия настоящего прогресса")
+	check(t.currencies.seals == TestMode.SEALS and t.trials.weapon == 10 and Profiles.status(p) == "offline", "копия настоящего прогресса")
 	for i, key in ipairs({ "dummy2", "dummy4", "dummy6", "dummy8", "dummy10", "power2", "stone" }) do
 		advance(1)
 		shopEvent.OnServerEvent:Fire(p, "buy", key, key, i, 1e6)

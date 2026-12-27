@@ -250,6 +250,7 @@ do
 	local t = TestMode.copy(real, false, NOW)
 	check(real.currencies.seals == 5 and next(real.base.castles) == nil and real.trials.reached ~= t.trials.reached, "настоящий профиль не тронут")
 	check(Rules.canStart(t.trials, #Rules.Levels), "залы открыты")
+	check(t.trials.weapon == Rules.MaxWeapon and real.trials.weapon == 1, "оружие Арены наивысшее, настоящее прежнее")
 	local plots = {}
 	for i = 1, #Economy.PlotCost do
 		plots[i] = { id = "p" .. i }
