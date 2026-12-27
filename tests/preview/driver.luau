@@ -10898,7 +10898,14 @@ if SCENARIO == "ui" then
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
 			localPlayer:SetAttribute("Pocket", 0)
 			step("shop", "goblin")
-			pressPrompt("GoblinShop")
+			if touch then -- отмеченное в лавке купилось само
+				localPlayer:SetAttribute("AtBase", true)
+				localPlayer:SetAttribute("Shards", 0)
+				localPlayer:SetAttribute("AtBase", nil)
+				localPlayer:SetAttribute("Shards", 1)
+			else
+				pressPrompt("GoblinShop")
+			end
 			step("grow", "camp2")
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 1)
@@ -11135,6 +11142,13 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 5)
 			pass(40)
 			says("уровень армии", "treasury")
+			localPlayer:SetAttribute("AtBase", true) -- уже на базе: золото уходит само, звать некуда
+			rs.RenderStepped:__fire(1 / 30)
+			if shown(banner) or pointer.Enabled then
+				bad("герой на базе, а его всё ещё зовут отнести золото")
+			end
+			localPlayer:SetAttribute("AtBase", nil)
+			rs.RenderStepped:__fire(1 / 30)
 			do -- окно способностей открыто: полоса легла бы на его заголовок
 				local window = find("SkillsModal", "Upgrade")
 				local was, size = window.Visible, window.AbsoluteSize

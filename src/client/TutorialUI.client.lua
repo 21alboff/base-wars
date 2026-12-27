@@ -741,8 +741,6 @@ end
 local function screenTarget(name)
 	if name == "attack" then
 		return ContextActionService:GetButton("HeroAttack")
-	elseif name == "deposit" then
-		return ContextActionService:GetButton("HeroDeposit")
 	elseif name == "skillQ" or name == "skillW" then
 		local skills = playerGui:FindFirstChild("SkillsUI")
 		-- способность ещё не выбрана: сначала круг уровня, потом светящаяся кнопка; окно открыто — указывать не на что
@@ -993,11 +991,20 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
-	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
+	elseif pocket < lastPocket and (player:GetAttribute("Depositing") ~= nil or player:GetAttribute("AtBase")) then
 		depositSeenAt = os.clock()
 		pocketSince = os.clock()
 	end
 	lastPocket = pocket
+end)
+-- Отмеченное в лавке у гоблина покупается само, без кнопки: реликвий на базе стало меньше — покупка была
+local lastShards = player:GetAttribute("Shards") or 0
+player:GetAttributeChangedSignal("Shards"):Connect(function()
+	local shards = player:GetAttribute("Shards") or 0
+	if shards < lastShards and done.deposit and player:GetAttribute("AtBase") then
+		markDone("shop")
+	end
+	lastShards = shards
 end)
 -- «Бейте волков» закрывает не опыт и не золото (их дают и башни), а зачищенный лагерь: его считает сервер (camps)
 local lastXp = player:GetAttribute("XP") or 0
@@ -1440,13 +1447,14 @@ RunService.RenderStepped:Connect(function()
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
 	if inMatch() and not choosing and not skillWindowOpen() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
-		and player:GetAttribute("Depositing") == nil then
+		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
 	-- Советы первых боёв: уроку нечего показать (закончен или ждёт следующего решения армии), окон поверх нет, строка вожака не занимает место полосы
 	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
+		and not (player:GetAttribute("AtBase") and (player:GetAttribute("Pocket") or 0) > 0)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
 	nudge = advice or nudge
 	if nudge and not nudgeSince then
@@ -1535,10 +1543,9 @@ RunService.RenderStepped:Connect(function()
 		elseif nudge == "small" then
 			worldName = worldName or "treasury"
 		end
-		-- хватает на уровень: стрелка к казне и обводка кнопки, если обучение сейчас ни на что не указывает
+		-- хватает на уровень: стрелка на базу, если обучение сейчас ни на что не указывает
 		if nudge == "ready" and not worldName and not screenName then
 			worldName = "treasury"
-			screenName = touch and "deposit" or nil
 		end
 	end
 

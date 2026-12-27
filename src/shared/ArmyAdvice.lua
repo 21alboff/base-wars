@@ -80,9 +80,9 @@ function ArmyAdvice.behind(o)
 	if left <= 0 then
 		return nil
 	elseif pocket >= left then
-		return string.format("Враг впереди. Золота в кармане хватит на %d уровень армии: сдайте его в казну.", o.level + 1)
+		return string.format("Враг впереди. Золота в кармане хватит на %d уровень армии: несите его на базу.", o.level + 1)
 	elseif need <= 0 then
-		return string.format(pocket > 0 and "Враг впереди. Вдвоём золота уже хватит на %d уровень армии: сдайте его в казну."
+		return string.format(pocket > 0 and "Враг впереди. Вдвоём золота уже хватит на %d уровень армии: несите его на базу."
 			or "Враг впереди. У напарника уже есть золото на %d уровень армии.", o.level + 1)
 	end
 	-- самый скромный кэмп по силам, которого хватит; не хватает ни одного — самый щедрый

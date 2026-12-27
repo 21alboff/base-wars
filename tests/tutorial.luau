@@ -63,6 +63,25 @@ for _, help in pairs(T.HELP) do
 	check(utf8.len(T.text("regrow", true, { help = help })) <= 75, "«Звери вернутся» на телефоне коротко: " .. help)
 end
 
+-- Золото сдаётся само на базе: ни один текст не зовёт нажимать или держать кнопку казны, к сундуку подходить не нужно
+do
+	local function clean(where, s)
+		for _, word in ipairs({ "зажмите G", "(G ", "зажмите Y", "(Y ", "«В казну»", "сундук", "сдайте", "Сдайте" }) do
+			check(not string.find(s, word, 1, true), "казна без кнопки, " .. where .. ": " .. s)
+		end
+	end
+	for _, list in ipairs({ T.STEPS, T.POCKET }) do
+		for id, s in pairs(list) do
+			for _, k in ipairs({ "text", "pc", "pad", "touch" }) do
+				clean(id, s[k] or "")
+			end
+		end
+	end
+	for _, id in ipairs({ "deposit", "carry" }) do
+		check(utf8.len(T.text(id, true)) <= 80 and string.find(T.text(id, true), "на базу", 1, true) ~= nil, "«" .. id .. "» на телефоне коротко")
+	end
+end
+
 -- Подстановки в передышке
 local pauseText = T.text("pause", false, { turn = 1, pause = Config.Army.pause })
 check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
@@ -127,7 +146,7 @@ for id in pairs(T.STEPS) do
 	end
 end
 check(string.find(T.text("fight", true, nil, true, true), "R2", 1, true) ~= nil, "телефон с геймпадом: кнопки геймпада")
-check(string.find(T.pocketText("ready", false, {}, true), "зажмите Y", 1, true) ~= nil, "карман: кнопка геймпада")
+check(string.find(T.pocketText("horn", false, {}, true), "крестовину", 1, true) ~= nil, "полоса советов: кнопка геймпада")
 
 -- Порядок шагов
 local done, dropped = {}, {}
