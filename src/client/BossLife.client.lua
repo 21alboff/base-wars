@@ -27,9 +27,17 @@ local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
 
--- Модель и её кости приходят на клиент по частям: собираем, как только доехало всё
+-- Модель и её кости приходят на клиент по частям: собираем, как только доехало всё. Кости ждём не дольше WAIT секунд:
+-- удары сервера уже идут, и босс, стоящий столбом, хуже босса без одной кости. Остальные подхватываем, когда доедут
+local WAIT, AGAIN = 1.5, 0.25
 local function ready(st)
 	if st.actor then
+		if st.lateAt and os.clock() >= st.lateAt then
+			local names = Clips.names(st.look)
+			local all = Bosses.bones(st.hd, st.look, st.body.CFrame, names)
+			st.actor.bones = all or Bosses.bones(st.hd, st.look, st.body.CFrame, names, true)
+			st.lateAt = not all and os.clock() + AGAIN or nil
+		end
 		return true
 	end
 	local model = st.model
@@ -40,7 +48,12 @@ local function ready(st)
 	end
 	local bones = Bosses.bones(hd, st.look, body.CFrame, Clips.names(st.look))
 	if not bones then
-		return false
+		st.waitTill = st.waitTill or os.clock() + WAIT
+		if os.clock() < st.waitTill then
+			return false
+		end
+		bones = Bosses.bones(hd, st.look, body.CFrame, Clips.names(st.look), true)
+		st.lateAt = os.clock() + AGAIN
 	end
 	st.root, st.body, st.joint, st.hd = root, body, joint, hd
 	st.actor = Clips.actor(st.look, bones)

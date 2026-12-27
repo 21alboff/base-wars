@@ -854,4 +854,64 @@ do
 	end
 end
 
+-- Одна кость не доехала: полторы секунды ждём, потом босс двигается без неё, а доехавшую подхватывает
+for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city" }) do
+	local CS = game:GetService("CollectionService")
+	for _, m in ipairs(CS:GetTagged("TrialCreep")) do
+		m.Parent = nil
+	end
+	table.clear(BONES)
+	local names, lost = Clips.names(look), nil
+	local move, m = next(Styles[look].moves)
+	for name in pairs(names) do -- теряем кость, которую видно в ударе
+		local cf = Clips.at(look, m.clip, name, m.strike)
+		if not lost and cf and cf.LookVector.Z > -0.98 then
+			lost = name
+		end
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	check(lost, look .. ": нет подвижной кости")
+	local late = BONES[lost]
+	BONES[lost] = nil
+	local model = Instance.new("Model")
+	local root, body, hd, joint, mesh = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D"), Instance.new("Part")
+	root.Name, body.Name, hd.Name, joint.Name, mesh.Name = "HumanoidRootPart", "Body", "HD", "Body", "Mesh"
+	root.CFrame, body.CFrame, mesh.CFrame = CFrame.new(0, 8, 0), CFrame.new(0, 8, 0), CFrame.new(0, 8, 0)
+	joint.Parent, mesh.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, hd, model, model, model, workspace
+	model:SetAttribute("Look", look)
+	model:SetAttribute("RootHeight", 8)
+	model:SetAttribute("FloorY", 0)
+	CS:AddTag(model, "TrialCreep")
+	__C.BossLife = nil
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function moving()
+		for _, b in pairs(BONES) do
+			if b[1].Transform then
+				return true
+			end
+		end
+		return false
+	end
+	run(1.3)
+	check(not moving(), look .. ": не подождал кость")
+	run(0.4)
+	check(moving(), look .. ": без одной кости стоит столбом")
+	BONES[lost] = late
+	run(0.4)
+	model:SetAttribute("Move", move)
+	model:SetAttribute("WindupLen", m.strike)
+	model:SetAttribute("WindupAt", __NOW)
+	run(m.strike)
+	local want, got = Clips.at(look, m.clip, lost, m.strike), late[1].Transform
+	check(got and (want.LookVector - got.LookVector).Magnitude < 0.12, look .. ": доехавшую кость не подхватил: " .. lost)
+	model.Parent = nil
+end
+print("кость опоздала: боссы ждут 1,5 с и дерутся без неё")
+
 print("клипы боссов: всё верно")
