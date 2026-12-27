@@ -161,7 +161,7 @@ local function emit(o)
 			tostring(cornerR), strokeC, num(strokeT),
 			col(o._props.TextColor3), tostring(maxText or o._props.TextSize or 14),
 			tostring(o._props.TextXAlignment or "Center"), tostring(o._props.TextYAlignment or "Center"),
-			o._props.TextScaled and "1" or "0",
+			o._props.TextScaled and "1" or o._props.TextWrapped and "0" or "n", -- n: одной строкой, без переноса
 			(text:gsub("\t", " "):gsub("\n", "\\n")),
 		}, "\t"))
 	end

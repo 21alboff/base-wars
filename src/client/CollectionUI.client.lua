@@ -148,7 +148,7 @@ local function newCard(g, c, i, n)
 	t.stroke = make("UIStroke", { Color = MINT, Thickness = 2, Transparency = 1 }, frame)
 	-- в разделе «Мечи» незачем писать «Меч …»: остаётся имя в кавычках
 	t.name = text(frame, { Name = "ItemName", Text = string.match(c.name, "«(.-)»") or c.name, Size = UDim2.fromOffset(w - 8, 18), Position = UDim2.fromOffset(4, STAGE_H + 4),
-		TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center })
+		TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }) -- «Знамя Королевства» почти во всю ширину: пусть не рвётся на две строки
 	t.action = make("TextLabel", {
 		Name = "Action",
 		Size = UDim2.fromOffset(w - 16, 28),

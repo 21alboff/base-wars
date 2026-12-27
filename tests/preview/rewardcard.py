@@ -257,7 +257,7 @@ def run(mode, case):
         items.append(dict(
             x=float(p[1]), y=float(p[2]), w=float(p[3]), h=float(p[4]), rot=float(p[5]),
             bg=p[6], bgt=float(p[7]), corner=int(float(p[8])), stroke=p[9], strokeT=float(p[10]),
-            tc=p[11], ts=int(float(p[12])), xa=p[13], ya=p[14], scaled=p[15] == "1",
+            tc=p[11], ts=int(float(p[12])), xa=p[13], ya=p[14], scaled=p[15] == "1", nowrap=p[15] == "n",
             text=p[16].replace("\\n", "\n") if len(p) > 16 else ""))
     return items
 
@@ -280,7 +280,10 @@ def main():
             problems.append("вылезает за карточку: %r" % it["text"])
         if it["text"]:
             f = bm.font(min(it["ts"], 9) if it["scaled"] else it["ts"])  # TextScaled сжимается сам, мельче 9 уже не прочесть
-            lines = bm.layout_lines(bm.rich(it["text"], (0, 0, 0)), f, it["w"] * bm.SS)
+            lines = bm.layout_lines(bm.rich(it["text"], (0, 0, 0)), f, 0 if it["nowrap"] else it["w"] * bm.SS)
+            # шрифт картинки шире игрового примерно на седьмую часть: строке без переноса столько и прощаем
+            if it["nowrap"] and max(f.getlength(part) for part in it["text"].split("\n")) > it["w"] * bm.SS * 1.15:
+                problems.append("строка шире места (%d px): %r" % (it["w"], it["text"]))
             lh = (f.getbbox("Ay")[3] + 2 * bm.SS) / bm.SS
             if len(lines) * lh > it["h"] + 2:
                 problems.append("текст не влезает (%d строк в %d px): %r" % (len(lines), it["h"], it["text"]))
