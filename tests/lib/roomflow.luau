@@ -821,6 +821,50 @@ SCENARIOS["ещё раз: вышел из второго боя"] = function()
 	check("увезли в лобби", movesOf(a) == 1)
 end
 
+-- Отчёты dot 366, 375: вышедший уносил предметы и уровень в лобби и на Арену, а его скелеты воевали без него
+SCENARIOS["вышел из матча с вещами"] = function()
+	startServer("room")
+	local cfg = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
+	check("бой идёт", until_(function() return playing() and a:GetAttribute("MatchSide") and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	advance(15)
+	local HeroesMod, SkillsMod = require("Heroes"), require("Skills")
+	local side, slot = a:GetAttribute("MatchSide"), a:GetAttribute("MatchSlot")
+	local power = a:GetAttribute("AttackSpeed")
+	HeroesMod.addXp(a, 400)
+	local level, xp = a:GetAttribute("HeroLevel"), a:GetAttribute("XP")
+	check("герой вырос", level > 1)
+	for _, it in ipairs(Config.Goblin.items) do
+		if not it.stack then
+			a:SetAttribute("Item_" .. it.id, true)
+		end
+	end
+	a:SetAttribute("Potions", 2)
+	a:SetAttribute("Shards", 5)
+	a:SetAttribute("Pocket", 7)
+	b:SetAttribute("Potions", 1)
+	local gone
+	local dismiss = SkillsMod.dismiss
+	SkillsMod.dismiss = function(p)
+		gone = p
+		dismiss(p)
+	end
+	say(a, "leave", a:GetAttribute("MatchId"))
+	check("вышел, но ещё на сервере", a:GetAttribute("MatchSide") == nil and a.Parent ~= nil)
+	local left = {}
+	for _, it in ipairs(Config.Goblin.items) do
+		if a:GetAttribute("Item_" .. it.id) then
+			table.insert(left, it.id)
+		end
+	end
+	check("предметов нет: " .. table.concat(left, ", "), #left == 0)
+	check("зелий, осколков и золота нет", (a:GetAttribute("Potions") or 0) == 0 and (a:GetAttribute("Shards") or 0) == 0 and (a:GetAttribute("Pocket") or 0) == 0)
+	check("уровень первый, удары обычные", a:GetAttribute("HeroLevel") == 1 and a:GetAttribute("AttackSpeed") == power)
+	check("скелеты убраны", gone == a)
+	check("бот продолжает его героем", BotHero.has(side, slot) and BotHero.brain(side, slot).xp >= xp)
+	check("у оставшегося вещи на месте", b:GetAttribute("Potions") == 1)
+end
+
 SCENARIOS["ещё раз: после учебного не предлагаем"] = function()
 	local a = botMatchDone("tutorial")
 	check("после учебного кнопки нет", not lobbyRoom(a).canAgain and a:GetAttribute("Rematch") == nil)
@@ -1047,17 +1091,10 @@ SCENARIOS["«Выйти из матча» после падения Цитаде
 	fall = true
 	until_(function() return match.resultRecorded end, 10) -- идёт празднование
 	check("ещё празднуют", match.phase ~= "ended")
-	local HeroesMod, dismissed = require("Heroes"), nil
-	local dismiss = HeroesMod.dismissSummons
-	HeroesMod.dismissSummons = function(p)
-		dismissed = p
-		dismiss(p)
-	end
 	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
 		task.spawn(f, a, "leave", match.id)
 	end
 	local seen = last("State", a)
-	check("скелеты вышедшего убраны", dismissed == a)
 	check("вышедший видит победу", seen.message == "Победа!")
 	check("и слышит: в сообщении итог и номер матча", seen.result == "win" and seen.matchId == match.id)
 	check("и карточку наград", cards[a] == 1)
