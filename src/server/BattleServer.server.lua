@@ -1730,6 +1730,11 @@ local function runMatch(teams, botDifficulty, slots)
 	-- первым делом: матч упал в фазе выбора — следующий бой не заблокирован, даже если ниже что-то упадёт (отчёт dot 88, 95)
 	workspace:SetAttribute("ClassPickUntil", nil)
 	pcall(MatchIntro.clear)
+	if not ok then
+		-- обычный конец матча сбрасывает героев сам, а упавший до этого не дошёл: предметы, зелья и уровень
+		-- уходили в лобби и на Арену (отчёт dot 390). Вышедших раньше не трогаем: они уже сброшены и могут быть в бою на Арене
+		pcall(Heroes.resetGold, matchHeroes(m))
+	end
 	workspace:SetAttribute("SideHeroes1", nil)
 	workspace:SetAttribute("SideHeroes2", nil)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)

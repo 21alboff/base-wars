@@ -966,6 +966,41 @@ function BattleSim.new(Config)
 		end
 	end
 
+	-- Какую долю толчка (nx, nz) боец пролетит до стоящей постройки: 1 — путь свободен. Кто уже касается её краем,
+	-- того толкает только наружу. Иначе толчок ставил бойца в середину башни (отчёт dot 392)
+	local function pushRoom(m, u, nx, nz)
+		local room = 1
+		for _, b in ipairs(m.buildings) do
+			if b.hp > 0 then
+				local dx, dz = nx - u.x, nz - u.z
+				local px, pz = u.x - b.x, u.z - b.z
+				local hx, hz = b.hx + u.hx, b.hz + u.hz
+				if math.abs(px) < hx and math.abs(pz) < hz then
+					if px * dx + pz * dz < 0 then
+						return 0
+					end
+				else
+					local t0, t1 = 0, 1
+					for _, axis in ipairs({ { px, dx, hx }, { pz, dz, hz } }) do
+						local p, d, h = axis[1], axis[2], axis[3]
+						if math.abs(d) < 1e-9 then
+							if math.abs(p) >= h then
+								t1 = -1
+							end
+						else
+							local a, c = (-h - p) / d, (h - p) / d
+							t0, t1 = math.max(t0, math.min(a, c)), math.min(t1, math.max(a, c))
+						end
+					end
+					if t0 < t1 then
+						room = math.min(room, t0)
+					end
+				end
+			end
+		end
+		return room
+	end
+
 	-- Толчок одного бойца
 	function Sim.pushUnit(m, u, dirX, dirZ, dist)
 		local len = math.sqrt(dirX * dirX + dirZ * dirZ)
@@ -984,7 +1019,8 @@ function BattleSim.new(Config)
 			end
 		end
 		if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
-			u.x, u.z = nx, nz
+			local room = pushRoom(m, u, nx, nz)
+			u.x, u.z = u.x + (nx - u.x) * room, u.z + (nz - u.z) * room
 			Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
 		end
 	end

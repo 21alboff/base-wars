@@ -908,6 +908,26 @@ SCENARIOS["вышел из матча с вещами"] = function()
 	check("у оставшегося вещи на месте", b:GetAttribute("Potions") == 1)
 end
 
+-- Отчёт dot 390: бой упал с ошибкой, а герой ушёл с уровнем и предметами
+SCENARIOS["бой упал: вещи матча не остаются"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "hard" }) })
+	check("бой идёт", until_(function() return playing() and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	advance(15)
+	require("Heroes").addXp(a, 400)
+	local item = Config.Goblin.items[1]
+	a:SetAttribute("Item_" .. item.id, true)
+	a:SetAttribute("Potions", 2)
+	a:SetAttribute("Pocket", 7)
+	check("герой вырос", a:GetAttribute("HeroLevel") > 1)
+	require("LaneDefense").tick = function()
+		error("сбой")
+	end
+	check("матч прерван", until_(function() return a:GetAttribute("MatchSide") == nil end, 60))
+	check("вещей нет", a:GetAttribute("Item_" .. item.id) == nil and (a:GetAttribute("Potions") or 0) == 0 and (a:GetAttribute("Pocket") or 0) == 0)
+	check("уровень первый", a:GetAttribute("HeroLevel") == 1)
+end
+
 SCENARIOS["ещё раз: после учебного не предлагаем"] = function()
 	local a = botMatchDone("tutorial")
 	check("после учебного кнопки нет", not lobbyRoom(a).canAgain and a:GetAttribute("Rematch") == nil)
