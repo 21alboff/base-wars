@@ -136,7 +136,7 @@ local function decks(ctx, parent)
 		body(site, cf, w, 1.2, d, 0, -1.2)
 	end
 	-- настил замка: шесть сторон, доски вдоль граней, по краю брус, сваи и канат
-	local from, edge = 66, land.castleDeck
+	local from, edge = 70, land.castleDeck -- от края каменного пола двора: внахлёст доски и камень мерцали
 	local k = Kit.new(parent, ctx.origin)
 	local tan = math.tan(math.rad(30))
 	local tones = { rgb(124, 90, 62), rgb(108, 77, 54), rgb(132, 97, 66), rgb(114, 82, 58) }
@@ -146,7 +146,7 @@ local function decks(ctx, parent)
 		local step = (edge - from) / rows
 		for r = 1, rows do
 			local at = from + (r - 0.5) * step
-			local board = Kit.solid(f.box(2 * (at + step / 2) * tan, 1, step - 0.12, 0, -0.5, -at, tones[(r + side) % 4 + 1], M.WoodPlanks))
+			local board = Kit.solid(f.box(2 * (at + step / 2) * tan, 1, step - 0.12, 0, -0.5 - side % 2 * 0.04, -at, tones[(r + side) % 4 + 1], M.WoodPlanks))
 			board.CastShadow = false
 		end
 		f.box(2 * edge * tan, 2, 1.6, 0, -1.3, -edge + 0.6, rgb(78, 55, 40), M.Wood)

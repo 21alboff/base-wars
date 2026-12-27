@@ -636,4 +636,8 @@ return {
 	["Midnight_WolfDen"] = { id = 105138538027083, yaw = 180 },
 	["Altar_CrystalBlue"] = { id = 105653217081656 },
 	["Altar_CrystalRed"] = { id = 85981589687644 },
+	["Kingdom_Brazier"] = { id = 76691228974058 },
+	["Midnight_Brazier"] = { id = 91812038173286 },
+	["Temple_Brazier"] = { id = 91074163793512 },
+	["Pirates_Brazier"] = { id = 128123370457609 },
 }

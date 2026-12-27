@@ -4250,6 +4250,33 @@ if SCENARIO == "castledecor" then
 			end
 			local door = m:FindFirstChild("Door")
 			local at = frame:PointToObjectSpace(door:GetAttribute("Center"))
+			-- створки (открывает Interiors.client.lua, 90° вокруг Hinge) не задевают ни стен, ни мебели ни в одном положении
+			for _, leaf in ipairs(door:GetChildren()) do
+				local hinge, dir = leaf:GetAttribute("Hinge"), leaf:GetAttribute("Dir")
+				for _, p in ipairs(leaf:GetChildren()) do
+					local rel, h = hinge:ToObjectSpace(p.CFrame), p.Size / 2
+					for angle = 0, 90, 15 do
+						local cf = hinge * CFrame.Angles(0, math.rad(angle) * dir, 0) * rel
+						for i = 0, 7 do
+							local corner = cf:PointToWorldSpace(h * Vector3.new(i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, i // 4 * 2 - 1))
+							local q = frame:PointToObjectSpace(corner)
+							for _, b in ipairs(boxes) do
+								local gap = math.max(b[1].X - q.X, q.X - b[2].X, b[1].Y - q.Y, q.Y - b[2].Y, b[1].Z - q.Z, q.Z - b[2].Z)
+								assert(gap > -0.15, string.format("дверь на %d градусах входит в %s", angle, b[3]))
+							end
+							if q.Y < 4 then -- выше начинается арка, там створка прячется в толще стены
+								for _, w in ipairs(solidParts) do
+									if w.Name == "Wall" or w.Name == "DoorFrame" or w.Name == "DoorLining" then
+										local s, u = w.Size / 2, w.CFrame:PointToObjectSpace(corner)
+										assert(math.min(s.X - math.abs(u.X), s.Y - math.abs(u.Y), s.Z - math.abs(u.Z)) < 0.12,
+											string.format("дверь на %d градусах входит в стену (%s)", angle, w.Name))
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
 				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
 			end
@@ -4283,7 +4310,15 @@ if SCENARIO == "castledecor" then
 			local kind = d.Name:gsub("Red$", "")
 			seen[kind] = (seen[kind] or 0) + 1
 			-- сундуки у ворот Братства стоят снаружи стен, их место проверяет сцена с воротами
-			if kind ~= "Prop_WeaponRack" and not (race == "Pirates" and kind == "Prop_Chest") then
+			if kind:match("_Brazier$") then -- у ворот снаружи и на крышах: места проверяет сцена с воротами, здесь только огонь
+				local n = 0
+				for _, e in ipairs(d.Parent:GetDescendants()) do
+					if e.Name == "Flame" and e:IsA("ParticleEmitter") and (e.Parent.Position - boxOf(d, CFrame.new())).Magnitude < 7 then
+						n += 1
+					end
+				end
+				assert(n == 1, string.format("в жаровне (x %.0f, z %.0f) огней %d", p.Position.X, p.Position.Z, n))
+			elseif kind ~= "Prop_WeaponRack" and not (race == "Pirates" and kind == "Prop_Chest") then
 				for _, x in ipairs({ lo.X, hi.X }) do
 					for _, z in ipairs({ lo.Z, hi.Z }) do
 						local out = math.max(math.abs(z), math.abs(x) * 0.8660254 + math.abs(z) * 0.5) - a
@@ -4309,10 +4344,29 @@ if SCENARIO == "castledecor" then
 	table.sort(names)
 	print("-- во дворе: " .. table.concat(names, ", "))
 	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle", Temple = "Forge", Pirates = "Figurehead" })[race] -- что ставится прямо на площадках домов
-	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", own }) do
+	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", "Brazier", own }) do
 		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
 	end
 	assert(seen.Kingdom_Anvil, "у горна нет наковальни")
+	-- дома, казарма и палатки твёрдые до самой крыши (Visuals/Solids): раньше сквозь крышу проваливались
+	local forms = 0
+	for _, m in ipairs(holder:GetDescendants()) do
+		if m:IsA("Model") and m.Name == "House" then
+			local n, top, roof = 0, -math.huge, -math.huge
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") and p.Name == "Form" then
+					assert(p.CanCollide and p.Transparency == 1, "форма дома видна или не твёрдая")
+					n += 1
+					top = math.max(top, p.Position.Y + p.Size.Y / 2)
+				elseif p.Name == "Shell" then
+					roof = math.max(roof, p.Position.Y + p.Size.Y / 2)
+				end
+			end
+			assert(n > 15 and top > roof - 6, string.format("крыша дома не твёрдая: деталей %d, верх %.1f при крыше %.1f", n, top, roof))
+			forms += 1
+		end
+	end
+	assert(forms >= 4, "твёрдых домов на базе только " .. forms)
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
@@ -6795,6 +6849,19 @@ if SCENARIO == "home" then
 			local f, b = d:GetAttribute("Frame"), d:GetAttribute("Box")
 			local p = f.Position
 			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true), tostring(d:GetAttribute("Ghost") == true)))
+		end
+	end
+	-- в игре твёрдую форму зданий ставит LobbyHD вместе с готовой моделью
+	local forms = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("HD") then
+			table.insert(forms, d)
+		end
+	end
+	for _, d in ipairs(forms) do
+		if require("Solids").add(d, d:GetAttribute("HD"), d:GetAttribute("Frame"), d:GetAttribute("Box").Y) == 0 then
+			local p = d.Parent
+			assert(not (p.Name:match("^Plot_") and p:GetAttribute("Built")) or #p:GetChildren() > 1, "у здания нет твёрдой формы: " .. d:GetAttribute("HD"))
 		end
 	end
 	-- дорожки жителей, места тренировок и точка входа не должны упираться в твёрдое

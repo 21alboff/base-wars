@@ -18,6 +18,7 @@
 local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Parent.Kit)
+local Solids = require(script.Parent:WaitForChild("Solids"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Grounding = require(Shared:WaitForChild("Grounding"))
 local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
@@ -267,6 +268,9 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 			lo, hi = lo - dy, hi - dy
 		end
 		HDModels.room(model, ro, interior, m, parts, lo, hi)
+		if not roof then
+			Solids.add(model, template.Name, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi.Y - lo.Y)
+		end
 	else
 		-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)
 		local body = Kit.solid(k.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
@@ -559,7 +563,8 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, wallC, wallM)
 
 	-- дверь: две створки на петлях у краёв проёма, в стиле здания (DoorStyle, см. DOOR_STYLES), с полукруглым верхом,
-	-- если в DoorArch задано начало арки. Открываются наружу (клиент, Interiors.client.lua), поэтому не задевают мебель.
+	-- если в DoorArch задано начало арки. Открываются внутрь (клиент, Interiors.client.lua): фасад оболочки толще створки,
+	-- и наружу она распахивалась сквозь кладку (ilias, 27.12.2026).
 	-- Нарисованную дверь оболочки убираем: мешем нельзя пользоваться как двумя створками.
 	for _, p in ipairs(doors) do
 		p:Destroy()
@@ -632,8 +637,9 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 				d.CanQuery = true -- камера упирается в закрытую дверь, а не пролетает сквозь неё
 			end
 		end
-		leaf:SetAttribute("Hinge", frame * CFrame.new((dir == 1) and a or b, 0, zc))
-		leaf:SetAttribute("Dir", dir)
+		-- петля у внутренней грани створки: открытая на 90° она целиком стоит в проёме, у его края, и стен не касается
+		leaf:SetAttribute("Hinge", frame * CFrame.new((dir == 1) and a or b, 0, zc + 0.22))
+		leaf:SetAttribute("Dir", -dir)
 	end
 	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
 	-- У оболочки настоящий арочный проём (depth до 0.5): рамы нет, а стену комнаты вырезали прямоугольником,
@@ -1232,6 +1238,7 @@ end
 -- Декор замков рас из Tripo («Раса_Что»): { ширина, высота, глубина } в стадах при s = 1, лицом в -Z.
 -- Высота задаёт размер модели, ширина и глубина нужны невидимой коробке, о которую можно споткнуться.
 HDModels.Decor = {
+	Kingdom_Brazier = { 3.7, 5, 3.7 },
 	Kingdom_Altar = { 5.9, 4.7, 3.9 },
 	Kingdom_Anvil = { 3, 4, 2.4 },
 	Kingdom_Bunk = { 6.7, 6.4, 4 },
@@ -1253,6 +1260,7 @@ HDModels.Decor = {
 	Kingdom_Throne = { 5.1, 8, 4.8 },
 	Kingdom_WarTable = { 8.2, 4.2, 5.7 },
 	Kingdom_YardLamp = { 5, 9, 2.1 },
+	Midnight_Brazier = { 3.5, 5.26, 3.5 },
 	Midnight_Alchemy = { 7.4, 5, 3.9 },
 	Midnight_Campfire = { 7.3, 5.4, 4.8 },
 	Midnight_Candelabrum = { 4.1, 6.2, 2.8 },
@@ -1269,6 +1277,7 @@ HDModels.Decor = {
 	Midnight_Throne = { 6, 9, 4.9 },
 	Midnight_WarTable = { 7.1, 3.7, 5.3 },
 	Midnight_YardLamp = { 6.2, 9, 2.4 },
+	Pirates_Brazier = { 3.4, 4.62, 3.5 },
 	Pirates_Bunk = { 8.2, 7.4, 4 },
 	Pirates_Campfire = { 8.1, 3.7, 8.1 },
 	Pirates_Candelabrum = { 4.6, 6.4, 3.5 },
@@ -1289,6 +1298,7 @@ HDModels.Decor = {
 	Plaza_Treasure = { 7.2, 5.4, 5.4 },
 	Prop_Chest = { 3, 2.2, 2 },
 	Prop_WeaponRack = { 5.4, 6.8, 1.2 },
+	Temple_Brazier = { 3.4, 4.91, 3.5 },
 	Temple_Bed = { 4.9, 3.5, 5.9 },
 	Temple_Bonsai = { 5.2, 5.4, 2.5 },
 	Temple_Campfire = { 7.9, 6.6, 6.2 },
@@ -1325,7 +1335,8 @@ function HDModels.hasDecor(names)
 end
 
 -- Ставит предмет декора серединой подошвы в точку (x, y, z) рамки k, повёрнутым на yaw, в s раз больше обычного.
--- solid — невидимая коробка по габариту, сквозь которую не пройти. Нет модели — nil.
+-- solid — сквозь предмет не пройти: форма из Solids (палатки), а если её нет, невидимая коробка по габариту.
+-- Нет модели — nil.
 function HDModels.decor(k, name, x, y, z, yaw, s, solid)
 	local size = HDModels.Decor[name]
 	if k.root or not size then
@@ -1337,7 +1348,7 @@ function HDModels.decor(k, name, x, y, z, yaw, s, solid)
 		return nil
 	end
 	m.Parent = k.parent
-	if solid then
+	if solid and Solids.add(k.parent, name, at.origin, size[2] * at.scale) == 0 then
 		local body = Kit.solid(at.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
 		body.Transparency = 1
 		body.CastShadow = false
@@ -1430,6 +1441,7 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 	m.Name = "HD"
 	m.Parent = house
 	local lo, hi = bounds(parts, origin)
+	Solids.add(house, template.Name, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi.Y - lo.Y)
 	local room = spec.room
 	if room then
 		m:SetAttribute("RoomRect", room.rect)

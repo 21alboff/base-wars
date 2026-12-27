@@ -392,14 +392,15 @@ function Visuals.buildHomeCastle(race, origin, parent)
 	return gates
 end
 
--- Каменный пол двора: шестиугольник как стены замка (три прямоугольника под углом 60°), чуть шире стен
+-- Каменный пол двора: шестиугольник как стены замка, чуть шире стен. Прямоугольник посередине и по два клина с боков:
+-- детали не заходят друг в друга, иначе на общей высоте их грани мерцают («кладка рябит», ilias 27.12.2026)
 function Visuals.homeFloor(origin, parent)
 	local floor = Instance.new("Model")
 	floor.Name = "YardFloor"
 	local apothem = Map.CastleApothem + 4
 	local radius = apothem * 2 / math.sqrt(3)
-	for i = 0, 2 do
-		local p = Instance.new("Part")
+	local function piece(class, size, cf)
+		local p = Instance.new(class)
 		p.Name = "Floor"
 		p.Anchored = true
 		p.Material = Enum.Material.Cobblestone
@@ -407,9 +408,18 @@ function Visuals.homeFloor(origin, parent)
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.CastShadow = false
-		p.Size = Vector3.new(radius, 2, apothem * 2)
-		p.CFrame = origin * CFrame.Angles(0, math.rad(i * 60), 0) * CFrame.new(0, -1, 0)
+		p.Size = size
+		p.CFrame = origin * cf
 		p.Parent = floor
+	end
+	piece("Part", Vector3.new(radius, 2, apothem * 2), CFrame.new(0, -1, 0))
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			-- клин лежит на боку (толщина вдоль его X), прямой угол у середины боковой грани прямоугольника
+			local out, along = Vector3.new(sx, 0, 0), Vector3.new(0, 0, -sz)
+			piece("WedgePart", Vector3.new(2, apothem, radius / 2),
+				CFrame.fromMatrix(Vector3.new(sx * radius * 0.75, -1, sz * apothem / 2), (-along):Cross(-out), -along, -out))
+		end
 	end
 	floor.Parent = parent
 end

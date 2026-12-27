@@ -53,15 +53,68 @@ local function wallTorch(k, x, y, z)
 	flame(k, x, y + 1.7, z - 1.2, 0.8)
 end
 
--- Жаровня на треноге: чаша с ободом, угли и огонь
-local function brazier(k, x, y, z)
-	if HDModels.propAt(k, "Brazier", x, y, z, 0, { 1.8, 3.3, 1.8 }) then
-		-- огонь нарисован в модели, остаётся только тёплый свет
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 170, 90)
-		light.Range = 18
-		light.Brightness = 1.4
-		light.Parent = HDModels.lightPoint(k, x, y + 3.0, z)
+-- Живой огонь на углях: языки пламени летят частицами, искры редкие. size — поперечник огня в стадах.
+-- Свет дрожит на клиенте (Braziers.client.lua находит его по метке LiveFire)
+local function liveFire(k, x, y, z, size)
+	local green = Kit.Shape.decorLight ~= nil -- у Полуночи пламя зелёное
+	local core = HDModels.lightPoint(k, x, y, z)
+	core.Size = Vector3.new(size * 0.6, 0.2, size * 0.6) * k.scale -- пламя рождается по всей чаше, а не в одной точке
+	local light = Instance.new("PointLight")
+	light.Color = Kit.Shape.decorLight or Color3.fromRGB(255, 170, 90)
+	light.Range = 20
+	light.Brightness = 1.5
+	light.Parent = core
+	local s = size * k.scale
+	local fire = Instance.new("ParticleEmitter")
+	fire.Name = "Flame"
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Color = green and ColorSequence.new(Color3.fromRGB(214, 255, 150), Color3.fromRGB(40, 170, 70))
+		or ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(255, 92, 28))
+	fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55 * s), NumberSequenceKeypoint.new(0.25, 0.8 * s),
+		NumberSequenceKeypoint.new(1, 0.12 * s) })
+	fire.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.15, 0.2),
+		NumberSequenceKeypoint.new(1, 1) })
+	fire.LightEmission = 0.9
+	fire.LightInfluence = 0
+	fire.Rate = 16
+	fire.Lifetime = NumberRange.new(0.5, 0.95)
+	fire.Speed = NumberRange.new(1.3 * s, 2.1 * s)
+	fire.SpreadAngle = Vector2.new(9, 9)
+	fire.Rotation = NumberRange.new(-25, 25)
+	fire.RotSpeed = NumberRange.new(-50, 50)
+	fire.EmissionDirection = Enum.NormalId.Top
+	fire.Parent = core
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "Sparks"
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(green and Color3.fromRGB(190, 255, 130) or Color3.fromRGB(255, 190, 90))
+	sparks.Size = NumberSequence.new(0.16, 0)
+	sparks.LightEmission = 1
+	sparks.LightInfluence = 0
+	sparks.Rate = 2
+	sparks.Lifetime = NumberRange.new(0.9, 1.6)
+	sparks.Speed = NumberRange.new(2.5, 4.5)
+	sparks.SpreadAngle = Vector2.new(24, 24)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.Parent = core
+	core:AddTag("LiveFire")
+	return core
+end
+
+-- Жаровня: у каждой расы своя модель «Раса_Brazier», низом на (x, y, z). Угли нарисованы в модели, огонь живой.
+-- scale 1 — у ворот (чаша на высоте груди), на крыше и башнях меньше. Нет модели — тренога из деталей
+local EMBERS = 4.2 -- на какой высоте лежат угли у всех четырёх моделей
+local function brazier(k, x, y, z, scale)
+	scale = scale or 1
+	local race = Kit.Shape.decor
+	if race and HDModels.decor(k, race .. "_Brazier", x, y, z, 0, scale) then
+		local b = k.sub(x, y, z, 0, 0, 0, scale)
+		local body = Kit.solid(b.tube(2.7, EMBERS, 0, EMBERS / 2, 0, C.stone, Mat.Stone))
+		body.Transparency = 1
+		body.CastShadow = false
+		body.CanQuery = false
+		body.Name = "Body"
+		liveFire(b, 0, EMBERS + 0.15, 0, 2.6)
 		return
 	end
 	for i = 0, 2 do
@@ -174,9 +227,22 @@ local function merlonRing(k, x, y, z, radius, count, color)
 	end
 end
 
+-- Невидимое твёрдое тело HD-предмета: сами меши ни с чем не сталкиваются, и герой проходил сквозь телеги и стога
+local function hull(k, w, h, d, x, y, z, round)
+	local p = Kit.solid(round and k.tube(w, h, x, y + h / 2, z, C.white, Mat.Smooth) or k.box(w, h, d, x, y + h / 2, z, C.white, Mat.Smooth))
+	p.Transparency = 1
+	p.CastShadow = false
+	p.CanQuery = false
+	p.Name = "Body"
+end
+
+-- Где у фонаря двора сам столб: у Королевства он стоит сбоку от середины модели
+local LAMP_POST = { Kingdom = 1.3, Midnight = 0.2, Temple = 0, Pirates = 0.5 }
+
 -- Бочка, ящик, мешки
 local function barrel(k, x, y, z)
 	if HDModels.propAt(k, "Barrel", x, y, z, 0, { 1.8, 2.4, 1.8 }) then
+		hull(k, 1.6, 2.3, 1.6, x, y, z, true)
 		return
 	end
 	k.tube(1.7, 2.3, x, y + 1.15, z, C.wood, Mat.Planks)
@@ -188,6 +254,7 @@ Castle.barrel = barrel
 
 local function crate(k, x, y, z, s, yaw)
 	if HDModels.propAt(k, "Crate", x, y, z, yaw, { s, s, s }) then
+		hull(k.sub(x, y, z, 0, yaw or 0, 0), s * 0.9, s * 0.95, s * 0.9, 0, 0, 0)
 		return
 	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0)
@@ -232,17 +299,12 @@ local function wallRun(k, len, height, side, rng, withBanner)
 	for i = 0, posts do
 		Kit.noShadow(k.box(0.35, 2.7, 0.35, -len / 2 + i * len / posts, top + 1.35, WALL_T / 2 + 0.6, C.woodDark, Mat.Wood))
 	end
-	-- бойницы, пятна мха и потёки
+	-- бойницы. Пятен мха на стенах нет: зелёные плиты торчали из кладки как кусты (ilias, 27.12.2026)
 	local slits = math.floor(len / 9)
 	for i = 1, slits do
 		local x = -len / 2 + (i - 0.5) * len / slits
 		Kit.noShadow(k.box(0.5, 2.4, 0.3, x, height * 0.76, -(WALL_T / 2 + 0.02), C.dark, Mat.Slate))
 		Kit.noShadow(k.box(1.3, 0.4, 0.4, x, height * 0.76 - 1.4, -(WALL_T / 2 + 0.05), C.stoneLight, Mat.Stone))
-	end
-	for _ = 1, math.floor(len / 6) do
-		local x = rng:NextNumber(-len / 2 + 1.5, len / 2 - 1.5)
-		Kit.noShadow(k.box(rng:NextNumber(1.5, 3.5), rng:NextNumber(1, 2.6), 0.2, x, rng:NextNumber(1, 3.6), -(WALL_T / 2 + 0.42),
-			C.moss, Mat.Grass))
 	end
 	-- отдельные камни другого оттенка, чтобы кладка не была однотонной
 	for _ = 1, math.floor(len / 4) do
@@ -278,8 +340,6 @@ local function roundTower(k, d, height, side, rng)
 		if i % 2 == 0 then
 			Kit.noShadow(s.box(0.5, 2.4, 0.3, 0, height * 0.86, -(d / 2 + 0.02), C.dark, Mat.Slate))
 		end
-		Kit.noShadow(s.box(rng:NextNumber(1.5, 3), rng:NextNumber(1.5, 4), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(1.5, 4), -(d / 2 + 0.05),
-			C.moss, Mat.Grass))
 	end
 	-- шатёр на столбах
 	for i = 0, 5 do
@@ -298,7 +358,7 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 	local stone = stoneOf(rng)
 	for _, e in ipairs({ -1, 1 }) do
 		local x = e * (gateW / 2 + 3.5)
-		Kit.solid(k.box(7.6, 3, 9.6, x, 0, 0, C.stoneDark, Mat.Stone))
+		Kit.solid(k.box(7.6, 3.1, 9.6, x, 0, 0, C.stoneDark, Mat.Stone)) -- чуть выше фундамента стены: на одной высоте их грани мерцали
 		Kit.solid(k.box(7, height + 6, 9, x, (height + 6) / 2, 0, stone, Mat.Stone))
 		k.box(7.4, 0.6, 9.4, x, height * 0.6, 0, C.stoneLight, Mat.Brick)
 		Kit.solid(k.box(8.2, 1.2, 10.2, x, height + 6.6, 0, C.stoneDark, Mat.Stone))
@@ -311,9 +371,7 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 		end
 		Kit.noShadow(k.box(0.5, 2.6, 0.3, x, height * 0.55, -4.52, C.dark, Mat.Slate))
 		Kit.noShadow(k.box(0.5, 2.6, 0.3, x, height + 2, -4.52, C.dark, Mat.Slate))
-		-- подставка с жаровней перед воротами
-		k.box(2.4, 2.2, 2.4, x, 1.1, -7.2, C.stoneDark, Mat.Stone)
-		brazier(k, x, 2.2, -7.2)
+		brazier(k, x, Kit.lift(k, x, -7.2), -7.2) -- перед воротами, у каждой башенки, на настоящей земле
 		banner(k, x, height + 4.5, -4.55, 2.4, 8, side)
 	end
 	-- перемычка над проёмом и «арка» из ступенчатых камней
@@ -442,6 +500,7 @@ end
 
 local function haystack(k, rng)
 	if HDModels.prop(k, "Haystack", rng) then
+		hull(k, 3.8, 3.6, 3.8, 0, 0, 0, true)
 		return
 	end
 	k.ball(5, 0, 1.6, 0, C.hay, Mat.Grass)
@@ -451,6 +510,7 @@ end
 
 local function cart(k)
 	if HDModels.prop(k, "Cart", nil) then
+		hull(k, 5, 3.4, 3.4, 0, 0, 0)
 		return
 	end
 	k.box(4.6, 0.4, 7.5, 0, 2.2, 0, C.wood, Mat.Planks)
@@ -469,7 +529,7 @@ local function cart(k)
 end
 
 local function trainingDummy(k)
-	if raceDecor(k, "Dummy", 0, 0, 0) then
+	if raceDecor(k, "Dummy", 0, 0, 0, 0, 1, true) then
 		return
 	end
 	k.tube(0.45, 5.4, 0, 2.7, 0, C.woodDark, Mat.Wood)
@@ -481,7 +541,7 @@ local function trainingDummy(k)
 end
 
 local function archeryTarget(k)
-	if raceDecor(k, "Target", 0, 0, 0) then
+	if raceDecor(k, "Target", 0, 0, 0, 0, 1, true) then
 		return
 	end
 	k.tube(4, 0.8, 0, 3.4, 0, C.hay, Mat.Fabric, 78, 0, 0)
@@ -528,6 +588,7 @@ end
 
 local function weaponRack(k, side)
 	if HDModels.prop(k, "WeaponRack", nil) then
+		hull(k, 5, 4.6, 1.6, 0, 0, 0)
 		-- щит цвета команды остаётся у стойки
 		k.tube(2.2, 0.3, 3.4, 1.4, 0.2, Kit.Team[side], Mat.Smooth, 80, 0, 0)
 		Kit.noShadow(k.tube(0.7, 0.35, 3.4, 1.4, 0.1, C.steel, Mat.Metal, 80, 0, 0))
@@ -587,8 +648,6 @@ local function cornerBastion(k, d, height, side, rng)
 	for i = 0, 5 do
 		local s = k.sub(0, 0, 0, 0, i * 60 + 30, 0)
 		Kit.noShadow(s.box(0.5, 2.4, 0.3, 0, height * 0.68, -(d / 2 + 0.02), C.dark, Mat.Slate))
-		Kit.noShadow(s.box(rng:NextNumber(1.5, 3), rng:NextNumber(1.5, 4), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(1.5, 4), -(d / 2 + 0.05),
-			C.moss, Mat.Grass))
 	end
 	if Kit.Shape.towerDecor then
 		Kit.Shape.towerDecor(k, d, height, side, rng)
@@ -596,7 +655,7 @@ local function cornerBastion(k, d, height, side, rng)
 	if Kit.Shape.bastionTop then
 		Kit.Shape.bastionTop(k, d, height, side, rng) -- раса ставит на бастион своё: катушку, беседку, батарею
 	else
-		brazier(k, 0, height + 0.8, 0)
+		brazier(k, 0, height + 0.8, 0, 0.75)
 	end
 end
 
@@ -776,7 +835,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		-- у заднего вала новая куча припасов шире старой: ставим её на 4 ближе, чтобы не уходила в стену
 		local z = (Kit.Shape.decor and p[2] > 60) and p[2] - 4 or p[2]
 		local st = yard(p[1], z, rng:NextNumber(0, 90))
-		if not raceDecor(st, "Supplies", 0, 0, 0, 0, 0.7) then
+		if not raceDecor(st, "Supplies", 0, 0, 0, 0, 0.7, true) then
 			barrel(st, 0, 0, 0)
 			barrel(st, 1.9, 0, 0.4)
 			crate(st, -2.2, 0, 0.3, 2.2, rng:NextNumber(-20, 20))
@@ -795,6 +854,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		if raceDecor(lamp, "YardLamp", 0, 0, 0, 0, 0.95) then
 			local at = Kit.Shape.decorLamp or { -1.1, 4.6 }
 			decorLight(lamp, at[1], at[2], 0, 12) -- фонарь висит сбоку от столба
+			hull(lamp, 1.1, 8, 1.1, LAMP_POST[Kit.Shape.decor] or 0, 0, 0)
 			continue
 		end
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)
@@ -876,10 +936,6 @@ function Castle.citadel(k, side, rng, body)
 				Kit.noShadow(s.box(rng:NextNumber(1.4, 2.8), rng:NextNumber(0.8, 1.3), 0.16, rng:NextNumber(-11, 11), rng:NextNumber(6, 32), -13.04,
 					Kit.vary(stone, rng, 0.14), Mat.Stone))
 			end
-			for _ = 1, 4 do
-				Kit.noShadow(s.box(rng:NextNumber(2, 4), rng:NextNumber(1.5, 3.5), 0.2, rng:NextNumber(-11, 11), rng:NextNumber(3.4, 6), -13.66,
-					C.moss, Mat.Grass))
-			end
 			-- машикули под крышей
 			for i = -4, 4 do
 				Kit.noShadow(s.box(1.2, 1.4, 1.4, i * 3.1, 33.4, -13.7, C.stoneDark, Mat.Stone))
@@ -950,7 +1006,7 @@ function Castle.citadel(k, side, rng, body)
 
 	-- Ковёр, стол с картой боя
 	Kit.noShadow(k.box(13, 0.1, 10, 0, R + 0.16, -5, team:Lerp(C.dark, 0.25), Mat.Fabric))
-	Kit.noShadow(k.box(12, 0.11, 9, 0, R + 0.17, -5, team, Mat.Fabric))
+	Kit.noShadow(k.box(12, 0.11, 9, 0, R + 0.2, -5, team, Mat.Fabric))
 	Kit.noShadow(k.box(13, 0.12, 0.5, 0, R + 0.18, -9.8, C.gold, Mat.Fabric))
 	Kit.noShadow(k.box(13, 0.12, 0.5, 0, R + 0.18, -0.2, C.gold, Mat.Fabric))
 	for _, x in ipairs({ -3.2, 3.2 }) do
@@ -1024,8 +1080,8 @@ function Castle.citadel(k, side, rng, body)
 	end
 
 	-- Остальное убранство крыши
-	brazier(k, -10.5, R, -10.5)
-	brazier(k, 10.5, R, -10.5)
+	brazier(k, -10.5, R, -10.5, 0.75)
+	brazier(k, 10.5, R, -10.5, 0.75)
 	flagPole(k, 0, R, 9.5, 20, side, true)
 	for _, x in ipairs({ -9.5, 9.5 }) do -- знамёна на стойках
 		k.tube(0.35, 9, x, R + 4.5, 4, C.woodDark, Mat.Wood)
@@ -1117,10 +1173,6 @@ function Castle.tower(k, side, rng)
 		Kit.noShadow(s.box(0.5, 2.4, 0.3, 0, (i % 2 == 0) and 10.5 or 16.5, -4.52, C.dark, Mat.Slate))
 		Kit.noShadow(s.box(rng:NextNumber(1.4, 2.8), rng:NextNumber(0.8, 1.2), 0.2, rng:NextNumber(-1.5, 1.5), rng:NextNumber(4, 18), -4.5,
 			Kit.vary(stone, rng, 0.14), Mat.Stone))
-		if rng:NextNumber() < 0.6 then
-			Kit.noShadow(s.box(rng:NextNumber(1.6, 3), rng:NextNumber(2, 5), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(2.5, 6), -4.56,
-				C.moss, Mat.Grass))
-		end
 	end
 	-- дверь со стороны своей базы и крыльцо
 	k.box(2.6, 4.2, 0.5, 0, 4.1, 4.4, C.woodDark, Mat.Planks)
@@ -1135,7 +1187,7 @@ function Castle.tower(k, side, rng)
 	end
 	coneRoof(k, 0, 25.6, 0, 12.5, 11, side)
 	flagPole(k, 0, 36.6, 0, 5, side, false)
-	brazier(k, 0, 21.2, 0)
+	brazier(k, 0, 21.2, 0, 0.75)
 	banner(k, 0, 18.5, -4.6, 2.6, 8, side)
 	if Kit.Shape.towerDecor then
 		Kit.Shape.towerDecor(k, 9, 20, side, rng)
