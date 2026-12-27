@@ -377,6 +377,43 @@ step(0.3)
 check(Fx.count() >= 6, "рёв без серпов")
 clean("рёв")
 
+-- 8а. Перегрузка (отчёт dot 384): лучей не хватило — эффект появляется, когда они освободились, а главный
+-- сигнал виден сразу. Кольцо рисуется целиком или никак, предел не превышен
+do
+	local LIMIT = 280
+	local WHITE = Color3.new(1, 1, 1)
+	local function ring(o)
+		o.center, o.r1, o.width, o.color, o.core, o.thin = V(0, 0, 0), 5, 0.5, WHITE, false, true
+		return Fx.ring(o) -- 8 лучей
+	end
+	for _ = 1, 80 do
+		ring({ life = 0.4 })
+	end
+	step(0.1)
+	local full = Fx.count()
+	check(full <= LIMIT and full > LIMIT * 0.8 and full % 8 == 0, "под нагрузкой лучей " .. full)
+	ring({ life = 3, hold = true })
+	Fx.slash({ a = V(0, 1, 0), b = V(5, 1, 0), width = 1, color = WHITE, life = 3 })
+	step(0.1)
+	check(Fx.count() == full, "обычный эффект занял запас главных сигналов")
+	Fx.swirl({ cf = CFrame.new(), r = 5, color = WHITE, life = 3, main = true })
+	ring({ life = 3, hold = true, main = true })
+	step(0.1)
+	check(Fx.count() == full + 9, "главный сигнал не виден под нагрузкой: лучей " .. Fx.count() .. " вместо " .. full + 9)
+	step(0.5)
+	check(Fx.count() == 9 + 8 + 2, "лучи освободились, а эффект не появился: " .. Fx.count() .. " вместо 19")
+	clean("перегрузка")
+	-- короткий мазок прождал почти всю жизнь: не вспыхивает под конец
+	for _ = 1, 80 do
+		ring({ life = 0.5 })
+	end
+	step(0.1)
+	ring({ life = 0.6 })
+	step(0.42)
+	check(Fx.count() == 0, "мазок начался, когда уже гаснул: " .. Fx.count())
+	clean("опоздавший мазок")
+end
+
 -- 9. Обвал на настоящих местах лагерей: видимая земля выше расчётной и в буграх (снимок сборки 2479c2e).
 -- Безопасный круг залит зелёным над землёй, не шире настоящего, а красное в нём вырезано, детали сервера у игрока спрятаны
 do

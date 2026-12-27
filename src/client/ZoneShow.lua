@@ -58,7 +58,7 @@ function Zone.warn(info, alive)
 	if info.kind == "circle" then
 		local pal = info.puddle and VOID or FIRE
 		local r = info.radius
-		Fx.swirl({ cf = discFrame(info), r = r, color = pal.main, life = LONG, open = 0.45, speed = -150, alpha = r > BIG and 0.35 or 0.6, alive = alive })
+		Fx.swirl({ cf = discFrame(info), r = r, color = pal.main, life = LONG, open = 0.45, speed = -150, alpha = r > BIG and 0.35 or 0.6, alive = alive, main = true })
 		-- листья поднимаются над зоной, пока существо замахивается
 		for i = 0, 5 do
 			Fx.after(i * 0.4, function()
@@ -93,7 +93,7 @@ function Zone.warn(info, alive)
 		for i = 0, 3 do
 			Fx.after(i * 0.45, function()
 				if alive() then
-					Fx.arc({ cf = pivot, r = l * 0.62, y = 0.6, from = -80, to = 80, width = 1.1, color = FIRE.main, core = FIRE.edge, life = 0.6, draw = 0.6, tail = 0.4, chase = 0.95, alpha = 0.75, alive = alive })
+					Fx.arc({ cf = pivot, r = l * 0.62, y = 0.6, from = -80, to = 80, width = 1.1, color = FIRE.main, core = FIRE.edge, life = 0.6, draw = 0.6, tail = 0.4, chase = 0.95, alpha = 0.75, alive = alive, main = true })
 				end
 			end)
 		end
@@ -214,7 +214,7 @@ end
 -- Лужа тьмы: низкий вихрь, героя в нём видно. calm — сколько секунд она ещё не жжёт, life — сколько лежит самое большее
 function Zone.puddle(info, alive, calm, life)
 	local r, c = info.radius, info.center
-	Fx.swirl({ cf = discFrame(info), r = r, color = VOID.edge, life = life, speed = -110, alpha = 0.8, alive = alive })
+	Fx.swirl({ cf = discFrame(info), r = r, color = VOID.edge, life = life, speed = -110, alpha = 0.8, alive = alive, main = true })
 	Fx.vortex({ center = c, r = r * 0.95, r0 = r * 0.6, h = 2.6, life = life, delay = calm, pal = VOID, bands = 4, width = 0.7, alpha = 0.6, alive = alive })
 end
 
@@ -231,7 +231,7 @@ function Zone.safe(info, alive, life)
 		end
 	end
 	table.insert(safes, s)
-	Fx.swirl({ cf = discFrame(info), r = info.radius, color = SAFE.edge, life = life, speed = 70, alpha = 0.7, alive = alive })
+	Fx.swirl({ cf = discFrame(info), r = info.radius, color = SAFE.edge, life = life, speed = 70, alpha = 0.7, alive = alive, main = true })
 	Fx.aegis({ center = info.center, r = info.radius, pal = SAFE, life = life, alive = alive })
 	return function() -- круг убран: шипы обвала вырастут в этот же миг, поэтому место помним ещё чуть-чуть
 		s.untilT = os.clock() + 0.6

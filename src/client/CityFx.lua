@@ -334,7 +334,7 @@ local function wave(model, center, turn)
 	for g = 0, R.GAPS - 1 do
 		local a0, span = math.rad(turn) + g * step + open, step - 2 * open
 		for i, line in ipairs({ { 1.8, HOT, 0.5 }, { 0.8, FIRE, 1.1 } }) do
-			Fx.stroke({ n = Fx.isLite() and 5 or 9, flat = true, draw = 0.001, tail = 2, width = line[1], color = line[2], core = i == 1 and rgb(255, 250, 235) or nil, life = life,
+			Fx.stroke({ n = Fx.isLite() and 5 or 9, flat = true, draw = 0.001, tail = 2, width = line[1], color = line[2], core = i == 1 and rgb(255, 250, 235) or nil, life = life, main = i == 1,
 				f = function(s, k)
 					local a, r = a0 + s * span, R.wave(k * life)
 					return center + V(math.sin(a) * r, line[3], -math.cos(a) * r), V(math.cos(a), 0, math.sin(a)) * (r * span)
