@@ -125,6 +125,22 @@ do
 	check(d.currencies.seals == Schema.Currencies.seals.max, "баланс на потолке")
 end
 
+-- Инвентарь: у каждой платной награды есть своя карточка, и достаётся именно то, что на ней показано
+for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+	local d, taken = Schema.defaults(), 0
+	d.currencies.seals = 5000
+	while MatchRewards.nextPaid(d) do
+		local c, item = MatchRewards.nextCard(d, race)
+		if not check(c ~= nil and not (d.unlocks[c.kind] or {})[c.id], "карточка следующей награды ещё закрыта") and not c then
+			break
+		end
+		MatchRewards.claim(d, item.id, race)
+		check((d.unlocks[c.kind] or {})[c.id] == true, "взято то, что на карточке: " .. c.name)
+		taken += 1
+	end
+	check(taken == 8 and MatchRewards.nextCard(d, race) == nil, "за печати взяты все 8 наград, взято " .. taken)
+end
+
 -- Коллекция: что надето
 do
 	local d = fresh()

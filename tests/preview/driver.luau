@@ -8493,9 +8493,33 @@ if SCENARIO == "ui" then
 		end
 		inside(find("Collection", "Close"), "закрытие инвентаря")
 		finger(find("Collection", "Close"), "закрытие инвентаря", 44)
-		inside(find("Collection", "BuyNext"), "«Взять» следующую награду в инвентаре")
-		finger(find("Collection", "BuyNext"), "«Взять» следующую награду в инвентаре", 38)
-		apart({ { find("Collection", "BuyNext"), "«Взять» в инвентаре" }, { find("Collection", "Close"), "закрытие инвентаря" } })
+		-- следующая награда берётся со своей карточки: окно открылось на её разделе, запрос уходит серверу один раз
+		do
+			local card = find("Collection", "Tile_banner_Kingdom")
+			if not shown(card) or not card.NextTag.Visible or not find("Collection", "Tab_banners").ClaimMark.Visible then
+				bad("следующая награда не помечена на своей карточке")
+			end
+			if card.PriceBox.PriceText.Text ~= "Взять 140" then
+				bad("на карточке следующей награды: " .. card.PriceBox.PriceText.Text)
+			end
+			local claim, asked, number = profileRemotes.ClaimReward, {}, nil
+			rawset(claim, "FireServer", function(_, id, request)
+				number = request
+				table.insert(asked, id)
+			end)
+			find("Collection", "Tile_banner_Temple").Activated:__fire()
+			if #asked ~= 0 or not string.find(find("Collection", "Foot").Text, "по порядку", 1, true) then
+				bad("награда не по очереди: нет подсказки")
+			end
+			textFits(find("Collection", "Foot"), "подсказка о порядке наград")
+			card.Activated:__fire()
+			card.Activated:__fire()
+			if #asked ~= 1 or asked[1] ~= "banner_1" then
+				bad("«Взять» на карточке: запросов " .. #asked)
+			end
+			rawset(claim, "FireServer", nil)
+			profileRemotes.MatchReward.OnClientEvent:__fire({ claim = true, ok = false, text = "Не хватает печатей.", item = "banner_1", request = number })
+		end
 		for _, id in ipairs({ "badges", "swords", "army", "emotes", "boosts", "banners" }) do
 			local tab = find("Collection", "Tab_" .. id)
 			tab.Activated:__fire()

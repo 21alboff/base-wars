@@ -383,7 +383,7 @@ item({
 		return { key = "storage" .. rank, name = "Склад на " .. hours .. " часов",
 			note = string.format("Монеты замков копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
 			price = Economy.StoragePrice[rank], robux = Economy.StorageRobux[rank],
-			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Сначала поставьте лесопилку или каменоломню" or nil }
+			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Нужна лесопилка или каменоломня" or nil }
 	end,
 	give = function(data, now)
 		settle(data, now)

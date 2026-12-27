@@ -33,11 +33,18 @@ local SHOTS = {
 	Banner = { w = 5, h = 8.4, y = 9.6, swing = 20 }, -- полотнище и навершие, без нижней половины древка
 	Sword = { w = 6.2, h = 5.2, y = 0 },
 	Parade = { w = 4, h = SOLDIER * 1.1, y = SOLDIER * 0.9, tilt = 4 }, -- по пояс: виден флажок,
+	Dummy = { w = 4.6, h = 8.6, y = 4.3, tilt = 6 },
 	wave = { w = 5, h = 6.2, y = 0.4 },
 	bow = { w = 5, h = 6.2, y = 0, turn = 40 },
 }
 local function shotOf(key)
 	return SHOTS[key] or SHOTS[string.match(key, "^Reward_(Banner)_") or string.match(key, "^(Sword)_")] or SHOTS.Reward_Badge
+end
+
+-- Какой моделью показать предмет из MatchRewards.Collection
+local BY_TRACK = { badge_rookie = "Reward_Badge", frame_guard = "Reward_FrameGuard", frame_veteran = "Reward_FrameVeteran", parade = "Parade" }
+function ItemStage.keyOf(c)
+	return c.slot == "banner" and "Reward_Banner_" .. c.id or c.slot == "sword" and "Sword_" .. c.id or c.slot == "emote" and c.id or BY_TRACK[c.track]
 end
 
 local ARM = { RightUpperArm = true, RightLowerArm = true, RightHand = true, ["Right Arm"] = true }
@@ -148,6 +155,10 @@ function ItemStage.new(parent, key, icon, props)
 				return
 			end
 			model = t:Clone()
+			local box = model:GetAttribute("Box")
+			if box then
+				shot = { w = math.max(box.X, box.Z), h = box.Y * 1.1, y = box.Y / 2, tilt = 12 } -- постройка: виден и двор перед ней
+			end
 			if key == "Parade" then
 				local st, args = { model = model, root = model.PrimaryPart }, {}
 				local kind = model:GetAttribute("Kind")

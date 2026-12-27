@@ -1,15 +1,15 @@
 {
  "comment": "Предметы окна «Инвентарь»: лепит collection_blender.py, без Meshy, Tripo и кредитов. Загрузка: hdcloud.py upload tools/hdcloud/collection.json --out ПАПКА",
  "items": [
-  {"name": "Reward_Stone", "yaw": 180},
-  {"name": "Reward_Elixir", "yaw": 180},
-  {"name": "Reward_Power", "yaw": 180},
-  {"name": "Reward_Badge", "yaw": 180},
-  {"name": "Reward_FrameGuard", "yaw": 180},
-  {"name": "Reward_FrameVeteran", "yaw": 180},
-  {"name": "Reward_Banner_Kingdom", "yaw": 180},
-  {"name": "Reward_Banner_Midnight", "yaw": 180},
-  {"name": "Reward_Banner_Temple", "yaw": 180},
-  {"name": "Reward_Banner_Pirates", "yaw": 180}
+  {"name": "Reward_Stone"},
+  {"name": "Reward_Elixir"},
+  {"name": "Reward_Power"},
+  {"name": "Reward_Badge"},
+  {"name": "Reward_FrameGuard"},
+  {"name": "Reward_FrameVeteran"},
+  {"name": "Reward_Banner_Kingdom"},
+  {"name": "Reward_Banner_Midnight"},
+  {"name": "Reward_Banner_Temple"},
+  {"name": "Reward_Banner_Pirates"}
  ]
 }
