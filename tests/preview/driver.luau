@@ -8416,8 +8416,39 @@ if SCENARIO == "ui" then
 				quest("done", 2)
 				heartbeat:__fire(1)
 			end
+			-- всё построено или полон склад другой базы: карточка зовёт собрать доход и называет остров
+			for _, c in ipairs({ { "Kingdom", "Остров Королевства: склад полон" }, { "Pirates", "Остров пиратов: склад полон" } }) do
+				quest("done", 2, nil, 3, nil, true)
+				fakeProfile.base.owned, fakeProfile.base.race = { Pirates = true }, "Kingdom"
+				fakeProfile.base.quests = { Kingdom = "done", Pirates = "done" }
+				for _, p in ipairs(require("HomeWorlds").get("Kingdom").plots) do
+					fakeProfile.base.built["Kingdom." .. p.id] = true
+				end
+				fakeProfile.base.castles[c[1]] = { coins = 3, bank = 100000, since = 0, extra = 0, sawmill = true, quarry = true }
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				lobbyCard("полный склад " .. c[1], {})
+				if not string.find(find("HomeQuestCard", "StepText").Text, c[2], 1, true) then
+					bad("полный склад " .. c[1] .. ": «" .. find("HomeQuestCard", "StepText").Text .. "»")
+				end
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
+				page("разговор с управляющим, полный склад")
+			end
+			quest("done", 2)
+			-- опоздавшее сообщение: игрок уже не в замке, окно не открывается
+			for _, kind in ipairs({ "contract", "keys", "desk", "questDone" }) do
+				find("HomeQuest", "Window").Visible = false
+				Request.OnClientEvent:__fire({ popup = { kind = kind } })
+				if find("HomeQuest", "Window").Visible then
+					bad("окно замка открылось не в замке: " .. kind)
+				end
+			end
+			localPlayer:SetAttribute("InHomeBase", true)
+			localPlayer:SetAttribute("HomeOrigin", CFrame.new(0, 12, -1800))
 			for _, kind in ipairs({ "contract", "keys", "desk", "questDone" }) do
 				Request.OnClientEvent:__fire({ popup = { kind = kind } })
+				if pg:FindFirstChild("HomeTour") and pg.HomeTour.Enabled then
+					find("HomeTour", "Skip").Activated:__fire() -- после облёта открывается последнее окно
+				end
 				page("окно " .. kind)
 			end
 			fakeProfile.base.built = { ["Kingdom.mill"] = true } -- обмен открыт

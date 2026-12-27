@@ -744,13 +744,15 @@ end
 
 local function refresh()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
-	local inside = state and state.inside
+	-- где игрок, говорит атрибут, а сообщение сервера только чей это замок: оно может прийти раньше или позже
+	local home = player:GetAttribute("InHomeBase") == true
+	local inside = home and state ~= nil and state.inside == true
 	-- в комнате матча (отдельный сервер одного боя) своей базы нет: на базу ходят из лобби
-	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
+	enterButton.Visible = not home and not inMatch and player:GetAttribute("InTrials") == nil
 		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyCollection.Visible = enterButton.Visible
-	barButton.Visible = inside == true and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)
-	lobbyButton.Visible = barButton.Visible
+	barButton.Visible = inside and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)
+	lobbyButton.Visible = home and player:GetAttribute("HomeBusy") == nil
 	if not inside then
 		editor.Visible = false
 	end
@@ -814,6 +816,7 @@ RequestEvent.OnClientEvent:Connect(function(s)
 end)
 player:GetAttributeChangedSignal("MatchSide"):Connect(refresh)
 player:GetAttributeChangedSignal("InTrials"):Connect(refresh)
+player:GetAttributeChangedSignal("InHomeBase"):Connect(refresh)
 player:GetAttributeChangedSignal("HomeBusy"):Connect(refresh)
 refresh()
 send("hello")

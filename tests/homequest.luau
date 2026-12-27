@@ -94,7 +94,10 @@ do
 	g = goal({}, 72, 0)
 	check(g.hours == 8 and g.fill == nil, "ровно полный склад")
 	check(goal({}, 120, 48).kind == "build" and goal({ a = true }, 120, 0).plot.id == "b", "монет хватает, потом следующее")
-	check(goal({ a = true, b = true }, 0, 0) == nil, "всё построено")
+	check(goal({ a = true, b = true }, 0, 0) == nil and goal({ a = true, b = true }, 0, 47) == nil, "всё построено")
+	g = goal({ a = true, b = true }, 5, 48)
+	check(g.kind == "collect" and g.full and g.plot == nil and g.stored == 48, "всё построено, склад полон")
+	check(goal({}, 0, 48).full and not goal({}, 0, 24).full, "полный склад")
 end
 local bare = Schema.migrate({ version = 1 })
 check(Quest.isOpen(bare, "Kingdom"), "очень старый профиль без базы тоже открыт")
