@@ -72,6 +72,7 @@ local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с за
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local ArcBar = require(script.Parent:WaitForChild("ArcBar")) -- полоска дугой
 local LevelOrb = require(script.Parent:WaitForChild("LevelOrb")) -- круг уровня с дугой опыта
+local HintTip = require(script.Parent:WaitForChild("HintTip")) -- всплывающие описания
 local UpgradeWindow = require(script.Parent:WaitForChild("UpgradeWindow")) -- окно уточнения прокачки
 local SkillFilm = require(script.Parent:WaitForChild("SkillFilm")) -- живой показ способности
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
@@ -425,9 +426,6 @@ local function refreshSlots()
 			ui.stroke.Transparency = 1 -- обводки нет: круг и так отделён от поля (просьба ilias: меньше лишнего)
 		end
 		ui.rank.Visible = ui.rank.Text ~= ""
-		-- подпись под курсором: название и цена
-		local cost = not (form and form[slot]) and sk and slot ~= "E" and Levels.costText(className(), slot) or nil
-		ui.tip = r <= 0 and "Откроется на " .. HC.unlock[slot] .. " уровне" or ui.name.Text .. (cost and "  ·  " .. cost or "")
 	end
 end
 
@@ -513,35 +511,35 @@ local function useSlot(slot, input)
 	SkillEvent:FireServer("use", slot, aimPoint(input))
 end
 
--- Компьютер: навели на способность — над панелью её название и цена
-local slotTip = make("TextLabel", { Name = "SlotTip", AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(200, 26), BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.25, BorderSizePixel = 0,
-	Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 11 }, gui)
-slotTip:SetAttribute("ThemeRole", "deco")
-pill(slotTip)
-local tipSlot = nil
+local function metaOf(slot, sk)
+	if slot == "E" then
+		return "Работает сама"
+	end
+	local cost = Levels.costText(className(), slot)
+	return string.format("%sперезарядка %d с", cost and cost .. " · " or "", Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
+end
+-- Описание способности: наведение на компьютере, удержание на сенсорном экране (касание её применяет)
+local function aboutSkill(slot)
+	local sk, r, v = slotInfo(slot)
+	local form = formNow()
+	if form and form[slot] then
+		return form[slot].name, "Способность облика. Перезарядка " .. (form[slot].cooldown or form[slot].after) .. " с."
+	elseif r <= 0 then
+		return "Закрытая способность", "Откроется на " .. HC.unlock[slot] .. " уровне героя."
+	elseif not sk then
+		return "Способность не выбрана", "Нажмите на круг уровня и выберите её."
+	end
+	return sk.name, Config.SkillInfo[className()][slot][v] .. "\n" .. metaOf(slot, sk)
+end
 for _, slot in ipairs(SLOTS) do
-	local ui = slotUi[slot]
-	ui.button.MouseEnter:Connect(function()
-		if iconMode or not ui.tip or not bar.Visible then
-			return
-		end
-		tipSlot = slot
-		local p = UiFit.heroPanel(gui)
-		slotTip.Text = ui.tip
-		slotTip.Size = UDim2.fromOffset((utf8.len(ui.tip) or 20) * 8.4 + 24, 26)
-		slotTip.Position = UDim2.new(0.5, bar.Position.X.Offset + ui.button.Position.X.Offset + ui.button.Size.X.Offset / 2, 1, math.floor(p.y - 8))
-		slotTip.Visible = true
-	end)
-	ui.button.MouseLeave:Connect(function()
-		if tipSlot == slot then
-			tipSlot, slotTip.Visible = nil, false
-		end
-	end)
+	slotUi[slot].tip = HintTip.attach(slotUi[slot].button, function()
+		return aboutSkill(slot)
+	end, { hold = true, panel = true })
 end
 for _, slot in ipairs(SLOTS) do
 	slotUi[slot].button.Activated:Connect(function(input)
 		-- палец автоатаки («Удар» зажат и водит камеру) проезжает по умениям — они не срабатывают
-		if UiFit.isGestureInput(input) then
+		if slotUi[slot].tip.held() or UiFit.isGestureInput(input) then
 			return
 		end
 		useSlot(slot, input)
@@ -701,13 +699,6 @@ local function demoOf(slot)
 	local v = slot and chosen(slot)
 	return v and string.format("%s.%s.%s", className(), slot, v) or "strike." .. className()
 end
-local function metaOf(slot, sk)
-	if slot == "E" then
-		return "Работает сама"
-	end
-	local cost = Levels.costText(className(), slot)
-	return string.format("%sперезарядка %d с", cost and cost .. " · " or "", Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
-end
 -- Матч для окон прокачки: пока карта строится или идёт заставка (ArenaWait), выбирать рано
 local function fighting()
 	return player:GetAttribute("MatchSide") ~= nil and not player:GetAttribute("ArenaWait")
@@ -789,32 +780,6 @@ for i = 1, 4 do -- три усиления и пассивная
 	u.icon = Theme.picture(u.button, "UpIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.8), ZIndex = 12 })
 	heroUps[i] = u
 end
--- подсказка над шаром: что сделать или сколько осталось до уровня
-local orbTip = make("TextLabel", { Name = "OrbTip", AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.4, BorderSizePixel = 0, Font = Enum.Font.GothamBold,
-	TextSize = 13, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 12 }, gui)
-orbTip:SetAttribute("ThemeRole", "deco")
-make("UICorner", { CornerRadius = UDim.new(0, 14) }, orbTip)
-local tipLeft, tipClock = 0, 0 -- сколько секунд подсказке ещё быть на экране
-local function tell(text, seconds)
-	orbTip.Text, orbTip.Visible, tipLeft = text, true, seconds
-end
-local function hideTip()
-	orbTip.Visible, tipLeft = false, 0
-end
--- Пока идёт выбор армии или открыта лавка, шар не нажать: подсказка прячется и ждёт (отчёт dot 376)
-local function stepTip(now)
-	local dt = now - tipClock
-	tipClock = now
-	if tipLeft <= 0 then
-		return
-	end
-	local blocked = player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen")
-	if not blocked then
-		tipLeft -= dt
-	end
-	orbTip.Visible = not blocked and tipLeft > 0
-end
-
 local UP_SIZE = 50
 local placeUps -- место кружков и подсказки, задаёт раскладка
 local window
@@ -841,7 +806,7 @@ local function openTarget(key)
 		confirm = first and "Выбрать" or "Прокачать",
 		must = first,
 	})
-	hideTip()
+	HintTip.hide(levelFrame)
 end
 
 local function showLit()
@@ -870,14 +835,11 @@ local function setLit(on)
 	lit = on and #targets > 0
 	litUntil = os.clock() + LIT_TIME
 	if lit then
-		tell("Выберите, что прокачать", LIT_TIME)
 		for _, t in ipairs(targets) do
 			for _, o in ipairs(t.options) do
 				SkillFilm.load(o.demo) -- игрок нажал на шар: показы загружаются до открытия окна, а не весь матч заранее
 			end
 		end
-	else
-		hideTip()
 	end
 	showLit()
 end
@@ -909,7 +871,6 @@ window = UpgradeWindow.new(modal, {
 	end,
 })
 
-local reminded = 0
 refreshPick = function()
 	local classStep = refreshClassPick()
 	-- ответа сервера ещё нет: то, что только что взяли, второй раз не предлагаем
@@ -963,11 +924,22 @@ refreshPick = function()
 	else
 		showLit()
 	end
-	if pendingCount > before and not (first and first.fresh) and reminded < 3 and not lit then
-		reminded += 1
-		tell(isTouch() and "Новый уровень! Коснитесь круга" or "Новый уровень! Нажмите на круг или C", 6)
-	end
 end
+
+-- Описание круга уровня: сколько до следующего, а на сенсорном экране и пассивная — её больше нигде не видно
+local function aboutLevel()
+	local _, _, _, cur, need = XpShow.bar()
+	local lines = { cur and string.format("До уровня %d: %d опыта. Опыт дают звери в лагерях.", level() + 1, need - cur) or "Это наивысший уровень." }
+	if pendingCount > 0 then
+		table.insert(lines, 1, "Есть что прокачать: нажмите.")
+	end
+	local passive, _, v = slotInfo("E")
+	if iconMode and passive then
+		table.insert(lines, "Пассивная «" .. passive.name .. "»: " .. Config.SkillInfo[className()].E[v])
+	end
+	return "Уровень " .. level() .. ", " .. Levels.weaponName(level(), player:GetAttribute("HeroClass")), table.concat(lines, "\n")
+end
+HintTip.attach(levelFrame, aboutLevel, { mouse = true, panel = true })
 
 local function pressOrb()
 	if window.frame.Visible or not fighting() or player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen") then
@@ -977,9 +949,12 @@ local function pressOrb()
 		setLit(not lit)
 		return
 	end
-	local _, _, _, cur, need = XpShow.bar()
-	local passive = iconMode and slotInfo("E") -- на сенсорном экране пассивную больше нигде не видно
-	tell((passive and "Пассивно: " .. passive.name or Levels.weaponName(level(), player:GetAttribute("HeroClass"))) .. "\n" .. (cur and string.format("До уровня %d: %d опыта", level() + 1, need - cur) or "Наивысший уровень"), 3)
+	if HintTip.isAt(levelFrame) then
+		HintTip.hide(levelFrame)
+	else
+		local head, note = aboutLevel()
+		HintTip.show(levelFrame, head, note, 5)
+	end
 end
 openPick = function(slot)
 	if targetOf(slot) and not window.frame.Visible and not player:GetAttribute("ArmyChoosing") and not player:GetAttribute("ShopOpen") then
@@ -1054,7 +1029,6 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
-	stepTip(now)
 	if not lit then
 		return
 	end
@@ -1346,8 +1320,6 @@ local function orbPlace(sx, x, y, d)
 				u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
 				u.button.Position = UDim2.new(sx, right - k % cols * step, 1, y - k // cols * step)
 			end
-			orbTip.Size = UDim2.fromOffset(170, 38)
-			orbTip.Position = UDim2.new(sx, right, 1, count > 0 and y - ((count - 1) // cols + 1) * step or -6)
 			return
 		end
 		local top = y - d - 14
@@ -1357,8 +1329,6 @@ local function orbPlace(sx, x, y, d)
 			u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
 			u.button.Position = UDim2.new(sx, left + UP_SIZE + (i - 1) * step, 1, top)
 		end
-		orbTip.Size = UDim2.fromOffset(190, 38)
-		orbTip.Position = UDim2.new(sx, left + 190, 1, count > 0 and top - UP_SIZE - 8 or top)
 	end
 	showLit()
 end
@@ -1435,7 +1405,6 @@ UiFit.onResize(gui, function()
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end
 	iconMode = touch
-	slotTip.Visible = false
 	slotShape(touch)
 	placeBars()
 	if not touch then
@@ -1546,8 +1515,7 @@ refreshAll()
 local function showLevel()
 	levelFrame.Visible = fighting()
 	if not levelFrame.Visible then
-		reminded, sentAt, again = 0, -math.huge, false
-		hideTip()
+		sentAt, again = -math.huge, false
 		setLit(false)
 	end
 end
@@ -1575,7 +1543,6 @@ local function shelve()
 		opened = nil
 		window.close()
 		setLit(false)
-		tell("Выбор ждёт в круге уровня", 5)
 	end
 end
 workspace:GetAttributeChangedSignal("BattleTurn"):Connect(shelve)

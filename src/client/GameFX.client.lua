@@ -22,7 +22,6 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
-local Theme = require(script.Parent:WaitForChild("Theme"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
@@ -247,26 +246,7 @@ end
 ------------------------------------------------------------------
 -- 1. Золото в казну
 ------------------------------------------------------------------
--- Полоса казны в интерфейсе матча: ищем по надписи «Казна …», чтобы не трогать чужой скрипт
-local bar = nil
-local function findBar()
-	if bar and bar.Parent and bar:IsDescendantOf(playerGui) then
-		return bar
-	end
-	bar = nil
-	local ui = playerGui:FindFirstChild("BattleUI")
-	if not ui then
-		return nil
-	end
-	for _, d in ipairs(ui:GetDescendants()) do
-		if d:IsA("TextLabel") and string.sub(d.Text, 1, #"Казна") == "Казна" and d.Parent:IsA("Frame") then
-			bar = d.Parent
-			return bar
-		end
-	end
-	return nil
-end
-
+-- Полоса казны в интерфейсе матча (DraftUI): в панели армии, а на телефоне — круг уровня армии
 local function barVisible(b)
 	local g = b
 	while g and g:IsA("GuiObject") do
@@ -278,24 +258,17 @@ local function barVisible(b)
 	return true
 end
 
--- Куда летят монеты: полоса казны в панели армии, а на телефоне, где панели нет, — тонкая строка хода
--- (в ней «казна N/M»). Возвращает рамку, долю заливки и признак «это строка».
+-- Куда летят монеты: рамка, доля заливки и признак «это круг»
 local function coinTarget()
-	local b = findBar()
-	if b and barVisible(b) then
-		local fill = 0
-		for _, f in ipairs(b:GetChildren()) do
-			if f:IsA("Frame") then
-				fill = f.Size.X.Scale
-				break
-			end
-		end
-		return b, fill, false
-	end
 	local ui = playerGui:FindFirstChild("BattleUI")
-	local header = ui and ui:FindFirstChild("Header")
-	if header and header:IsA("GuiObject") and barVisible(header) then
-		return header, 0.5, true
+	local panel = ui and ui:FindFirstChild("ArmyPanel")
+	local b = panel and panel:FindFirstChild("ArmyXp")
+	if b and barVisible(b) then
+		return b, b.Now.Size.X.Scale, false
+	end
+	local orb = ui and ui:FindFirstChild("ArmyOrb")
+	if orb and barVisible(orb) then
+		return orb, 0.5, true
 	end
 	return nil
 end
@@ -347,14 +320,14 @@ counterScale.Parent = counter
 local counterSum, counterUntil = 0, 0
 
 local function bumpCounter(amount)
-	local b, _, isLine = coinTarget()
+	local b, _, phone = coinTarget()
 	if not b then
 		return
 	end
 	counterSum += amount
 	counterUntil = os.clock() + 1.5
-	local _, size = barRect(b)
-	local x, y, w = UiFit.depositPlace(b:FindFirstAncestorOfClass("ScreenGui"), isLine and size.X or 0)
+	local ui = b:FindFirstAncestorOfClass("ScreenGui")
+	local x, y, w = UiFit.depositPlace(ui, phone and ui.Header.AbsoluteSize.X or 0)
 	if not x then
 		counter.Visible = false -- плашка раскрыта сообщением: число в казне и так видно в ней
 		return
@@ -496,90 +469,6 @@ local function flashScreen(color, from)
 	TweenService:Create(screenFlash, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 end
 
--- Телефон: плашка под очками армий, в стиле ряда магазина: картинка решения, уровень и само решение
-local function phonePlate(holder, title, sub, color, icon)
-	holder.BackgroundColor3, holder.BackgroundTransparency, holder.BorderSizePixel = Color3.fromRGB(11, 15, 18), 0.4, 0
-	holder:SetAttribute("ThemeRole", "deco")
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = holder
-	local pic = Theme.picture(holder, "Icon", icon, 28, UDim2.new(0, 5, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
-	local out = { holder, pic }
-	for i, text in ipairs({ title, sub }) do
-		local l = Instance.new("TextLabel")
-		l.Name = i == 1 and "Title" or "Decision"
-		l.BackgroundTransparency = 1
-		l.Font, l.TextSize, l.Text = Enum.Font.GothamBold, i == 1 and 13 or 11, text
-		l.TextColor3 = i == 1 and color or Color3.fromRGB(236, 238, 240)
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		l.Position, l.Size = UDim2.fromOffset(38, not sub and 0 or i == 1 and 3 or 18), UDim2.new(1, -42, 0, not sub and 36 or i == 1 and 16 or 14)
-		l.Parent = holder
-		table.insert(out, l)
-	end
-	return out
-end
-
--- Надпись по центру сверху: вылетает крупной, держится и тает. Она одна: новая убирает прежнюю (два уровня подряд)
-local dropBanner = nil
-local function banner(title, sub, color, hold, big, icon)
-	if dropBanner then
-		dropBanner()
-	end
-	local holder = Instance.new("Frame")
-	holder.BackgroundTransparency = 1
-	holder.Name = big and "ArmyUp" or "EnemyArmy"
-	holder.AnchorPoint = Vector2.new(0.5, 0) -- вылетает крупной и растёт вниз, не на верхнюю плашку
-	local x, top, w, h, from = UiFit.bannerPlace(gui, big)
-	holder.Position, holder.Size = UDim2.fromOffset(x, top), UDim2.fromOffset(w, h)
-	holder.Parent = gui
-	local scale = Instance.new("UIScale")
-	scale.Scale = from
-	scale.Parent = holder
-	local parts = nil -- что тает в конце
-	if UiFit.compact(gui) then
-		parts = phonePlate(holder, title, sub, color, icon)
-	else
-		local t = textLabel(title, UDim2.new(1, 0, big and 0.62 or 1, 0), color)
-		t.Position = UDim2.fromScale(0.5, big and 0.31 or 0.5)
-		t.Parent = holder
-		parts = { t }
-		if sub and big then
-			local s = textLabel(sub, UDim2.new(0.9, 0, 0.34, 0), Color3.fromRGB(255, 250, 235))
-			s.Font = Enum.Font.GothamBold
-			s.Position = UDim2.fromScale(0.5, 0.8)
-			s.Parent = holder
-			parts[2] = s
-		end
-	end
-	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	-- в тот же миг приходит новость, и плашка хода под неё подрастает: надпись уступает место, а обратно не прыгает
-	local follow = RunService.RenderStepped:Connect(function()
-		local _, now = UiFit.bannerPlace(gui, big)
-		if holder.Parent and now > top then
-			top = now
-			holder.Position = UDim2.fromOffset(x, top)
-		end
-	end)
-	local function drop()
-		follow:Disconnect()
-		holder:Destroy()
-	end
-	dropBanner = drop
-	task.delay(hold, function()
-		if dropBanner ~= drop then
-			return -- её уже сменила другая
-		end
-		-- dropBanner остаётся: новая надпись убирает и ту, что ещё тает (отчёт dot 387); у снятой надписи он безвреден
-		follow:Disconnect()
-		local info = TweenInfo.new(0.5)
-		for _, l in ipairs(parts) do
-			local goal = l:IsA("TextLabel") and { TextTransparency = 1, TextStrokeTransparency = 1 } or l:IsA("ImageLabel") and { ImageTransparency = 1 } or { BackgroundTransparency = 1 }
-			TweenService:Create(l, info, goal):Play()
-		end
-		Debris:AddItem(holder, 0.6)
-	end)
-end
-
 -- Столб света и кольцо: видно издалека и на 6 кадрах в секунду
 local partsFolder = Instance.new("Folder")
 partsFolder.Name = "GameFXParts"
@@ -624,17 +513,9 @@ local function playPing()
 	-- звук роста армии играет скрипт Audio (Shared.SoundBank.ArmyUp), чтобы не звучало два сигнала
 end
 
-local function optionName(level, pick)
-	local lv = Config.Army and Config.Army.levels and Config.Army.levels[level]
-	local opt = lv and lv.options and pick and lv.options[pick]
-	return opt and opt.name, opt and opt.icon
-end
-
-local function celebrateArmy(level, pickName, pickIcon)
-	local small = UiFit.compact(gui)
-	flashScreen(Color3.fromRGB(255, 214, 110), small and 0.8 or 0.45)
-	-- без процента силы: проценты ilias отверг, а новых бойцов называет новость, когда они выйдут
-	banner(small and "Армия: " .. level .. " уровень" or "АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and (small and pickName or "Решение: " .. pickName), GOLD, small and 4 or 2.2, true, pickIcon or "army")
+local function celebrateArmy()
+	-- надписи нет: новый уровень показывает сам круг или панель армии (DraftUI, просьба ilias 27.12.2026)
+	flashScreen(Color3.fromRGB(255, 214, 110), 0.8)
 	playPing()
 	local chest = treasuryChest()
 	if chest then
@@ -652,27 +533,7 @@ local function celebrateArmy(level, pickName, pickIcon)
 	end
 end
 
-local function warnEnemyArmy(level)
-	flashScreen(Color3.fromRGB(200, 40, 30), 0.8)
-	local small = UiFit.compact(gui)
-	banner(small and "Армия врага" or "Армия врага: " .. level .. " уровень", small and level .. " уровень" or nil, Color3.fromRGB(255, 110, 90), small and 3 or 1.8, false, "army")
-end
-
 local matchId, myLevel, enemyLevel = nil, nil, nil
--- Надпись об армии врага ждёт, пока догорит праздник своей: ownUntil — до какого времени он идёт
-local ownUntil, enemyWaits = 0, nil
-local function showEnemyArmy(ticket)
-	if ticket ~= enemyWaits then
-		return -- матч кончился или сменился
-	end
-	local left = ownUntil - os.clock()
-	if left > 0 then
-		task.delay(left, showEnemyArmy, ticket)
-		return
-	end
-	enemyWaits = nil
-	warnEnemyArmy(enemyLevel)
-end
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
 		return
@@ -683,26 +544,18 @@ StateEvent.OnClientEvent:Connect(function(s)
 		myLevel = s.army and s.army.level
 		enemyLevel = s.enemyArmyLevel
 		counterSum = 0
-		ownUntil, enemyWaits = 0, nil
 		return
 	end
 	local a = s.army
 	if a and type(a.level) == "number" then
 		if myLevel and a.level > myLevel then
-			ownUntil = os.clock() + (UiFit.compact(gui) and 4.4 or 2.6)
-			-- решение берём из строки выборов: таблица picks доходит не всегда, а свой голос в споре мог проиграть (отчёт dot 374)
-			local pick = type(a.pickLine) == "string" and tonumber(string.sub(a.pickLine, a.level - 1, a.level - 1)) or nil
-			celebrateArmy(a.level, optionName(a.level, pick))
+			celebrateArmy()
 		end
 		myLevel = a.level
 	end
 	if type(s.enemyArmyLevel) == "number" then
 		if enemyLevel and s.enemyArmyLevel > enemyLevel then
-			enemyLevel = s.enemyArmyLevel
-			if not enemyWaits then -- уже ждёт: покажет самый свежий уровень
-				enemyWaits = {}
-				showEnemyArmy(enemyWaits)
-			end
+			flashScreen(Color3.fromRGB(200, 40, 30), 0.85)
 		end
 		enemyLevel = s.enemyArmyLevel
 	end

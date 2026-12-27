@@ -3,7 +3,7 @@
 -- прокачки (ArmyAdvice.SCALES). Компьютер и планшет: по бокам от кружка хода, слева наши, справа врага.
 -- Телефон: три значка под мини-картой, под каждым наши очки, черта и очки врага (просьба ilias).
 -- Кто впереди, того число цветное: синее у нас, красное у врага, и чем больше отрыв, тем ярче. Поровну — оба белые.
--- Нажатий не ловит. Создаёт и ставит на место DraftUI, числа считает ArmyAdvice.scales.
+-- Касание или наведение — описание шкалы (HintTip). Создаёт и ставит на место DraftUI, числа считает ArmyAdvice.scales.
 
 local ArmyScore = {}
 
@@ -95,6 +95,31 @@ function ArmyScore.new(gui, Theme, scales)
 		end
 	end
 
+	-- Описания (HintTip): about(i) -> заголовок и текст шкалы i. Полем служит ячейка целиком: значок и числа.
+	-- Ячейка не кнопка: палец сквозь неё достаётся джойстику
+	local cells = {}
+	local function cell(parent, name)
+		local c = plate(parent, name)
+		c.BackgroundTransparency, c.Visible = 1, true
+		return c
+	end
+	for i = 1, #scales do
+		for k = 1, 2 do
+			local c = cell(sides[k], "Cell" .. i)
+			c.Position, c.Size = UDim2.fromOffset(10 + (i - 1) * CELL, 0), UDim2.fromOffset(CELL, H)
+			table.insert(cells, { c, i })
+		end
+		narrow[i].cell = cell(row, "Cell" .. i)
+		table.insert(cells, { narrow[i].cell, i })
+	end
+	function M.hints(HintTip, about)
+		for _, c in ipairs(cells) do
+			HintTip.attach(c[1], function()
+				return about(c[2])
+			end)
+		end
+	end
+
 	-- mode: "wide" — плашки у кружка (place: кружок { d, y }), "row" — значки телефона (place: UiFit.phoneTop().scores), nil — спрятать
 	function M.layout(mode, place)
 		sides[1].Visible, sides[2].Visible, row.Visible = mode == "wide", mode == "wide", mode == "row"
@@ -104,9 +129,10 @@ function ArmyScore.new(gui, Theme, scales)
 			sides[2].Position = UDim2.new(0.5, place.d / 2 + 10, 0, y)
 		elseif mode == "row" then
 			row.Position, row.Size = UDim2.fromOffset(place.x, place.y), UDim2.fromOffset(place.w, place.h)
-			local cell = place.w / #narrow
+			local step = place.w / #narrow
 			for i, c in ipairs(narrow) do
-				local mid = math.floor((i - 0.5) * cell)
+				local mid = math.floor((i - 0.5) * step)
+				c.cell.Position, c.cell.Size = UDim2.fromOffset(mid - 22, 0), UDim2.fromOffset(44, place.h)
 				c.disc.Position = UDim2.fromOffset(mid - 13, 0)
 				c.icon.Position = UDim2.fromOffset(mid - 10, 3)
 				c[1].Position = UDim2.fromOffset(mid - 15, 26)

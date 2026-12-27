@@ -1068,6 +1068,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		lootAt, tip = os.clock(), nil
 		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
 			tipMatch, tipsShown = s.matchId, {}
+			strongTurn = nil -- новый матч начинается с того же хода: срок похода в лагерь считаем заново
 			readyAt, restTurn, campBack = os.clock(), nil, false
 		end
 		-- начался матч: обучение, если игрок просил или ещё не проходил
@@ -1272,14 +1273,6 @@ local function skillWindowOpen()
 	return modal ~= nil and (shownOnScreen(modal:FindFirstChild("Upgrade")) or shownOnScreen(modal:FindFirstChild("Pick")))
 end
 
--- Телефон: над шаром уровня висит его подсказка «Выберите, что прокачать» (SkillsUI). Полоса про карман и советы
--- стоят на том же месте, особенно под раскрытой карточкой урока, и ждут несколько секунд
-local function orbTipShown()
-	local skills = touch and playerGui:FindFirstChild("SkillsUI")
-	local tip = skills and skills:FindFirstChild("OrbTip")
-	return tip and tip.Visible or false
-end
-
 -- Раскрыта плашка хода на телефоне (DraftUI)
 local function headerOpen()
 	local battle = playerGui:FindFirstChild("BattleUI")
@@ -1446,13 +1439,13 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and not choosing and not skillWindowOpen() and not orbTipShown() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
+	if inMatch() and not choosing and not skillWindowOpen() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil then
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
 	-- Советы первых боёв: уроку нечего показать (закончен или ждёт следующего решения армии), окон поверх нет, строка вожака не занимает место полосы
-	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and not orbTipShown() and state ~= nil
+	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
 	nudge = advice or nudge

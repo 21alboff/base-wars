@@ -142,8 +142,7 @@ function UiFit.phoneTop(gui)
 	local cardX = headerX
 	-- под картой ряд магазина и реликвий (ShopUI), под ним очки трёх шкал армии, наши и врага (ArmyScore):
 	-- их не нажимают, поэтому они ближе к джойстику
-	local treasury = { x = 8, y = 6 + mapH + 3, w = mapW, h = 4 } -- казна тонкой полоской под самой картой
-	local shop = { x = 8, y = treasury.y + treasury.h + 4, w = mapW, h = UiFit.PHONE_SHOP_H }
+	local shop = { x = 8, y = 6 + mapH + 5, w = mapW, h = UiFit.PHONE_SHOP_H }
 	local scores = { x = 8, y = shop.y + shop.h + 5, w = mapW, h = 60 }
 	local card = { x = cardX, y = under, w = math.min(300, skillLeft - cardX - 8) }
 	if card.w < 180 then
@@ -151,8 +150,10 @@ function UiFit.phoneTop(gui)
 		-- (кнопка без надписи) — в правом верхнем углу над «Зельем» и «В казну»
 		scores.x, scores.y, scores.w = 212, under + 5, 96
 		shop = { x = a.X - 8 - 100, y = 6, w = 100, h = UiFit.PHONE_SHOP_H }
-		card = { x = 8, y = treasury.y + treasury.h + 4, w = 200 } -- правее стоят очки армий
+		card = { x = 8, y = 6 + mapH + 7, w = 200 } -- правее стоят очки армий
 	end
+	-- уровень армии: золотой круг с дугой казны под очками, правее слово и числа (DraftUI)
+	local army = { x = scores.x, y = scores.y + scores.h + 5, size = 44, w = 124 }
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
 		-- раскрытая по касанию плашка хода: от левого края до кнопок героя, чтобы не лечь на
@@ -161,7 +162,7 @@ function UiFit.phoneTop(gui)
 		under = under,
 		shop = shop,
 		scores = scores,
-		treasury = treasury,
+		army = army,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		-- сообщение боя: пять секунд на месте плашки, до двух строк. На самом узком экране ему нужна вся ширина:
 		-- магазин, который стоит там же, на это время прячется (ShopUI, атрибут BattleNotice)
@@ -402,27 +403,6 @@ function UiFit.depositPlace(gui, headerW)
 		return nil
 	end
 	return x, top.header.y + top.header.h / 2, w
-end
-
--- Место крупной надписи на экране эффектов (GameFX: уровень своей армии — big, армия врага — нет). Она встаёт под верхней
--- плашкой и её строками, а на телефоне — маленькой плашкой слева под очками армий
--- (снимок со сборки b559c3d). skillsLeft — левый край умений на этом экране, если известен.
--- Возвращает середину по X, верх, ширину, высоту и во сколько раз крупнее надпись может вылететь.
-function UiFit.bannerPlace(gui, big)
-	local a, under = areaOf(gui), (UiFit.slotPlace(gui))
-	if not UiFit.compact(gui) then
-		-- справа внизу карта шириной 300: в узком окне надпись уже, чтобы не лечь на неё
-		local w, h = math.min(big and 560 or 360, math.max(a.X - 640, 240)), big and 96 or 44
-		return a.X / 2, math.max(math.floor(a.Y * (big and 0.3 or 0.2) - h / 2), under + 4), w, h, math.min(big and 1.8 or 1.3, a.X / w)
-	end
-	-- телефон: плашка под очками армий, над полем боя ничего не висит (просьба ilias 27.12.2026)
-	local top = UiFit.phoneTop(gui)
-	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
-	local w, x, y = 168, top.scores.x, top.scores.y + top.scores.h + 4
-	if x > w then -- самый узкий экран: очки стоят правее карты, под ними уже способности — плашка слева внизу
-		x, y = 8, a.Y - inset - 40
-	end
-	return x + w / 2, y + inset, w, 36, 1
 end
 
 function UiFit.scaleTo(frame, value)
