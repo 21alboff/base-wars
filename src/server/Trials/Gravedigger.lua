@@ -68,14 +68,67 @@ local function standing(h)
 	return not hum or hum.Health > 0
 end
 
-local function start(m, now, dir, hero, move, tools)
+-- Куда целить: туда, где герой будет через LEAD секунд
+local function ahead(m, hero, move, tools)
+	local p = tools.ahead(m, hero, R.LEAD[move])
+	local d = flat(p - m.root.Position)
+	if move == "slap" and d.Magnitude > 2 then -- лопата падает левее середины: целит ею, а не собой
+		p -= d.Unit:Cross(Vector3.yAxis) * R.SLAP_X
+	end
+	return Vector3.new(p.X, m.floorY + 0.15, p.Z)
+end
+
+local function face(m, dir)
 	local pos = m.root.Position
-	m.attacks += 1
-	m.lastMove, m.move = move, move
-	m.hum:MoveTo(pos)
 	m.root.CFrame = CFrame.lookAt(pos, pos + dir)
 	local floor = Vector3.new(pos.X, m.floorY + 0.15, pos.Z)
-	local ground = CFrame.lookAt(floor, floor + dir)
+	return CFrame.lookAt(floor, floor + dir)
+end
+
+-- Пока замах не дошёл до LOCK, зона идёт за героем; потом замирает и вспыхивает
+local function follow(m, now, hero, tools)
+	local dt = math.clamp(now - (m.aimAt or now), 0, 0.3)
+	m.aimAt = now
+	if m.locked or not m.telegraph then
+		return
+	elseif now >= m.windupUntil - R.LOCK[m.move] then
+		m.locked = true
+		for _, p in ipairs(m.telegraph:GetChildren()) do
+			p.Transparency = 0.15
+		end
+		return
+	elseif hero.player ~= m.aimed then
+		return -- тот, в кого целил, выбыл: зона остаётся на месте
+	end
+	local to = ahead(m, hero, m.move, tools)
+	local dir = flat(to - m.root.Position)
+	if m.move == "pit" then
+		local by = to - m.pitAt
+		m.pitAt = to
+		for _, p in ipairs(m.telegraph:GetChildren()) do
+			p.CFrame += by
+		end
+		tools.show(m, "PitSpot", to)
+	elseif dir.Magnitude > 1 then
+		local look = m.strikeAt.LookVector
+		local turn = math.atan2(look.Z * dir.X - look.X * dir.Z, look:Dot(dir))
+		local most = R.TURN * dt
+		local ground = face(m, CFrame.Angles(0, math.clamp(turn, -most, most), 0) * look)
+		local by = ground * m.strikeAt:Inverse()
+		m.strikeAt = ground
+		for _, p in ipairs(m.telegraph:GetChildren()) do
+			p.CFrame = by * p.CFrame
+		end
+	end
+end
+
+local function start(m, now, dir, hero, move, tools)
+	m.attacks += 1
+	m.lastMove, m.move = move, move
+	m.locked, m.aimAt, m.aimed = false, now, hero.player
+	m.hum:MoveTo(m.root.Position)
+	local aim = flat(ahead(m, hero, move, tools) - m.root.Position)
+	local ground = face(m, move ~= "pit" and aim.Magnitude > 2 and aim.Unit or dir)
 	m.strikeAt = ground
 	if move == "slap" then
 		local len = R.SLAP_FAR - R.SLAP_NEAR + 2 * R.TOUCH -- рисуем там, где бьёт
@@ -83,7 +136,7 @@ local function start(m, now, dir, hero, move, tools)
 	elseif move == "throw" then
 		fan(m, ground)
 	else
-		m.pitAt = Vector3.new(hero.root.Position.X, m.floorY + 0.15, hero.root.Position.Z)
+		m.pitAt = ahead(m, hero, move, tools)
 		disc(marks(m), m.pitAt, R.PIT_R)
 		tools.show(m, "PitSpot", m.pitAt)
 	end
@@ -200,6 +253,8 @@ function Gravedigger.think(m, now, heroes, hero, api, tools)
 		if now >= m.windupUntil then
 			tools.stopWindup(m)
 			finish(m, now, heroes, api, tools)
+		else
+			follow(m, now, hero, tools)
 		end
 		return
 	end

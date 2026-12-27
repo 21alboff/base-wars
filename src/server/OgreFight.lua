@@ -10,6 +10,8 @@
 --   take() — отдать круг: дальше он живёт сам по себе, круг хохота или оглушение его не сотрут; warn(да) — подсветка замаха
 --   onGround(root) → стоит ли герой на земле, а не на стене; say(место, подпись) — удар видят и слышат игроки
 --   rage() → множитель пауз
+--   Только Арена: sharp — короткие замахи, что идут за героем (OgreRules.Sharp); ahead(герой, секунд) → где он будет;
+--   aim(место, замер ли) — передвинуть красный круг
 -- Клиенту (CreepLife, OgrePose) приём называют атрибуты: Act — движение, ActAt — когда началось (время сервера),
 -- ActLen — за сколько его сыграть (у замаха). CaneAt, CaneLen, CaneTo — трость летит; CaneBack — вернулась в руку.
 -- HeldId — кого держит.
@@ -18,7 +20,6 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared:WaitForChild("OgreRules"))
-local Moves = Rules.Moves
 
 local Ogre = {}
 Ogre.__index = Ogre
@@ -32,7 +33,7 @@ local function flat(v)
 end
 
 function Ogre.new(host, now)
-	return setmetatable({ host = host, brain = Rules.new(now), busyUntil = 0, seenAt = now }, Ogre)
+	return setmetatable({ host = host, brain = Rules.new(now, host.sharp), moves = host.sharp and Rules.Sharp or Rules.Moves, busyUntil = 0, seenAt = now }, Ogre)
 end
 
 function Ogre:show(name, value)
@@ -84,7 +85,7 @@ function Ogre:release(now, how)
 	self:show("HeldId", nil)
 	if how then
 		self:play("Drop")
-		self.busyUntil = now + Moves.grab.drop
+		self.busyUntil = now + self.moves.grab.drop
 		self.brain.next = math.max(self.brain.next, self.busyUntil + 0.3)
 		if how == "free" then
 			self.host.say(hold.root.Position, "freed")
@@ -93,7 +94,7 @@ function Ogre:release(now, how)
 end
 
 function Ogre:catch(now, h)
-	local g = Moves.grab
+	local g = self.moves.grab
 	local root = h.root
 	-- якорь держит героя на месте и не даёт рвануть умением; снимается в release, а если бой оборвался — сам
 	local hold = { fight = self, player = h.player, root = root, at = now, biteAt = now + g.catch + g.teeth, bites = 0, taps = 0, allies = 0 }
@@ -142,14 +143,14 @@ function Ogre:struck(now, who)
 	local hold = self.hold
 	if hold and who ~= hold.player then
 		hold.allies += 1
-		if hold.allies >= Moves.grab.allies then
+		if hold.allies >= self.moves.grab.allies then
 			self:release(now, "free")
 		end
 	end
 end
 
 function Ogre:chew(now)
-	local g, hold = Moves.grab, self.hold
+	local g, hold = self.moves.grab, self.hold
 	local hum = hold.root.Parent and hold.root.Parent:FindFirstChildOfClass("Humanoid")
 	-- героя унесло из рук (перенос): держать некого
 	if not hold.player.Parent or not hum or hum.Health <= 0 or (hold.root.Position - self.host.root.Position).Magnitude > AWAY then
@@ -175,7 +176,7 @@ end
 -- Трость
 ------------------------------------------------------------------
 function Ogre:hurl(now)
-	local t, act = Moves.throw, self.act
+	local t, act = self.moves.throw, self.act
 	local len = math.max(0.3, flat(act.to - self.host.root.Position).Magnitude / t.speed)
 	self.brain.cane = false
 	self.cane = { to = act.to, landAt = now + t.leave + len, mark = self.host.take() }
@@ -202,7 +203,7 @@ function Ogre:unmarkCane()
 end
 
 function Ogre:flyingCane(now, heroes)
-	local c, t = self.cane, Moves.throw
+	local c, t = self.cane, self.moves.throw
 	if not c then
 		return
 	elseif not c.landed then
@@ -233,14 +234,14 @@ end
 local WINDUP = { hit = "HitWindup", punch = "PunchWindup", smash = "SmashWindup", grab = "GrabWindup", throw = "ThrowWindup" }
 
 function Ogre:begin(now, move, target)
-	local m, host = Moves[move], self.host
+	local m, host = self.moves[move], self.host
 	local pos = host.root.Position
 	local d = flat(target.root.Position - pos)
 	local look = d.Magnitude > 0.1 and d.Unit or flat(host.root.CFrame.LookVector).Unit
 	host.hum:MoveTo(pos)
 	host.root.CFrame = CFrame.lookAt(pos, pos + look)
 	Rules.began(self.brain, move, now, host.rage())
-	local act = { move = move, target = target.player, look = look, from = pos, at = now + (m.windup or 0) }
+	local act = { move = move, target = target.player, look = look, from = pos, aimAt = now, at = now + (m.windup or 0) }
 	self.act = act
 	if move == "smash" then
 		act.to = pos + look * m.ahead
@@ -263,9 +264,50 @@ function Ogre:begin(now, move, target)
 	end
 end
 
+-- Замах на Арене идёт за героем: огр поворачивается, красный круг едет, целит туда, куда герой бежит. За lock секунд
+-- до удара всё замирает
+function Ogre:aim(now, heroes)
+	local act, host = self.act, self.host
+	local m = self.moves[act.move]
+	local dt = math.clamp(now - act.aimAt, 0, 0.3)
+	act.aimAt = now
+	if not m.lock or act.locked then
+		return
+	end
+	local locked = now >= act.at - m.lock
+	act.locked = locked
+	local h
+	for _, one in ipairs(heroes) do
+		h = one.player == act.target and one or h
+	end
+	if h and not locked then
+		local pos = host.root.Position
+		local lead = m.lead
+		if act.move == "throw" then
+			lead *= m.lock + m.leave + math.max(0.3, flat(h.root.Position - pos).Magnitude / m.speed)
+		end
+		local to = host.ahead(h, lead)
+		local d = flat(to - pos)
+		if d.Magnitude > 1 then
+			local most = Rules.TURN * dt
+			local turn = math.atan2(act.look.Z * d.X - act.look.X * d.Z, act.look:Dot(d))
+			act.look = CFrame.Angles(0, math.clamp(turn, -most, most), 0) * act.look
+			host.root.CFrame = CFrame.lookAt(pos, pos + act.look)
+		end
+		if act.move == "throw" then
+			act.to = to
+		elseif act.move == "smash" then
+			act.to = pos + act.look * math.clamp(d.Magnitude, m.ahead - 2, m.ahead + 2)
+		end
+	end
+	if act.to then
+		host.aim(act.to, locked)
+	end
+end
+
 function Ogre:strike(now, heroes)
 	local act, host = self.act, self.host
-	local move, m = act.move, Moves[act.move]
+	local move, m = act.move, self.moves[act.move]
 	local pos = host.root.Position
 	self.busyUntil = now + m.rest
 	self:show("WindupAt", nil)
@@ -334,7 +376,7 @@ function Ogre:reset(now)
 	end
 	self:show("CaneAt", nil)
 	self:show("CaneBack", nil)
-	self.brain = Rules.new(now)
+	self.brain = Rules.new(now, self.host.sharp)
 end
 
 -- heroes — все, кого можно задеть; target — за кем гонится ({ player, root }), он есть и в heroes
@@ -351,6 +393,8 @@ function Ogre:step(now, heroes, target)
 	if self.act then
 		if now >= self.act.at then
 			self:strike(now, heroes)
+		else
+			self:aim(now, heroes)
 		end
 		return true
 	elseif now < self.busyUntil then

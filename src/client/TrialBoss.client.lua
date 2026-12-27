@@ -717,13 +717,17 @@ end
 
 local function startShow(state)
 	finishShow()
-	player:SetAttribute("BossTheme", nil)
-	player:SetAttribute("BossThemeAt", nil)
+	local own, T = Bosses.Own[state.level], Bosses.timing(state.intro.full, state.level)
+	local theme = own and Bank.Music[own.music]
 	player:SetAttribute("BossFight", nil)
-	player:SetAttribute("BossNext", Bosses.Own[state.level] and Bosses.Own[state.level].music)
+	player:SetAttribute("BossNext", own and own.music)
+	-- музыка босса сразу вместо лобби: её первая доля падает на выход из ворот, а в коротком показе — так, чтобы бой вступил вовремя
+	player:SetAttribute("BossThemeAt", theme and state.intro.startAt + (T.music and T.walk[1] or T.length - theme.fight))
+	player:SetAttribute("BossTheme", theme and own.music)
+	player:SetAttribute("BossMusic", true) -- нет своей темы — барабаны
 	local s = {
 		run = state,
-		time = Bosses.timing(state.intro.full, state.level),
+		time = T,
 		startAt = state.intro.startAt,
 		calm = GuiService.ReducedMotionEnabled == true, -- «Уменьшение движения»: те же планы, но камера стоит, а имя не прыгает
 		once = {},
@@ -1176,14 +1180,8 @@ local function stepShow(s, dt)
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
 		Sign.step(s.sign, s.signed and at or -1, s.calm)
 	end
-	if t >= T.walk[1] and not s.once.music then -- музыка вступает и у опоздавшего: место в ней считается по часам
-		s.once.music = true
-		if s.film and T.music then -- своя музыка: после показа она же фоном играет весь бой (Audio)
-			player:SetAttribute("BossThemeAt", s.startAt + T.walk[1])
-			player:SetAttribute("BossTheme", T.music)
-		else
-			player:SetAttribute("BossMusic", true)
-		end
+	if t >= T.walk[1] and not s.once.rocks then
+		s.once.rocks = true
 		if s.model and s.model:GetAttribute("Look") == "golem" and boss and t - T.walk[1] < 0.6 then
 			Bank.at("BossRocks", boss, { near = 40, important = true })
 		end
@@ -1498,6 +1496,9 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	Creep.arena(run and run.level, rule and Rules.Monsters[rule.pack[1][1]].look) -- у каждого босса свои эффекты
 	arenaName = state.inside and state.arena or nil
+	if state.pad and Bosses.Own[state.pad.hall] then
+		player:SetAttribute("BossNext", Bosses.Own[state.pad.hall].music) -- Audio скачает её, пока идёт отсчёт
+	end
 	stepSeats() -- зрители сидят уже к первому кадру показа
 	if state.result and not state.result.late and arena() then
 		Crowd.mood(state.result.win and "cheer" or "boo")

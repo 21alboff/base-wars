@@ -322,6 +322,47 @@ for _, name in ipairs({ "Hit", "Smash", "Spin", "Bite", "Throw" }) do
 	assert(seen[name], "на Арене огр ни разу не сделал " .. name)
 end
 print(string.format("Арена: урон %.1f/с, прежний тролль %.1f/с", hurt / 90, (16 + 16 + 30) / 7.2))
+-- Кто бегает вокруг, не глядя на замах, тот попадается; кто уходит, когда круг замер и вспыхнул, цел (просьба ilias 27.12)
+local function rush(seconds, way)
+	hurt = 0
+	table.clear(seen)
+	local v = Vector3.zero
+	for _ = 1, seconds * 20 do
+		if hero:GetAttribute("Held") then
+			Fight.tap(hero)
+		end
+		local was = root.Position
+		play(0.05, function()
+			return way(was)
+		end)
+		v = root.Anchored and Vector3.zero or (root.Position - was) / 0.05
+		root.AssemblyLinearVelocity = v
+		if _ % 2 == 0 then
+			Monsters.think(m, __NOW, { { player = hero, root = root } }, arena)
+		end
+	end
+	return hurt / seconds
+end
+local function around(was, gap, speed)
+	local d = flat(was - body.Position)
+	d = d.Magnitude > 0.1 and d.Unit or Vector3.zAxis
+	return body.Position + (CFrame.Angles(0, speed / gap * 0.05, 0) * d) * gap - Vector3.new(0, 2, 0)
+end
+local circling = rush(60, function(was)
+	return around(was, 6, 14)
+end)
+local smart = rush(60, function(was)
+	local act = m.ogre.act
+	local d = flat(was - body.Position)
+	if act and act.locked and act.at - __NOW < m.ogre.moves[act.move].lock - 0.2 or m.ogre:throwing() then -- 0,2 с на раздумье
+		local from = act and act.to or m.ogre.cane and m.ogre.cane.to or body.Position
+		local out = flat(was - from)
+		return was + (out.Magnitude > 0.1 and out.Unit or Vector3.xAxis) * 16 * 0.05
+	end
+	return d.Magnitude > 7 and was - d.Unit * 16 * 0.05 or was
+end)
+print(string.format("Арена: кружит %.1f урона/с, уходит вовремя %.1f/с", circling, smart))
+assert(circling > 2.5 and smart < circling * 0.6, "Арена: от Стива слишком легко или невозможно увернуться")
 Monsters.destroy(m)
 assert(not hero:GetAttribute("Held") and not root.Anchored, "бой кончился, а герой в лапах")
 print("огр: всё сошлось")

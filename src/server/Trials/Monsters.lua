@@ -869,6 +869,17 @@ local function running(hero)
 	return v ~= nil and flat(v).Magnitude > 6
 end
 
+-- Где герой будет через t секунд: боссы целят с упреждением
+local function ahead(m, hero, t)
+	local b, h = m.root.Position, hero.root.Position
+	if not running(hero) then
+		return h
+	end
+	local v = hero.root.AssemblyLinearVelocity
+	local x, z = Rules.ahead(b.X, b.Z, h.X, h.Z, v.X, v.Z, t)
+	return Vector3.new(x, h.Y, z)
+end
+
 -- У стоящего героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный.
 -- За убегающим гонится в полную силу, иначе от волка можно просто уйти
 local function ease(hero, dist)
@@ -1212,6 +1223,16 @@ function ogreFight(m)
 			telegraphPart(m, Vector3.new(0.2, radius * 2, radius * 2),
 				CFrame.new(at.X, m.floorY + 0.15, at.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
 		end,
+		sharp = true, -- на Арене замахи короче и идут за героем (OgreRules.Sharp)
+		ahead = function(h, t)
+			return ahead(m, h, t)
+		end,
+		aim = function(at, locked) -- красный круг едет за героем, замер — вспыхнул
+			if m.telegraph then
+				m.telegraph.CFrame += Vector3.new(at.X - m.telegraph.Position.X, 0, at.Z - m.telegraph.Position.Z)
+				m.telegraph.Transparency = locked and 0.15 or 0.45
+			end
+		end,
 		take = function()
 			local circle = m.telegraph
 			m.telegraph = nil
@@ -1257,7 +1278,8 @@ local function pickHero(m, heroes)
 	return best
 end
 
-tools = { show = show, stun = stun, windup = windup, stopWindup = stopWindup, push = push, telegraph = telegraphPart, clear = clearTelegraph, hit = hitHero }
+tools = { show = show, stun = stun, windup = windup, stopWindup = stopWindup, push = push, telegraph = telegraphPart, clear = clearTelegraph, hit = hitHero,
+	ahead = ahead }
 
 -- Один шаг мысли существа (раз в 0.1 с). heroes: живые герои боя { player, root }.
 function Monsters.think(m, now, heroes, api)

@@ -24,14 +24,32 @@ Ogre.Moves = {
 	throw = { mult = 1, windup = 1.15, rest = 0.95, cooldown = 9, first = 2, from = 12, far = 36, radius = 4, leave = 0.06, speed = 45,
 		lead = 0.35, stay = 4, catch = 0.8, back = 0.3 },
 }
+-- Арена (просьба ilias 27.12: от Стива слишком легко увернуться). Замахи короче, трость достаёт дальше, и до последних lock
+-- секунд он поворачивается за героем и целит на lead секунд вперёд. Потом замирает: тогда и уходить. В лагерях всё прежнее.
+Ogre.TURN = math.rad(260) -- быстрее этого в секунду не поворачивается
+Ogre.Sharp = {
+	hit = { windup = 0.85, reach = 9, lock = 0.4, lead = 0.25 },
+	punch = { windup = 0.9, reach = 8, lock = 0.4, lead = 0.25 },
+	smash = { windup = 1.05, lock = 0.65, lead = 0.5, first = 3, cooldown = 9 },
+	grab = { windup = 1.05, reach = 8, lock = 0.4, lead = 0.25 },
+	throw = { windup = 1, lock = 0.3, lead = 0.8, from = 11, cooldown = 7 }, -- lead — доля времени от последнего прицела до падения трости
+}
+for name, base in pairs(Ogre.Moves) do
+	local m = table.clone(base)
+	for k, v in pairs(Ogre.Sharp[name] or {}) do
+		m[k] = v
+	end
+	Ogre.Sharp[name] = m
+end
+
 Ogre.HEAVY_GAP, Ogre.LIGHT = 5, 2
 Ogre.PAUSE = 0.55 -- столько стоит между концом одного удара и началом следующего замаха
 Ogre.NEAR = 9 -- герой ближе — считается, что он не убегает
 
--- Состояние выбора. now — часы сервера
-function Ogre.new(now)
-	local M = Ogre.Moves
-	return { next = now + 1, smash = now + M.smash.first, spin = now + M.spin.first, grab = now + M.grab.first, throw = now + M.throw.first,
+-- Состояние выбора. now — часы сервера, sharp — числа Арены
+function Ogre.new(now, sharp)
+	local M = sharp and Ogre.Sharp or Ogre.Moves
+	return { moves = M, next = now + 1, smash = now + M.smash.first, spin = now + M.spin.first, grab = now + M.grab.first, throw = now + M.throw.first,
 		heavy = now, light = Ogre.LIGHT, near = 0, cane = true }
 end
 
@@ -42,7 +60,7 @@ end
 
 -- Чем бить сейчас: имя приёма или nil — идти к герою. canGrab — цель можно схватить (игрок, а не призванный скелет)
 function Ogre.pick(b, now, dist, canGrab)
-	local M = Ogre.Moves
+	local M = b.moves
 	if now < b.next then
 		return nil
 	end
@@ -66,7 +84,7 @@ end
 
 -- Приём начат: когда снова можно. rage — множитель пауз в ярости (меньше 1 — чаще)
 function Ogre.began(b, move, now, rage)
-	local m, k = Ogre.Moves[move], rage or 1
+	local m, k = b.moves[move], rage or 1
 	b.next = now + (m.windup or 0) + m.rest + Ogre.PAUSE * k
 	if m.cooldown then
 		b[move] = now + m.cooldown * k
