@@ -9,6 +9,13 @@
    }
   },
   {
+   "name": "BlazeTex_100557144064249",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://100557144064249"
+   }
+  },
+  {
    "name": "SkillFilms_100756355374766",
    "className": "SurfaceAppearance",
    "properties": {
@@ -156,6 +163,13 @@
    }
   },
   {
+   "name": "BlazeTex_105759421734056",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://105759421734056"
+   }
+  },
+  {
    "name": "SkillFilms_105973285532959",
    "className": "SurfaceAppearance",
    "properties": {
@@ -167,6 +181,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://106015198435706"
+   }
+  },
+  {
+   "name": "BlazeTex_106331656646852",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://106331656646852"
    }
   },
   {
@@ -202,6 +223,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://107385161058559"
+   }
+  },
+  {
+   "name": "BlazeTex_107459554891057",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://107459554891057"
    }
   },
   {
@@ -314,6 +342,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://111022009873505"
+   }
+  },
+  {
+   "name": "BlazeTex_111510315345235",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://111510315345235"
    }
   },
   {
@@ -569,10 +604,24 @@
    }
   },
   {
+   "name": "BlazeTex_118701398841867",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://118701398841867"
+   }
+  },
+  {
    "name": "SkillFilms_118756168615298",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://118756168615298"
+   }
+  },
+  {
+   "name": "BlazeTex_118782755353306",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://118782755353306"
    }
   },
   {
@@ -601,6 +650,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://120624050753879"
+   }
+  },
+  {
+   "name": "BlazeTex_120640512991400",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://120640512991400"
    }
   },
   {
@@ -653,6 +709,13 @@
    }
   },
   {
+   "name": "BlazeTex_122993611459765",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://122993611459765"
+   }
+  },
+  {
    "name": "Theme_123292695636031",
    "className": "SurfaceAppearance",
    "properties": {
@@ -664,6 +727,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://123337132030773"
+   }
+  },
+  {
+   "name": "BlazeTex_123545078408717",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://123545078408717"
    }
   },
   {
@@ -692,6 +762,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://124782887682193"
+   }
+  },
+  {
+   "name": "BlazeTex_124856285926475",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124856285926475"
    }
   },
   {
@@ -772,6 +849,13 @@
    }
   },
   {
+   "name": "BlazeTex_128258818366419",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://128258818366419"
+   }
+  },
+  {
    "name": "SkillFilms_128845501546603",
    "className": "SurfaceAppearance",
    "properties": {
@@ -779,10 +863,24 @@
    }
   },
   {
+   "name": "SetCover_129188899197038",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://129188899197038"
+   }
+  },
+  {
    "name": "SkillFilms_129396141239052",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://129396141239052"
+   }
+  },
+  {
+   "name": "BlazeTex_129647872860117",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://129647872860117"
    }
   },
   {
@@ -797,6 +895,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://130038055332818"
+   }
+  },
+  {
+   "name": "BlazeTex_130308088098338",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://130308088098338"
    }
   },
   {
@@ -870,6 +975,13 @@
    }
   },
   {
+   "name": "BlazeTex_132204299922278",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132204299922278"
+   }
+  },
+  {
    "name": "Water_132590653150300",
    "className": "SurfaceAppearance",
    "properties": {
@@ -912,6 +1024,13 @@
    }
   },
   {
+   "name": "SetCover_133131292917506",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133131292917506"
+   }
+  },
+  {
    "name": "Theme_133144945527686",
    "className": "SurfaceAppearance",
    "properties": {
@@ -933,6 +1052,13 @@
    }
   },
   {
+   "name": "BlazeTex_133285778088219",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133285778088219"
+   }
+  },
+  {
    "name": "SkillFilms_133375746532667",
    "className": "SurfaceAppearance",
    "properties": {
@@ -951,6 +1077,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://133820764695446"
+   }
+  },
+  {
+   "name": "BlazeTex_133849351824485",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133849351824485"
    }
   },
   {
@@ -1045,6 +1178,13 @@
    }
   },
   {
+   "name": "BlazeTex_134951413426497",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://134951413426497"
+   }
+  },
+  {
    "name": "Landmarks_135297499201979",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1063,6 +1203,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://135468875756897"
+   }
+  },
+  {
+   "name": "BlazeTex_135632045740437",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://135632045740437"
    }
   },
   {
@@ -1234,6 +1381,13 @@
    }
   },
   {
+   "name": "BlazeTex_140225948537805",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140225948537805"
+   }
+  },
+  {
    "name": "PortalArt_140271845128709",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1311,6 +1465,20 @@
    }
   },
   {
+   "name": "BlazeTex_71845079365352",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://71845079365352"
+   }
+  },
+  {
+   "name": "BlazeTex_71845190196587",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://71845190196587"
+   }
+  },
+  {
    "name": "Theme_71968600102615",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1336,6 +1504,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://72663233350017"
+   }
+  },
+  {
+   "name": "BlazeTex_72667791958480",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://72667791958480"
    }
   },
   {
@@ -1427,6 +1602,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://75075285176735"
+   }
+  },
+  {
+   "name": "BlazeTex_75101489571892",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://75101489571892"
    }
   },
   {
@@ -1532,6 +1714,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://79658336026275"
+   }
+  },
+  {
+   "name": "SetCover_79711278776167",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://79711278776167"
    }
   },
   {
@@ -1647,6 +1836,13 @@
    }
   },
   {
+   "name": "SetCover_82443798255889",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82443798255889"
+   }
+  },
+  {
    "name": "Theme_82703778277362",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1759,6 +1955,13 @@
    }
   },
   {
+   "name": "SetCover_85303978520445",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://85303978520445"
+   }
+  },
+  {
    "name": "BossSigns_86017618790769",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1777,6 +1980,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://86790594963759"
+   }
+  },
+  {
+   "name": "BlazeTex_86922240564102",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://86922240564102"
    }
   },
   {
@@ -1843,6 +2053,13 @@
    }
   },
   {
+   "name": "BlazeTex_88012105753867",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://88012105753867"
+   }
+  },
+  {
    "name": "SkillFilms_88033136030816",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1906,6 +2123,20 @@
    }
   },
   {
+   "name": "BlazeTex_89620380129965",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://89620380129965"
+   }
+  },
+  {
+   "name": "BlazeTex_89688588082157",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://89688588082157"
+   }
+  },
+  {
    "name": "TempleLife_90049916863310",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1945,6 +2176,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://91341376521986"
+   }
+  },
+  {
+   "name": "BlazeTex_91577381653917",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://91577381653917"
    }
   },
   {
@@ -2102,6 +2340,13 @@
    }
   },
   {
+   "name": "SetCover_97209061151130",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://97209061151130"
+   }
+  },
+  {
    "name": "init_97587786334418",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2162,6 +2407,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://99799948008694"
+   }
+  },
+  {
+   "name": "BlazeTex_99895737751149",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://99895737751149"
    }
   },
   {

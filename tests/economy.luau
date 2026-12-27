@@ -182,6 +182,22 @@ for _, set in ipairs(Economy.Sets) do
 	Economy.grantPaid(b, set.parts[1].key, NOW)
 	check(Economy.setView(b, set).locked ~= nil, "за уже купленное второй раз не платят: " .. set.id)
 end
+-- Печати за Robux: чем больше, тем выгоднее, но купить товар прямо за Robux никогда не дороже, чем через печати
+local best = 0
+for _, pack in ipairs(Economy.SealPacks) do
+	listed[pack.id] = true
+	check(Products[pack.id] ~= nil, "нет места для номера: " .. pack.id)
+	local a = player(5)
+	check(Economy.grantPaid(a, pack.id, NOW) and Economy.grantPaid(a, pack.id, NOW) and a.currencies.seals == 5 + 2 * pack.seals, "печати выданы, повторно тоже: " .. pack.id)
+	check(pack.seals / pack.robux > best, "больше печатей, лучше цена: " .. pack.id)
+	best = pack.seals / pack.robux
+end
+for _, it in ipairs(Economy.Items) do
+	local s = it.state(player())
+	if s.robux and s.price then
+		check(s.price / best >= s.robux - 0.5, string.format("через печати дешевле, чем за Robux: %s, %.1f против %d", it.id, s.price / best, s.robux))
+	end
+end
 local numbers = {}
 for key, id in pairs(Products) do
 	check(id == 0 or not numbers[id], "номер товара повторяется: " .. key)
