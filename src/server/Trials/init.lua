@@ -1186,13 +1186,13 @@ function Trials.leave(player, toCFrame, silent)
 		task.spawn(Heroes.teleport, player, toCFrame)
 		return
 	end
-	-- Пришёл из своей базы — туда и возвращаем (модуль ветки «Своя база», если он есть)
+	-- Пришёл из замка, своего или чужого, — туда и возвращаем (модуль ветки «Своя база», если он есть)
 	if player:GetAttribute("HomeBaseReturn") then
 		local mod = Server and Server:FindFirstChild("HomeBase")
 		if mod then
 			local ok, HomeBase = pcall(require, mod)
-			if ok and type(HomeBase) == "table" and type(HomeBase.enter) == "function" then
-				local entered = select(2, pcall(HomeBase.enter, player))
+			if ok and type(HomeBase) == "table" and type(HomeBase.back) == "function" then
+				local entered = select(2, pcall(HomeBase.back, player))
 				if entered ~= false then
 					return
 				end

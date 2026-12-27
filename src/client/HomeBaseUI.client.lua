@@ -745,10 +745,12 @@ end
 local function refresh()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
 	-- где игрок, говорит атрибут, а сообщение сервера только чей это замок: оно может прийти раньше или позже
-	local home = player:GetAttribute("InHomeBase") == true
+	-- в начале боя метка замка снимается чуть позже, чем ставится метка матча
+	local away = inMatch or player:GetAttribute("InTrials") ~= nil
+	local home = player:GetAttribute("InHomeBase") == true and not away
 	local inside = home and state ~= nil and state.inside == true
 	-- в комнате матча (отдельный сервер одного боя) своей базы нет: на базу ходят из лобби
-	enterButton.Visible = not home and not inMatch and player:GetAttribute("InTrials") == nil
+	enterButton.Visible = not home and not away
 		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyCollection.Visible = enterButton.Visible
 	barButton.Visible = inside and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)

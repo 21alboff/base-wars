@@ -8,7 +8,8 @@
 -- Что хранится: поле base профиля (ProfileSchema): race, residents, visitors. Сам замок не хранится.
 --
 -- Другие скрипты:
---   HomeBase.enter(player)              — на свою базу (из лобби, из Арены)
+--   HomeBase.enter(player)              — на свою базу из лобби
+--   HomeBase.back(player)               — с Арены в тот замок, откуда ушёл: свой или хозяина, у которого был в гостях
 --   HomeBase.leave(player)              — с базы на поляну лобби
 --   HomeBase.isInside(player)           — стоит ли игрок сейчас на какой-нибудь базе
 -- Игрок на базе помечен атрибутом InHomeBase = true (интерфейс лобби прячется, бой его не трогает).
@@ -492,7 +493,7 @@ local function buildBase(owner, sameSlot)
 			Heroes.notify(player, "Арена гладиаторов ещё строится. Скоро здесь откроется вход.")
 			return
 		end
-		player:SetAttribute("HomeBaseReturn", true) -- Арена может вернуть игрока сюда через HomeBase.enter
+		player:SetAttribute("HomeBaseReturn", ownerId) -- Арена вернёт игрока сюда через HomeBase.back
 		local okEnter, e = pcall(trials.enter, player)
 		if not okEnter then
 			warn("Своя база: вход на Арену не удался: " .. tostring(e))
@@ -935,6 +936,24 @@ local function visit(player, ownerId)
 		return false
 	end
 	return oneEntry(player, visitOther, owner)
+end
+
+-- С Арены обратно. Гостя, которого хозяин звал сам, пускаем снова без просьбы; если больше не пускают, он идёт
+-- в лобби (false), а не стучится и не попадает в свой замок.
+function HomeBase.back(player)
+	local ownerId = player:GetAttribute("HomeBaseReturn")
+	player:SetAttribute("HomeBaseReturn", nil)
+	if ownerId == player.UserId then
+		return HomeBase.enter(player)
+	end
+	local owner = type(ownerId) == "number" and playerById(ownerId)
+	if not owner then
+		return false
+	end
+	if calledIn[player] == ownerId then
+		Rules.addInvite(invites, player, ownerId, os.clock())
+	end
+	return mayVisit(player, owner, isFriend(player, ownerId)) and oneEntry(player, visitOther, owner)
 end
 
 -- Хозяин зовёт игрока в свой замок: у гостя всплывает «X зовёт вас в свой замок» с «Пойти» и «Нет»
