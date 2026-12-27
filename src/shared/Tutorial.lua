@@ -222,16 +222,18 @@ end
 M.TIP_MATCHES = 3 -- столько первых законченных матчей показываем советы
 M.TIP_TIME = 12 -- секунд на экране
 M.TIP_WALK_TIME = 25 -- советы «к пушке» и «к лагерю по силам» висят дольше: туда надо добежать по стрелке
-M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки и кабаны побеждены
+M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки и кабаны побеждены или только что вернулись
 M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
 -- Какой совет пора начать: "horn", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был
+-- ("forest" клиент разрешает снова, когда побеждённые звери вернулись с новым ходом, отчёт dot 389)
 -- ("next", "cannon" и "help" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
 -- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
 --   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
 --   next (цифра живого лагеря от 3 и выше, который герою по силам), cannon (есть целая пушка); за пушкой оба пусты,
---   refuse (секунд без добычи после совета про лес), pause (передышка: ворота закрыты, никуда не зовём)
+--   refuse (секунд без добычи после совета про лес или после начала хода), back (секунд, как побеждённые звери вернулись
+--   и ход начался; nil — не возвращались или добыча уже была), pause (передышка: ворота закрыты, никуда не зовём)
 function M.tip(snap, shown)
 	if not snap.matches or snap.matches >= M.TIP_MATCHES then
 		return nil
@@ -257,7 +259,7 @@ function M.tip(snap, shown)
 		return snap.cannon and not shown.cannon and "cannon" or nil
 	end
 	if not shown.forest then
-		return (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and "forest" or nil
+		return ((snap.lootIdle or 0) >= M.TIP_FOREST_AFTER or (snap.back or 0) >= M.TIP_WALK_AFTER) and "forest" or nil
 	end
 	return snap.cannon and (snap.refuse or 0) >= M.TIP_FOREST_AFTER and not shown.help and "help" or nil
 end
@@ -326,6 +328,11 @@ M.CAMP_HINTS = {
 	trollDen = "Сначала вожак. Красное по всему лагерю — бегите в зелёный круг",
 	shrine = "Святилище: шары, лужи и обвал. Перед обвалом ищите зелёный круг",
 }
+
+-- Сколько секунд подсказка лагеря должна провисеть, чтобы считаться прочитанной: длинная дольше (отчёт dot 393)
+function M.campHintRead(kind)
+	return math.max(2, utf8.len(M.CAMP_HINTS[kind]) * 0.06)
+end
 
 local function isIn(list, id)
 	for _, v in ipairs(list) do

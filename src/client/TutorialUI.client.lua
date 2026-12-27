@@ -475,6 +475,8 @@ local lootAt = os.clock() -- когда в карман последний ра�
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
 local strongTurn, strongLeft = nil, 0 -- урок: сколько секунд этого хода ещё звать в лагерь по силам, потом к пушке
 local forestAt = -math.huge -- когда в этом матче позвали в лес
+local readyAt = 0 -- с какого времени в лесу есть кого бить: ворота открыты, волки или кабаны на месте
+local restTurn, campBack = nil, false -- ход, в котором побеждали волков или кабанов; они вернулись с новым ходом
 local tipTurn = nil -- ход, к которому относятся советы «к пушке» и «к лагерю по силам»
 local lessonMatch = nil -- номер матча, в котором идёт урок
 local tipMatch = nil -- номер матча, к которому относится tipsShown
@@ -1039,14 +1041,11 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	end
 	if prompt.Name == "GoblinShop" then
 		markDone("shop")
-	elseif prompt.Name == "Fortify" then
-		-- укрепил — сервер гасит кнопку на время отката; отказал (далеко, рано) — кнопка горит
-		task.delay(1, function()
-			if not prompt.Enabled then
-				markDone("defense")
-			end
-		end)
 	end
+end)
+-- Укрепление засчитано по личному ответу сервера: общую кнопку мог погасить напарник (отчёт dot 393)
+player:GetAttributeChangedSignal("Fortified"):Connect(function()
+	markDone("defense")
 end)
 -- Пушка засчитана, когда сервер посадил за неё: место мог на миг раньше занять напарник (отчёт dot 382)
 player:GetAttributeChangedSignal("Gunner"):Connect(function()
@@ -1069,6 +1068,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		lootAt, tip = os.clock(), nil
 		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
 			tipMatch, tipsShown = s.matchId, {}
+			readyAt, restTurn, campBack = os.clock(), nil, false
 		end
 		-- начался матч: обучение, если игрок просил или ещё не проходил
 		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
@@ -1151,7 +1151,6 @@ make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) 
 local HINT_H = 44 -- две строки текста, на узком телефоне три
 local hintUntil = 0
 local hintKind, hintSeen, hintAt = nil, 0, 0 -- чей лагерь на экране, сколько секунд его видно, прошлый кадр
-local CAMP_HINT_READ = 2 -- столько видели — подсказка показана; сменилась раньше — придёт ещё раз (отчёт dot 382)
 local function campHint(kind)
 	hintLabel.Text = T.CAMP_HINTS[kind]
 	hintKind, hintSeen = kind, 0
@@ -1161,7 +1160,7 @@ local function hintFrame(now, hidden)
 	hintLabel.Visible = now < hintUntil and not hidden
 	if hintLabel.Visible and hintKind then
 		hintSeen += math.min(now - hintAt, 1)
-		if hintSeen >= CAMP_HINT_READ then
+		if hintSeen >= T.campHintRead(hintKind) then -- сменилась раньше — придёт ещё раз (отчёт dot 382)
 			campHintsShown[hintKind] = true
 		end
 	elseif now >= hintUntil then
@@ -1302,10 +1301,28 @@ end
 
 -- Совет первых боёв на этот кадр (T.tip). Время идёт, только пока совет на экране; закрыло окном — ждёт.
 -- busy — место полосы занято напоминанием про карман: важнее него только Рог, остальные советы ждут
+-- Срок «в лес не пошёл» идёт, только пока там есть кого бить: в передышке и у пустых лагерей он стоит на нуле.
+-- Иначе в начале хода, когда звери вернулись, новичка сразу звали к пушке (отчёт dot 389)
+local function watchForest(now)
+	if not inMatch() or not state then
+		return
+	end
+	local wolves, boars = campCleared(1), campCleared(2)
+	if wolves or boars then
+		restTurn = restTurn or state.turn -- номер хода меняется раньше, чем звери возвращаются
+	elseif restTurn and restTurn ~= state.turn then -- не по одной метке: дальнюю телефон выгружает и посреди хода
+		restTurn, campBack, tipsShown.forest = nil, true, nil
+	end
+	if state.phase == "pause" or wolves and boars then
+		readyAt = now
+	end
+end
+
 local tipClock = 0
 local function tipFrame(now, free, busy)
 	local dt = math.min(now - tipClock, 1)
 	tipClock = now
+	watchForest(now)
 	if not free then
 		return nil
 	end
@@ -1321,7 +1338,8 @@ local function tipFrame(now, free, busy)
 		next = player:GetAttribute("Gunner") == nil and strongCamp() or nil,
 		cannon = freeCannon() ~= nil and player:GetAttribute("Gunner") == nil
 			and not atCamp(strongCamp()) and not atCamp(1) and not atCamp(2), -- уже в лагере: к пушке не отзываем
-		refuse = now - math.max(lootAt, forestAt),
+		refuse = now - math.max(lootAt, forestAt, readyAt),
+		back = campBack and lootAt < readyAt and now - readyAt or nil,
 		pause = state.phase == "pause",
 	}
 	if tipTurn ~= state.turn then
