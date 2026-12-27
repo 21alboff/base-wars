@@ -37,14 +37,17 @@ UiFit.area = areaOf
 UiFit.SKILL_GAP = 6
 local SMALL = {
 	HeroAttack = { x = -170, y = -150, size = 72 },
-	HeroPotion = { x = -160, y = -222, size = 56 },
-	HeroDeposit = { x = -96, y = -222, size = 56 },
+	-- над «Ударом» три кнопки в ряд; ряд ниже поставить нельзя, а выше на экране высотой 264 места нет, поэтому по 48
+	HeroUlt = { x = -172, y = -222, size = 48 },
+	HeroPotion = { x = -120, y = -222, size = 48 },
+	HeroDeposit = { x = -68, y = -222, size = 48 },
 	HeroHorn = { x = -92, y = -160, size = 56 }, -- между «В казну» и прыжком
 	jump = { x = -95, y = -90, size = 70 },
 	skill = 56,
 }
 local LARGE = {
 	HeroAttack = { x = -262, y = -124, size = 84 },
+	HeroUlt = { x = -168, y = -272, size = 60 }, -- над «Зельем»
 	HeroPotion = { x = -168, y = -206, size = 60 },
 	HeroDeposit = { x = -104, y = -206, size = 60 },
 	HeroHorn = { x = -104, y = -304, size = 60 }, -- над полоской опыта
@@ -57,6 +60,11 @@ function UiFit.smallJump(gui) -- маленькая кнопка прыжка Ro
 end
 function UiFit.touchLayout(gui)
 	return UiFit.smallJump(gui) and SMALL or LARGE
+end
+-- Место ультимейта на телефоне и планшете: x, y от правого нижнего угла экрана и сторона круглой кнопки
+function UiFit.ultButton(gui)
+	local b = UiFit.touchLayout(gui).HeroUlt
+	return b.x, b.y, b.size
 end
 -- Место столбика умений (Q над W) слева от «Удара»: правый нижний угол столбика от правого нижнего угла экрана
 function UiFit.skillColumn(gui)
