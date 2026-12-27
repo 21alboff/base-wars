@@ -454,6 +454,14 @@ local function cloneBolt(from, points, big)
 	end
 end
 
+-- Достаёт ли заряд копии до цели: дальность посоха, прибавка на место копии сбоку от героя и на его бег за время delay.
+-- Без этого после Скачка или переноса копии били цель через полкарты (отчёт dot 383)
+local function cloneReaches(player, from, at)
+	local _, _, root = charParts(player)
+	local reach = HC.mage.weapon.reach + (player:GetAttribute("ReachBonus") or 0) + 8
+	return root ~= nil and flat(at - from).Magnitude <= reach + flat(root.Position - from).Magnitude
+end
+
 -- Удар копии способностью: доля урона героя, без отскока цели и без «Оттока»
 function echoHit(player, model, hits, from, mult, slot)
 	local s = stOf(player)
@@ -470,7 +478,7 @@ local function echoBolts(player, models, hits, mult, slot)
 		for _, model in ipairs(models) do
 			local c = getT(model)
 			local at = c and c.root.Position
-			if at and echoHit(player, model, hits, from, mult * share, slot) > 0 then
+			if at and cloneReaches(player, from, at) and echoHit(player, model, hits, from, mult * share, slot) > 0 then
 				table.insert(points, at)
 			end
 		end
@@ -486,7 +494,7 @@ function Skills.echoStrike(player, struck, big)
 		for _, hit in ipairs(struck) do
 			local c = getT(hit.model)
 			local at = c and c.root.Position
-			if at and Sight.clear(from, at, { hit.model, player.Character }, side, nil, heroAt(player)) then
+			if at and cloneReaches(player, from, at) and Sight.clear(from, at, { hit.model, player.Character }, side, nil, heroAt(player)) then
 				local d = flat(at - from)
 				local dir = d.Magnitude > 0.01 and d.Unit or Vector3.xAxis
 				local dealt = dmgT(hit.model, hit.amount * share, player, dir, nil, false, { skill = true, noKnock = true })
@@ -845,6 +853,11 @@ local function formTick(player, s, t)
 	if not root then
 		endForm(player) -- погиб: облик гаснет без взрыва
 		return
+	end
+	-- сел за пушку, переносится или схвачен: руки заняты, Выкачивание обрывается (отчёт dot 386)
+	if form.drain and (player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held")) then
+		form.drain = nil
+		player:SetAttribute("DrainUntil", nil)
 	end
 	local drain, W, R = form.drain, form.sk.form.W, form.sk.form.R
 	if drain and t >= drain.next then
