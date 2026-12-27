@@ -155,8 +155,9 @@ showBuildWait()
 local TURN_D, TURN_Y = 64, 4 -- новость в две строки под ним не доходит до мини-карты и кнопок планшета (116)
 local SIDE_RING = { Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60) }
 local BERSERK_COLOR = Color3.fromRGB(255, 130, 115)
+local SMALL_TURN_W = 62 -- телефон: «Ход 12» в одну строку, одно число было непонятно (ilias 27.12.2026)
 local function turnCircle(name, parent, size, z)
-	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.fromRGB(11, 15, 18),
+	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(size >= 40 and size or SMALL_TURN_W, size), BackgroundColor3 = Color3.fromRGB(11, 15, 18),
 		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = z, Visible = false }, parent)
 	frame:SetAttribute("ThemeRole", "deco")
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
@@ -173,7 +174,7 @@ local function turnCircle(name, parent, size, z)
 		note.TextXAlignment, note.TextWrapped = Enum.TextXAlignment.Center, false
 	end
 	return { frame = frame, set = function(turn, side, berserk, text)
-		number.Text = tostring(turn)
+		number.Text = big and tostring(turn) or "Ход " .. turn
 		number.TextColor3 = berserk and BERSERK_COLOR or Color3.new(1, 1, 1)
 		ring.Color = SIDE_RING[side] or SIDE_RING[1]
 		if note then
@@ -955,7 +956,7 @@ local function layoutChips(show)
 	turnSmall.frame.Visible = show and state ~= nil and state.turn ~= nil
 	turnSmall.frame.Position = UDim2.fromOffset(x - 4, 1)
 	if turnSmall.frame.Visible then
-		x += 28
+		x += SMALL_TURN_W
 	end
 	for i, c in ipairs(chips) do
 		local on = show and texts[i] ~= ""
