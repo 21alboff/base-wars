@@ -1172,6 +1172,16 @@ local function setVisitors(player, rule)
 	Profiles.update(player, function(data)
 		data.base.visitors = rule
 	end)
+	if rule ~= "all" then -- замок закрыли: прежние приглашения больше не пускают, и с Арены тоже. Позвать можно заново
+		for _, list in pairs(invites) do
+			list[player.UserId] = nil
+		end
+		for guest, ownerId in pairs(calledIn) do
+			if ownerId == player.UserId then
+				calledIn[guest] = nil
+			end
+		end
+	end
 	evict(player)
 	sendState(player)
 end

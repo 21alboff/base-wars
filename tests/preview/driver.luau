@@ -8581,6 +8581,20 @@ if SCENARIO == "ui" then
 				if not folded or not t.Visible then
 					bad("карточка не развернулась для другого замка")
 				end
+				-- то же с квестом: шаг один, остров другой
+				for i, race in ipairs({ "Kingdom", "Pirates" }) do
+					quest("done", 2)
+					fakeProfile.base.owned = { Pirates = true }
+					fakeProfile.base.quests = { Kingdom = "done", Pirates = "done", [race] = "sail" }
+					RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+					heartbeat:__fire(1)
+					if not shown(card) or not t.Visible then
+						bad("карточка квеста не развернулась: " .. race)
+					end
+					if i == 1 then
+						find("HomeQuestCard", "Tap").Activated:__fire()
+					end
+				end
 				line.Visible = lineWas
 				hero.CFrame = spotWas
 				lobby:Destroy()
@@ -8720,6 +8734,16 @@ if SCENARIO == "ui" then
 				bad("облёт острова не закончился")
 			end
 			page("после облёта")
+			-- в замке: склад полон и на здание хватает: сначала собрать доход, после сбора строить
+			for _, c in ipairs({ { 100000, "Склад полон: соберите 100000 монет" }, { 0, "монет хватает, постройте" } }) do
+				quest("done", 2, nil, 5000)
+				fakeProfile.base.castles.Kingdom.bank, fakeProfile.base.castles.Kingdom.since = c[1], math.huge
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				heartbeat:__fire(1)
+				if not string.find(find("HomeQuestCard", "StepText").Text, c[2], 1, true) then
+					bad("цель в замке: «" .. find("HomeQuestCard", "StepText").Text .. "» вместо «" .. c[2] .. "»")
+				end
+			end
 			-- шаги квеста, тот же шаг у прежнего игрока со стоящей лесопилкой, цели после квеста: копить, собрать, построить
 			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 },
 				{ "done", 2, coins = 3 }, { "done", 2, coins = 3, bare = true }, { "done", 2, coins = 5000 } }) do
@@ -11993,6 +12017,23 @@ if SCENARIO == "homeguard" then
 	send(B, "leave")
 	B:SetAttribute("HomeBaseReturn", 99)
 	check(Home.back(B) == false and not Home.isInside(B) and count(A, "knock") == asked, "хозяин ушёл из игры: гость в лобби")
+
+	-- хозяин закрыл замок, пока позванный гость был на Арене: старое приглашение не действует, новое действует
+	pass(11)
+	send(A, "invite", 2)
+	send(B, "visit", 1)
+	check(Home.isInside(B), "позванный гость вошёл")
+	send(B, "leave")
+	pass(11)
+	send(A, "invite", 2)
+	send(A, "setVisitors", "nobody")
+	B:SetAttribute("HomeBaseReturn", 1)
+	check(Home.back(B) == false and not Home.isInside(B), "в закрытый замок с Арены не вернуться")
+	pass(11)
+	send(A, "invite", 2)
+	send(B, "visit", 1)
+	check(Home.isInside(B), "в закрытый замок по новому приглашению войти можно")
+	send(B, "leave")
 
 	-- хозяин закрыл замок, пока гость собирался
 	send(A, "setVisitors", "all")
