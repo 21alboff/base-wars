@@ -66,8 +66,12 @@ for _, class in ipairs(Config.HeroClasses.order) do
 	end
 end
 check(R.reward(2, 3, "mage").news == "вторая способность", "3 уровень открывает способность")
-check(R.reward(3, 4, "mage").news == Levels.sword(4).name, "4 уровень — новый меч")
-check(string.find(R.news(1, 4), "вторая способность") and string.find(R.news(1, 4), Levels.sword(4).name), "1 → 4 сразу: названы и способность, и меч")
+check(R.reward(3, 4, "mage").news == "Стальной посох", "4 уровень — новый посох")
+check(R.reward(6, 7, "rogue").news == "Рунный кинжал" and R.reward(9, 10, "necro").news == "Легендарный меч", "у каждого класса своё оружие")
+for _, class in ipairs(Config.HeroClasses.order) do
+	check(Config.HeroClasses[class].weaponWord ~= nil, "оружие класса названо: " .. class)
+end
+check(string.find(R.news(1, 4), "вторая способность") and string.find(R.news(1, 4), Levels.weaponName(4)), "1 → 4 сразу: названы и способность, и меч")
 check(R.hold(2, 3) - 0.45 - 0.25 >= 1.2, "новинку видно не меньше 1,2 секунды")
 check(R.reward(1, 2, "mage").news == nil, "на 2 уровне нового нет")
 check(R.orbs(1) >= 1 and R.orbs(280) <= 12 and R.orbs(280, true) < R.orbs(280), "шариков немного, на телефоне меньше")
