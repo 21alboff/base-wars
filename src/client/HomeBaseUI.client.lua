@@ -159,7 +159,7 @@ local function openWindow(name)
 		openEvent:Fire()
 	end
 end
--- «Коллекция» (награды между матчами, окно CollectionUI): на базе в плашке,
+-- «Инвентарь» (награды между матчами, окно CollectionUI): на базе в плашке,
 -- в лобби всегда рядом с «Мой замок» (на телефоне в нижнем ряду, UiFit.lobbyRow)
 local function openCollection()
 	openWindow("Collection")
@@ -169,7 +169,7 @@ local barItems = {
 	{ name = "EditButton", text = "Жители", icon = "unit_spear", color = Color3.fromRGB(70, 130, 90), owner = true, open = function()
 		openEditor()
 	end },
-	{ name = "CollectionButton", text = "Коллекция", icon = "trophy", color = Color3.fromRGB(63, 111, 196), open = openCollection },
+	{ name = "CollectionButton", text = "Инвентарь", icon = "chest", color = Color3.fromRGB(63, 111, 196), open = openCollection },
 	{ name = "StatsButton", text = "Статистика", icon = "stats", color = Color3.fromRGB(92, 78, 140), open = function()
 		openWindow("Stats")
 	end },
@@ -188,7 +188,7 @@ for _, item in ipairs(barItems) do
 end
 UiFitWin.iconButton(barButton, "castle")
 UiFitWin.iconButton(lobbyButton, "exit")
-local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
+local lobbyCollection = button(gui, "Инвентарь", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
 lobbyCollection.Name = "LobbyCollectionButton"
 do
 	local UiFit = require(script.Parent:WaitForChild("UiFit"))
@@ -197,12 +197,12 @@ do
 		local row = UiFit.lobbyRow(gui)
 		lobbyCollection.Position = row and row.collection.position or UDim2.new(0, 190, 1, -60)
 		lobbyCollection.Size = row and row.collection.size or UDim2.fromOffset(150, 44)
-		UiFit.iconButton(lobbyCollection, row and "trophy" or nil, 16)
+		UiFit.iconButton(lobbyCollection, row and "chest" or nil, 16)
 		lobbyCollection.Visible = enterButton.Visible
 	end)
 end
 
--- Золотая метка «!» на «Коллекции»: печатей хватает на следующую награду (отчёт dot 222)
+-- Золотая метка «!» на «Инвентаре»: печатей хватает на следующую награду (отчёт dot 222)
 do
 	local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 	local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))

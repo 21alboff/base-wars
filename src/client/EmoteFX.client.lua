@@ -1,7 +1,7 @@
 -- LocalScript "EmoteFX" -> StarterPlayerScripts.Client
 -- Жесты героя из коллекции наград: «Приветствие» (машет рукой) и «Поклон». Сервер (CosmeticsServer) проверяет,
 -- открыт ли жест, и рассылает его всем; каждый клиент сам двигает суставы этого героя пару секунд.
--- Попросить жест: EmoteFX.play("wave") через событие CosmeticsRemotes.Emote (кнопка в коллекции).
+-- Попросить жест: EmoteFX.play("wave") через событие CosmeticsRemotes.Emote (кнопка в инвентаре).
 --
 -- Суставы бывают двух видов, как у взмахов меча (HeroCombat): Motor6D — поворачиваем C0 и возвращаем;
 -- AnimationConstraint у новых аватаров — пишем поворот в Transform каждый кадр поверх анимации.
@@ -12,29 +12,7 @@ local RunService = game:GetService("RunService")
 
 local EmoteEvent = ReplicatedStorage:WaitForChild("CosmeticsRemotes"):WaitForChild("Emote")
 
--- Длительность и поза по времени t (секунды от начала): { сустав = CFrame поворота }
-local EMOTES = {
-	wave = {
-		duration = 2.2,
-		pose = function(t, dur)
-			local up = math.clamp(t / 0.3, 0, 1) * math.clamp((dur - t) / 0.3, 0, 1)
-			local sway = math.sin(t * 9) * math.rad(22) * up
-			return {
-				shoulder = CFrame.Angles(math.rad(165) * up, 0, 0) * CFrame.Angles(0, 0, sway),
-			}
-		end,
-	},
-	bow = {
-		duration = 2.0,
-		pose = function(t, dur)
-			local down = math.clamp(t / 0.45, 0, 1) * math.clamp((dur - t) / 0.45, 0, 1)
-			return {
-				waist = CFrame.Angles(math.rad(-38) * down, 0, 0),
-				shoulder = CFrame.Angles(math.rad(35) * down, math.rad(30) * down, 0), -- рука к груди
-			}
-		end,
-	},
-}
+local EMOTES = require(script.Parent:WaitForChild("EmotePoses")) -- длительность и поза по времени
 
 local function jointOf(character, kind)
 	if kind == "shoulder" then

@@ -7862,7 +7862,7 @@ if SCENARIO == "ui" then
 		local touch = sz[3]
 		touchScreen = touch and sz[2] >= 300
 
-		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Коллекция», «Друзья»,
+		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Инвентарь», «Друзья»,
 		-- (и «Графика»): на экране, под палец, не налезают друг на друга
 		standIn(nil)
 		lobbyState()
@@ -7873,7 +7873,7 @@ if SCENARIO == "ui" then
 			end
 		end
 		local bottom = {
-			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { find("HomeBaseUI", "LobbyCollectionButton"), "«Коллекция» в лобби" },
+			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { find("HomeBaseUI", "LobbyCollectionButton"), "«Инвентарь» в лобби" },
 			{ find("BattleUI", "LobbyFriendsButton"), "«Друзья» в лобби" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" },
 		}
@@ -8348,13 +8348,13 @@ if SCENARIO == "ui" then
 		end
 		standIn("duel") -- дальше проверки окон поверх открытой панели
 
-		-- «Коллекция» в лобби видна всегда (отчёт dot 60): на телефоне в нижнем ряду, под палец, ни на что не налезает
+		-- «Инвентарь» в лобби видна всегда (отчёт dot 60): на телефоне в нижнем ряду, под палец, ни на что не налезает
 		local lobbyCollection = find("HomeBaseUI", "LobbyCollectionButton")
 		if not shown(lobbyCollection) then
-			bad("нет кнопки «Коллекция» в лобби")
+			bad("нет кнопки «Инвентарь» в лобби")
 		end
-		inside(lobbyCollection, "«Коллекция» в лобби")
-		finger(lobbyCollection, "«Коллекция» в лобби", 44)
+		inside(lobbyCollection, "«Инвентарь» в лобби")
+		finger(lobbyCollection, "«Инвентарь» в лобби", 44)
 		-- метка «!»: только когда печатей хватает на следующую награду
 		do
 			local mark = lobbyCollection:FindFirstChild("ClaimMark")
@@ -8363,15 +8363,15 @@ if SCENARIO == "ui" then
 				fakeProfile.currencies.seals = c[1]
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 				if not mark or (mark.Visible == true) ~= c[2] then
-					bad("метка «!» на «Коллекции» при печатях " .. c[1])
+					bad("метка «!» на «Инвентаря» при печатях " .. c[1])
 				end
 			end
-			inside(mark, "метка «!» на «Коллекции»")
+			inside(mark, "метка «!» на «Инвентаря»")
 			fakeProfile.currencies.seals = seals
 			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 		end
 		local withCollection = table.clone(modeParts)
-		withCollection[5] = { lobbyCollection, "«Коллекция» в лобби" }
+		withCollection[5] = { lobbyCollection, "«Инвентарь» в лобби" }
 		apart(withCollection)
 		-- «Статистика» в лобби: в углу выбора расы, на экране, не налезает на режимы, открывает окно
 		local statsButton = find("BattleUI", "StatsButton")
@@ -8435,11 +8435,11 @@ if SCENARIO == "ui" then
 				textFits(d, "заголовок карточки при ничьей")
 			end
 		end
-		for _, name in ipairs({ "Взять", "Коллекция", "Дальше", "Статистика" }) do
+		for _, name in ipairs({ "Взять", "Инвентарь", "Дальше", "Статистика" }) do
 			inside(find("MatchReward", name), "кнопка карточки " .. name)
 			finger(find("MatchReward", name), "кнопка карточки " .. name, 44)
 		end
-		apart({ { find("MatchReward", "Взять"), "«Взять»" }, { find("MatchReward", "Коллекция"), "«Коллекция»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+		apart({ { find("MatchReward", "Взять"), "«Взять»" }, { find("MatchReward", "Инвентарь"), "«Инвентарь»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
 		-- «Статистика» с карточки: окно поверх, карточка остаётся под ним
 		find("MatchReward", "Статистика").Activated:__fire()
 		if not pg.Stats.Enabled or not pg.MatchReward.Enabled then
@@ -8461,12 +8461,12 @@ if SCENARIO == "ui" then
 			bad("карточка своего матча не открылась")
 		end
 		localPlayer:SetAttribute("MatchId", nil)
-		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
+		-- после боя с ботом на месте «Инвентаря» — «Ещё раз» с отсчётом; без предложения всё как было
 		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
 		do
 			local again = find("MatchReward", "Ещё раз")
-			if not again or not again.Visible or find("MatchReward", "Коллекция").Visible then
-				bad("«Ещё раз» не встало на место «Коллекции»")
+			if not again or not again.Visible or find("MatchReward", "Инвентарь").Visible then
+				bad("«Ещё раз» не встало на место «Инвентаря»")
 			else
 				inside(again, "кнопка карточки «Ещё раз»")
 				finger(again, "кнопка карточки «Ещё раз»", 44)
@@ -8474,29 +8474,90 @@ if SCENARIO == "ui" then
 			end
 		end
 		localPlayer:SetAttribute("Rematch", nil)
-		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Коллекция").Visible then
+		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Инвентарь").Visible then
 			bad("предложение кончилось, а «Ещё раз» осталось")
 		end
-		find("MatchReward", "Коллекция").Activated:__fire()
+		find("MatchReward", "Инвентарь").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
-			bad("«Коллекция» на карточке не открыла окно коллекции")
+			bad("«Инвентарь» на карточке не открыла окно инвентаря")
 		end
-		inside(find("Collection", "Window"), "окно коллекции")
+		inside(find("Collection", "Window"), "окно инвентаря")
 		do
 			local _, _, cw, ch, cs = rect(find("Collection", "Window"))
 			local _, _, kw, kh, ks = rect(card)
 			print(string.format("-- %d×%d: карточка наград %d×%d (масштаб %.2f), коллекция %d×%d (масштаб %.2f)", sz[1], sz[2], kw, kh, ks, cw, ch, cs))
 		end
-		inside(find("Collection", "Close"), "закрытие коллекции")
-		finger(find("Collection", "Close"), "закрытие коллекции", 44)
-		inside(find("Collection", "BuyNext"), "«Взять» следующую награду в коллекции")
-		finger(find("Collection", "BuyNext"), "«Взять» следующую награду в коллекции", 38)
-		apart({ { find("Collection", "BuyNext"), "«Взять» в коллекции" }, { find("Collection", "Close"), "закрытие коллекции" } })
-		for _, d in ipairs(pg.Collection:GetDescendants()) do
-			if string.sub(d.Name, 1, 5) == "Tile_" then
-				inside(d, "плитка " .. d.Name)
-				finger(d, "плитка " .. d.Name, 44)
+		inside(find("Collection", "Close"), "закрытие инвентаря")
+		finger(find("Collection", "Close"), "закрытие инвентаря", 44)
+		inside(find("Collection", "BuyNext"), "«Взять» следующую награду в инвентаре")
+		finger(find("Collection", "BuyNext"), "«Взять» следующую награду в инвентаре", 38)
+		apart({ { find("Collection", "BuyNext"), "«Взять» в инвентаре" }, { find("Collection", "Close"), "закрытие инвентаря" } })
+		for _, id in ipairs({ "badges", "swords", "army", "emotes", "boosts", "banners" }) do
+			local tab = find("Collection", "Tab_" .. id)
+			tab.Activated:__fire()
+			inside(tab, "раздел инвентаря " .. id)
+			finger(tab, "раздел инвентаря " .. id, 36)
+			local seen = 0
+			for _, d in ipairs(find("Collection", "Window"):GetChildren()) do
+				if string.sub(d.Name, 1, 5) == "Tile_" and d.Visible then
+					seen += 1
+					inside(d, "карточка " .. d.Name)
+					finger(d, "карточка " .. d.Name, 44)
+					textFits(d.ItemName, "инвентарь, " .. d.Name)
+					if d.ItemNote.Visible then
+						textFits(d.ItemNote, "инвентарь, " .. d.Name)
+					end
+					if not d:FindFirstChild("Stage") then
+						bad("карточка " .. d.Name .. " без предмета")
+					end
+				end
 			end
+			if seen == 0 then
+				bad("в разделе инвентаря " .. id .. " пусто")
+			end
+			textFits(find("Collection", "Foot"), "нижняя строка инвентаря, " .. id)
+		end
+		-- модели доехали: на каждой карточке встаёт объёмный предмет (жест показывает копия персонажа), иконка уходит
+		if not RS:FindFirstChild("CollectionModels") then
+			local before = localPlayer.Character
+			local body = Instance.new("Model")
+			for _, name in ipairs({ "HumanoidRootPart", "UpperTorso", "LowerTorso", "RightUpperArm", "RightHand", "Head" }) do
+				local p = Instance.new("Part")
+				p.Name, p.CFrame, p.Parent = name, CFrame.new(3, 5, 7), body
+			end
+			localPlayer.Character = body
+			local store = Instance.new("Folder")
+			store.Name = "CollectionModels"
+			local names = { "Reward_Badge", "Reward_FrameGuard", "Reward_FrameVeteran", "Reward_Stone", "Reward_Elixir", "Reward_Power", "Sword_matte", "Sword_engraved", "Parade" }
+			for _, race in ipairs(require("Races").Order) do
+				table.insert(names, "Reward_Banner_" .. race)
+			end
+			for _, name in ipairs(names) do
+				local model = Instance.new("Model")
+				model.Name = name
+				local root = Instance.new("Part")
+				root.Name, root.Size, root.CFrame, root.Parent = "Root", Vector3.new(2, 5, 2), CFrame.new(), model
+				model.PrimaryPart = root
+				model:SetAttribute("Kind", "Kingdom_Spear")
+				model:SetAttribute("Pieces", 1)
+				model.Parent = store
+			end
+			store.Parent = RS
+			for _, id in ipairs({ "badges", "swords", "army", "emotes", "boosts", "banners" }) do
+				find("Collection", "Tab_" .. id).Activated:__fire()
+				game:GetService("RunService").RenderStepped:__fire(1 / 30)
+				for _, d in ipairs(find("Collection", "Window"):GetChildren()) do
+					if string.sub(d.Name, 1, 5) == "Tile_" then
+						local stage = d:FindFirstChild("Stage")
+						if d.Visible and (not stage or stage:FindFirstChild("StageIcon").Visible) then
+							bad("предмет не встал на карточку " .. d.Name)
+						elseif not d.Visible and stage then
+							bad("предмет спрятанного раздела остался " .. d.Name)
+						end
+					end
+				end
+			end
+			localPlayer.Character = before
 		end
 		-- лавка гоблина в лобби: все разделы помещаются, кнопки под палец, тексты влезают в строку
 		find("Collection", "Close").Activated:__fire()
