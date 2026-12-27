@@ -761,7 +761,7 @@ local function startShow(state)
 	s.words = not ru and { "“Citizens! On the sand: " .. table.concat(names, ", ") .. "!”", "“And behind the gate… " .. string.upper(bossName) .. "!”" } or { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
 	local rule = Rules.Levels[state.level]
 	if rule and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look) then
-		s.words[2] = ru and "«Огни погасить! Кто там… копает?»" or "“Put out the torches! Who is that… digging?”"
+		s.words[2] = ru and "«Огни погасли… Кто там копает?»" or "“The torches are out… Who is that digging?”"
 	end
 	cardTitle.Text = (ru and Bosses.Titles[state.level] or not ru and Bosses.English[state.level] and Bosses.English[state.level][2]) or ""
 	barLagShown = 0
@@ -1255,7 +1255,7 @@ local function stepShow(s, dt)
 		elseif t >= T.walk[2] then
 			glow = 0.25 + 0.75 * part(t, { T.walk[2], T.walk[2] + 0.4 })
 		end
-		if s.digs and t >= T.rumble[1] then -- до самого рёва огни едва тлеют: светит только его фонарь
+		if s.digs then -- до самого рёва огни едва тлеют: светит только его фонарь
 			glow = t < shout and 0.12 or 0.5
 		end
 		lightTorches(s.torches, glow, s.digs)
@@ -1311,11 +1311,10 @@ local function stepBar()
 	end
 end
 
--- Ночь на арене могильщика: темнеет на склейке планов после глашатая и держится весь бой. Профиль света ставит ArenaHub
+-- Ночь на арене могильщика: с первой секунды показа (просьба ilias 27.12) до конца боя. Профиль света ставит ArenaHub
 local function stepDark()
 	local rule = run and Rules.Levels[run.level]
 	local dark = rule ~= nil and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look)
-		and (not run.intro or show == nil or (show.t or 0) >= show.time.rumble[1])
 	dark = dark and (run.intro and "show" or "fight") or nil -- в бою NightHero подсвечивает бойцов, в показе светит только фонарь
 	if player:GetAttribute("ArenaDark") ~= dark then
 		player:SetAttribute("ArenaDark", dark)
