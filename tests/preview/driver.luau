@@ -10956,15 +10956,21 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 1)
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
 			localPlayer:SetAttribute("Pocket", 0)
-			step("shop", "goblin")
-			if touch then -- отмеченное в лавке купилось само
-				localPlayer:SetAttribute("AtBase", true)
-				localPlayer:SetAttribute("Shards", 0)
-				localPlayer:SetAttribute("AtBase", nil)
-				localPlayer:SetAttribute("Shards", 1)
-			else
-				pressPrompt("GoblinShop")
+			step("grow", "camp2") -- на вещь ещё не хватает
+			localPlayer:SetAttribute("Shards", 3)
+			step("shop", false)
+			do
+				local ring, button = find("TutorialUI", "TutorialRing"), find("ShopRow", "OpenShop")
+				local bx, by, bw, bh = rect(button)
+				local at, size = button.AbsolutePosition, button.AbsoluteSize
+				button.AbsolutePosition, button.AbsoluteSize = Vector2.new(bx, by), Vector2.new(bw, bh) -- заглушка места не считает
+				rs.RenderStepped:__fire(1 / 30)
+				if not shown(ring) or math.abs(ring.Position.X.Offset + 6 - bx) > 1 or math.abs(ring.Size.X.Offset - 12 - bw) > 1 then
+					bad("урок, шаг shop: кнопка магазина не обведена")
+				end
+				button.AbsolutePosition, button.AbsoluteSize = at, size
 			end
+			localPlayer:SetAttribute("Shards", 0) -- купили, где бы герой ни был
 			step("grow", "camp2")
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 1)
