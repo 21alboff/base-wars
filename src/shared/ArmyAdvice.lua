@@ -8,9 +8,9 @@ local ArmyAdvice = {}
 ArmyAdvice.ORDER = { "damage", "building", "armor" }
 -- name — подпись шкалы, does — что она даёт
 ArmyAdvice.SCALES = {
-	damage = { name = "Урон по врагам", does = "Сильнее бьём бойцов" },
-	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
-	armor = { name = "Прочность", does = "Гасит усиленный урон" },
+	damage = { name = "Урон по врагам", icon = "sword", short = "по врагам", does = "Сильнее бьём бойцов" },
+	building = { name = "Урон по зданиям", icon = "tower", short = "по зданиям", does = "Быстрее ломаем башни" },
+	armor = { name = "Прочность", icon = "sk_shield", short = "прочность", does = "Гасит усиленный урон" },
 }
 -- Бойцы, о первом выходе которых говорит новость: самые заметные впереди. Ключ — класс и облик (Army.look)
 local ARRIVALS = {
@@ -115,18 +115,26 @@ function ArmyAdvice.new(Config, Army)
 		return st
 	end
 
+	-- Три шкалы по порядку: { key, name, icon, short, mine, theirs }; short — подпись под числом на экране боя (ArmyScore)
+	function M.scales(mine, enemy)
+		local my, their = Army.scales(mine), Army.scales(enemy or Army.newState(1))
+		local scales = {}
+		for i, key in ipairs(ArmyAdvice.ORDER) do
+			local s = ArmyAdvice.SCALES[key]
+			scales[i] = { key = key, name = s.name, icon = s.icon, short = s.short, mine = my[key], theirs = their[key] }
+		end
+		return scales
+	end
+
 	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
 	-- башен врага по линиям. Возвращает:
-	--   scales — три шкалы по порядку: { key, name, mine, theirs };
+	--   scales — три шкалы (M.scales);
 	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, alarm, option }; facts — чему она
 	--     противостоит у врага, alarm — врагу здесь пока нечем ответить или он давит именно этим, option — само решение из Config (для CardStage);
 	--   focus — строка о том, что враг развивает сильнее всего
 	function M.view(level, mine, enemy, enemyTowers)
 		local my, their = Army.scales(mine), Army.scales(enemy or Army.newState(1))
-		local scales, options = {}, {}
-		for i, key in ipairs(ArmyAdvice.ORDER) do
-			scales[i] = { key = key, name = ArmyAdvice.SCALES[key].name, mine = my[key], theirs = their[key] }
-		end
+		local scales, options = M.scales(mine, enemy), {}
 		local towers = 0
 		for lane = 1, 3 do
 			towers += (enemyTowers and enemyTowers[lane] or 1) / 3

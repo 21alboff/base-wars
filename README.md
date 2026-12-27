@@ -63,9 +63,10 @@ src/server/HomeBase/init.lua       — своя база игрока вне б�
 src/shared/HomeBaseRules.lua       — места баз, жители по умолчанию, места тренировок и дорожки двора
 src/client/GateDoors.client.lua    — свои ворота поднимаются перед своим игроком, чтобы выйти из замка и вернуться
 src/client/HeroCombat.client.lua   — бой героя: управление, взмахи меча, тычки, эффекты попаданий
-src/client/BattleMap.client.lua    — мини-карта, полоса «мы против них» и график силы армий (график только на компьютере); большая карта с процентами по линиям — касание карты, полосы или M. Поле и значки — картинки из tools/minimap (make_field.py, make_marks.py); изменился рельеф или дороги — перерисовать и загрузить
+src/client/BattleMap.client.lua    — мини-карта, полоса «мы против них»; большая карта с процентами по линиям — касание карты, полосы или M. Поле и значки — картинки из tools/minimap (make_field.py, make_marks.py); изменился рельеф или дороги — перерисовать и загрузить
 src/shared/ArmyAdvice.lua          — прокачка армии: три шкалы у нас и у врага и что даст каждое из трёх решений (проверяет tests/armyadvice.luau)
 src/client/ArmyChoice.lua          — окно прокачки армии: три решения на выбор и просмотр следующего уровня заранее (T или кнопка «Что даст N уровень»); превью: python3 tests/preview/armychoice.py phone out.png
+src/client/ArmyScore.lua           — очки трёх шкал армии, свои и врага, на экране боя: по бокам от кружка хода, на телефоне строкой под мини-картой
 src/shared/CardScenes.lua          — живые сценки на карточках прокачки: кто где стоит, бьёт и что летит; кто в кадре — scene у решений в Config.Army (проверяет tests/cardscenes.luau)
 src/client/CardStage.lua           — ставит эти сценки моделями из игры в ViewportFrame (модели кладёт Visuals.buildCardModels); кадры без Studio: node tests/preview/cardstage.mjs папка
 src/shared/ArmyPower.lua           — сила армии (корень из здоровья × урона в секунду живых бойцов) и пачка сводки для мини-карты (проверяет tests/power.luau)

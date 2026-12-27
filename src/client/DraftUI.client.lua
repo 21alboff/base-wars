@@ -149,13 +149,46 @@ player:GetAttributeChangedSignal("ArenaWait"):Connect(showBuildWait)
 workspace:GetAttributeChangedSignal("MatchIntro"):Connect(showBuildWait)
 showBuildWait()
 
--- Иконки у строк плашки (компьютер и планшет): время, башни, сообщение боя
-local HEAD_ICON = 26 -- на столько строки сдвинуты вправо
-local headerIcons = {
-	Theme.picture(header, "HeadIcon", "hourglass", 24, UDim2.fromOffset(6, 4)),
-	Theme.picture(header, "HeadIcon", "tower", 22, UDim2.fromOffset(7, 28)),
-	Theme.picture(header, "HeadIcon", "bell", 22, UDim2.fromOffset(7, 52)),
-}
+-- Кружок с номером хода (ilias, 27.12.2026: большая верхняя плашка с лишними сведениями не нужна). Кольцо цвета своей
+-- стороны, в берсерке число красное. На компьютере и планшете стоит сверху по центру, под числом «ход», а в передышку
+-- секунды до следующего хода. На телефоне маленький, первым в свёрнутой плашке.
+local TURN_D, TURN_Y = 64, 4 -- новость в две строки под ним не доходит до полосы сил планшета (116)
+local SIDE_RING = { Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60) }
+local BERSERK_COLOR = Color3.fromRGB(255, 130, 115)
+local function turnCircle(name, parent, size, z)
+	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.fromRGB(25, 25, 35),
+		BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = z, Visible = false }, parent)
+	frame:SetAttribute("ThemeRole", "deco")
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
+	local ring = make("UIStroke", { Thickness = size >= 40 and 4 or 2, Color = SIDE_RING[1], ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
+	ring:SetAttribute("ThemeRole", "deco")
+	local big = size >= 40
+	local number = label(frame, "", big and UDim2.new(1, 0, 0, 34) or UDim2.fromScale(1, 1), UDim2.fromOffset(0, big and 7 or 0))
+	number.Name, number.TextSize, number.ZIndex = "Number", big and 30 or 14, z + 1
+	number.TextXAlignment, number.TextWrapped = Enum.TextXAlignment.Center, false
+	local note = nil
+	if big then
+		note = label(frame, "ход", UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 41))
+		note.Name, note.TextSize, note.ZIndex = "Note", 12, z + 1
+		note.TextXAlignment, note.TextWrapped = Enum.TextXAlignment.Center, false
+	end
+	return { frame = frame, set = function(turn, side, berserk, text)
+		number.Text = tostring(turn)
+		number.TextColor3 = berserk and BERSERK_COLOR or Color3.new(1, 1, 1)
+		ring.Color = SIDE_RING[side] or SIDE_RING[1]
+		if note then
+			note.Text = text
+		end
+	end }
+end
+local turnBig = turnCircle("TurnCircle", gui, TURN_D, 2)
+turnBig.frame.AnchorPoint, turnBig.frame.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, TURN_Y)
+local turnSmall = turnCircle("ChipTurn", header, 24, 2)
+-- Новость боя на компьютере и планшете: строка под кружком без плашки, сама пропадает
+local newsLine = label(gui, "", UDim2.fromOffset(560, 22), UDim2.new(0.5, 0, 0, TURN_Y + TURN_D + 5))
+newsLine.Name, newsLine.AnchorPoint, newsLine.TextXAlignment, newsLine.Visible = "NewsLine", Vector2.new(0.5, 0), Enum.TextXAlignment.Center, false
+newsLine.TextSize = 15
+newsLine.TextStrokeColor3, newsLine.TextStrokeTransparency = Color3.fromRGB(15, 15, 22), 0.2
 
 -- Армия и казна
 local armyPanel = make("Frame", {
@@ -247,6 +280,14 @@ end
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local NewsQueue = require(script.Parent:WaitForChild("NewsQueue"))
+-- Очки трёх шкал армии, свои и врага, на экране боя всё время
+local score = require(script.Parent:WaitForChild("ArmyScore")).new(gui, Theme, Advice.scales(Army.newState(1)))
+local function refreshScore()
+	local a = state and state.army
+	if a then
+		score.set(Advice.scales(Advice.stateOf(a.level, a.pickLine), Advice.stateOf(state.enemyArmyLevel or 1, state.enemyPickLine)))
+	end
+end
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
 	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
@@ -382,10 +423,6 @@ local function refreshTowers()
 		return
 	end
 	local mine, enemy = towerLine("Ваши башни", s.myTowers), towerLine("Башни врага", s.enemyTowers)
-	if not compactNow() then
-		towersText.Text = mine .. "   ·   " .. enemy
-		return
-	end
 	local a = s.army
 	local armyLine = ""
 	if a then
@@ -813,9 +850,9 @@ local function placeLeave()
 		leaveButton.AnchorPoint = Vector2.new(1, 0)
 		leaveButton.Position = UDim2.new(1, -10, 0, 116)
 	else
-		-- BattleMap на компьютере: снизу вверх отступ 10, график 80, карта 300 / ASPECT ≈ 157, полоса 28, зазоры по 6
+		-- BattleMap на компьютере: снизу вверх отступ 10, карта 300 / ASPECT ≈ 157, полоса 28, зазор 6
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
-		leaveButton.Position = UDim2.new(1, -10, 1, -293)
+		leaveButton.Position = UDim2.new(1, -10, 1, -207)
 	end
 end
 
@@ -853,23 +890,27 @@ end
 local function layoutChips(show, timeOnly)
 	local texts = chipTexts()
 	local x = 6
+	turnSmall.frame.Visible = show and state ~= nil and state.turn ~= nil
+	turnSmall.frame.Position = UDim2.fromOffset(x, 3)
 	for i, c in ipairs(chips) do
 		local on = show and texts[i] ~= "" and (i == 1 or not timeOnly)
-		c.icon.Visible = on and c.word == ""
+		c.icon.Visible = on and c.word == "" and i > 1
 		c.value.Visible = on
 		if on then
-			if c.word == "" then
+			if i == 1 then
+				x += 28 -- место песочных часов занял кружок с номером хода
+			elseif c.word == "" then
 				c.icon.Position = UDim2.fromOffset(x, 3)
 				x += 26
 			end
-			c.value.Text = c.word .. texts[i]
+			c.value.Text = (i > 1 and c.word or "") .. texts[i]
 			local w = math.ceil(utf8.len(c.value.Text) * 9) + 2
 			c.value.Position, c.value.Size = UDim2.fromOffset(x, 0), UDim2.fromOffset(w, 30)
 			x += w + 6
 		end
 	end
 	-- берсерк: на телефоне слова у хода не видно, пока плашка свёрнута, поэтому время красное
-	chips[1].value.TextColor3 = state and state.berserk and Color3.fromRGB(255, 130, 115) or chips[1].color
+	chips[1].value.TextColor3 = state and state.berserk and BERSERK_COLOR or chips[1].color
 	botChip.Visible = show and state ~= nil and state.enemyStandIn == true
 	if botChip.Visible then
 		botChip.Position = UDim2.fromOffset(x, 0)
@@ -883,8 +924,7 @@ end
 local news = NewsQueue.new()
 local NOTICE_TIME = 5 -- телефон; на компьютере MESSAGE_TIME
 local noticeText, noticeUntil = "", -math.huge
--- Компьютер: сообщение боя показываем 8 с, потом плашка сжимается до двух строк и не закрывает имена
--- и полоски существ вблизи (снимок из Studio). Мышь на плашке раскрывает сообщение снова.
+-- Компьютер: сообщение боя видно 8 с под кружком хода, потом пропадает. Мышь на кружке показывает его снова.
 local MESSAGE_TIME = 8
 local messageUntil, messageShown = -math.huge, false
 -- Часы новостей. На телефоне окна решения по армии и способности закрывают строку сообщений: пока они открыты, часы стоят,
@@ -930,33 +970,26 @@ end
 layoutHeader = function()
 	placeLeave()
 	header:SetAttribute("Open", compact and headerOpen and inMatch or nil) -- телефон: подсказки урока ждут, пока её свернут
-	for i, icon in ipairs(headerIcons) do
-		icon.Visible = not compact and icon.Image ~= "" and (i < 3 or messageOpen())
+	turnBig.frame.Visible = not compact and inMatch
+	messageShown = not compact and inMatch and messageOpen()
+	newsLine.Visible = messageShown
+	refreshScore()
+	local scored = inMatch and state ~= nil and state.army ~= nil
+	if compact then
+		score.layout(scored and not headerOpen and "row" or nil, UiFit.phoneTop(gui).scores) -- раскрытая плашка закрывает карту и всё под ней
+	else
+		score.layout(scored and "wide" or nil, { d = TURN_D, y = TURN_Y })
 	end
 	if not compact then
-		layoutChips(false)
-		headerText.Visible = true
-		-- в лобби верхней плашки нет: её заголовок показывает рамка рас (раньше рамка наезжала на плашку)
-		header.Visible = inMatch
-		header.AnchorPoint = Vector2.zero
-		messageShown = messageOpen()
-		local lines = math.clamp(math.ceil((utf8.len(messageText.Text) or 0) / 66), 1, 3)
-		local h = messageShown and 58 + lines * 17 or 54
-		header.Size = UDim2.new(0, 620, 0, h)
-		UiFit.headerBottom = 8 + h
-		header.Position = UDim2.new(0.5, -310, 0, 8)
-		local dx = headerIcons[1].Image ~= "" and HEAD_ICON or 0
-		headerText.TextScaled = true
-		headerText.Size, headerText.Position = UDim2.new(1, -16 - dx, 0, 26), UDim2.new(0, 8 + dx, 0, 4)
-		towersText.Size, towersText.Position = UDim2.new(1, -16 - dx, 0, 20), UDim2.new(0, 8 + dx, 0, 28)
-		towersText.TextWrapped = false
-		towersText.TextYAlignment = Enum.TextYAlignment.Center
-		towersText.TextSize = 13
-		messageText.Size, messageText.Position = UDim2.new(1, -16 - dx, 0, 50), UDim2.new(0, 8 + dx, 0, 52)
-		messageText.TextSize = 14
-		messageText.Visible = messageShown
-		towersText.Visible = true
-		headerTap.Visible = false
+		-- компьютер и планшет: плашки нет, только кружок хода, а под ним на несколько секунд новость
+		header.Visible = false
+		UiFit.headerBottom = TURN_Y + TURN_D
+		if messageShown then
+			local w = math.min(560, UiFit.area(gui).X - 40)
+			local h = UiFit.textLines(messageText.Text, w, newsLine.TextSize) * 18 + 2
+			newsLine.Text, newsLine.Size = messageText.Text, UDim2.fromOffset(w, h)
+			UiFit.headerBottom += 5 + h
+		end
 		return
 	end
 	header.Visible = inMatch
@@ -1046,7 +1079,7 @@ local function takeNews(s)
 	end
 	stepNews()
 end
-header.MouseEnter:Connect(function()
+turnBig.frame.MouseEnter:Connect(function() -- мышь на кружке: последняя новость ещё раз
 	if not compact then
 		messageUntil = newsClock() + MESSAGE_TIME
 		layoutHeader()
@@ -1508,6 +1541,9 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	timeLeft = math.max(0, timeLeft - dt)
+	for _, c in ipairs({ turnBig, turnSmall }) do
+		c.set(state.turn, state.side, state.berserk, state.phase == "pause" and string.format("%d с", math.ceil(timeLeft)) or "ход")
+	end
 	choiceLeft = math.max(0, choiceLeft - dt)
 	if waitInfo then
 		placeWait()
