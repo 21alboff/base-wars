@@ -152,7 +152,7 @@ showBuildWait()
 -- Кружок с номером хода (ilias, 27.12.2026: большая верхняя плашка с лишними сведениями не нужна). Кольцо цвета своей
 -- стороны, в берсерке число красное. На компьютере и планшете стоит сверху по центру, под числом «ход», а в передышку
 -- секунды до следующего хода. На телефоне маленький, первым в свёрнутой плашке.
-local TURN_D, TURN_Y = 64, 4 -- новость в две строки под ним не доходит до полосы сил планшета (116)
+local TURN_D, TURN_Y = 64, 4 -- новость в две строки под ним не доходит до мини-карты и кнопок планшета (116)
 local SIDE_RING = { Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60) }
 local BERSERK_COLOR = Color3.fromRGB(255, 130, 115)
 local function turnCircle(name, parent, size, z)
@@ -220,8 +220,9 @@ treasuryText.TextSize = 12
 treasuryText.TextXAlignment = Enum.TextXAlignment.Center
 treasuryText.TextStrokeTransparency = 0.4
 Theme.picture(armyPanel, "ChestIcon", "chest", 30, UDim2.fromOffset(4, 25))
--- Карман, уровень героя, реликвии и зелья: картинка и число (просьба ilias: иконки, а не строки текста)
-local PURSE = { { "Pocket", "pouch", 8, 60 }, { "Hero", "star", 84, 42 }, { "Relics", "relic", 144, 42 }, { "Potions", "potion", 204, 66 } }
+-- Карман и уровень героя: картинка и число (просьба ilias: иконки, а не строки текста).
+-- Реликвии стоят под мини-картой рядом с кнопкой магазина (ShopUI), зелье — у способностей (HornUI) или своей кнопкой на телефоне
+local PURSE = { { "Pocket", "pouch", 8, 60 }, { "Hero", "star", 106, 42 } }
 local purse = {}
 for _, c in ipairs(PURSE) do
 	Theme.picture(armyPanel, c[1] .. "Icon", c[2], 28, UDim2.fromOffset(c[3] - 2, 57))
@@ -457,8 +458,6 @@ local function refreshPocket()
 		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	purse.Pocket.Text = tostring(pocket)
 	purse.Hero.Text = tostring(player:GetAttribute("HeroLevel") or 1)
-	purse.Relics.Text = tostring(player:GetAttribute("Shards") or 0)
-	purse.Potions.Text = tostring(player:GetAttribute("Potions") or 0) .. (isTouch() and "" or " (H)")
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
 	elseif where == "away" then
@@ -842,9 +841,9 @@ local function placeLeave()
 		leaveButton.AnchorPoint = Vector2.new(1, 0)
 		leaveButton.Position = UDim2.new(1, -10, 0, 116)
 	else
-		-- BattleMap на компьютере: снизу вверх отступ 10, карта 300 / ASPECT ≈ 157, полоса 28, зазор 6
+		-- снизу вверх отступ 10, ряд магазина 44, зазор 6, карта 157 (UiFit.miniMap), зазор 6
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
-		leaveButton.Position = UDim2.new(1, -10, 1, -207)
+		leaveButton.Position = UDim2.new(1, -10, 1, -223)
 	end
 end
 

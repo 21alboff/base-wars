@@ -4,11 +4,14 @@
 -- Что можно купить и почём, лежит в Config.Goblin; проверяет и списывает сервер (Server.Heroes).
 -- Покупает только кнопка с ценой справа: строку можно трогать и читать, случайной покупки не будет.
 -- Порядок строк ставится при открытии: сначала то, на что хватает реликвий. Пока лавка открыта, строки не прыгают.
+-- Кнопка «Магазин» под мини-картой (просьба ilias) открывает тот же список откуда угодно, рядом число реликвий.
+-- Покупать и продавать по-прежнему можно только у гоблина: вдали от него видны цены и описания.
 -- Купленный предмет можно продать обратно за полцены (Config.Goblin.sellShare): кнопка «Продать» в его строке.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -253,6 +256,18 @@ local function sortRows()
 	end)
 end
 
+-- Рядом ли прилавок своей стороны: только там сервер продаёт (Heroes.buy)
+local function counterOf(side)
+	local altars = workspace:FindFirstChild("HeroAltars")
+	local goblin = altars and altars:FindFirstChild("Goblin" .. tostring(side))
+	local counter = goblin and goblin:FindFirstChild("Counter")
+	return counter and counter:IsA("BasePart") and counter or nil
+end
+local function rootPart()
+	local character = player.Character
+	return character and character:FindFirstChild("HumanoidRootPart")
+end
+local far = false -- открыли кнопкой вдали от гоблина: только смотреть
 local function refresh()
 	local shards = player:GetAttribute("Shards") or 0
 	local carried = 0
@@ -261,7 +276,8 @@ local function refresh()
 			carried += 1
 		end
 	end
-	shardsText.Text = string.format("Реликвий: %d · предметов: %d из %d", shards, carried, GC.maxItems)
+	shardsText.Text = far and string.format("Реликвий: %d · покупать у гоблина у алтаря", shards)
+		or string.format("Реликвий: %d · предметов: %d из %d", shards, carried, GC.maxItems)
 	-- только зелья и предметы своего класса, по порядку от ранних к поздним
 	local y, moved = 0, false
 	for _, r in ipairs(order) do
@@ -291,14 +307,15 @@ local function refresh()
 		end
 		r.buy.Text = have and "Полно"
 			or full and "Мест нет\n" .. carried .. " из " .. GC.maxItems
+			or far and "Цена\n" .. r.item.price
 			or not afford and "Не хватает\n" .. r.item.price - shards
 			or "Купить\nза " .. r.item.price
-		local can = afford and not full and not have
+		local can = afford and not full and not have and not far
 		r.buy.BackgroundColor3 = can and BUY or WAIT
 		r.buy.AutoButtonColor = can
 		if r.sell then
 			-- продать можно то, что есть: предмет или хотя бы одно зелье
-			r.sell.Visible = r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have)
+			r.sell.Visible = not far and (r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have))
 			r.sell.Position = UDim2.new(1, r.buy.Visible and -176 or -88, 0, 1)
 		end
 		r.name.TextColor3 = (afford or have) and Color3.new(1, 1, 1) or Color3.fromRGB(150, 150, 160)
@@ -320,7 +337,7 @@ local function close()
 		SoundBank.ui("ShopClose")
 	end
 	panel.Visible = false
-	openSide, openPrompt = nil, nil
+	openSide, openPrompt, far = nil, nil, false
 end
 closeButton.MouseButton1Click:Connect(close)
 -- Затемнение под лавкой: касание мимо окна тоже закрывает её
@@ -340,13 +357,8 @@ panel:GetPropertyChangedSignal("Visible"):Connect(function()
 	player:SetAttribute("ShopOpen", panel.Visible or nil) -- окно способности ждёт, пока лавка открыта (SkillsUI)
 end)
 
-ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-	if who ~= player or prompt.Name ~= "GoblinShop" then
-		return
-	end
-	if prompt:GetAttribute("Side") ~= player:GetAttribute("MatchSide") then
-		return -- чужой гоблин не торгует
-	end
+-- prompt — кнопка прилавка; без неё лавку открыли кнопкой «Магазин»
+local function open(prompt)
 	if panel.Visible then
 		close()
 		return
@@ -360,7 +372,9 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if pick and pick.Visible then
 		return
 	end
-	openSide, openPrompt = prompt:GetAttribute("Side"), prompt
+	openSide, openPrompt = player:GetAttribute("MatchSide"), prompt
+	local root, counter = rootPart(), counterOf(openSide)
+	far = not prompt and not (root and counter and (root.Position - counter.Position).Magnitude <= GC.radius)
 	title.Text = "Лавка гоблина"
 	lockUntil = 0
 	sortRows()
@@ -368,6 +382,78 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	list.CanvasPosition = Vector2.zero -- каждый раз с начала списка
 	panel.Visible = true
 	SoundBank.ui("ShopOpen")
+end
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player or prompt.Name ~= "GoblinShop" then
+		return
+	end
+	if prompt:GetAttribute("Side") ~= player:GetAttribute("MatchSide") then
+		return -- чужой гоблин не торгует
+	end
+	open(prompt)
+end)
+
+-- Ряд под мини-картой: «Магазин» и рядом число реликвий. Слой ниже плашки хода (BattleUI 2):
+-- раскрытая на телефоне плашка закрывает его вместе с картой
+local rowGui = make("ScreenGui", { Name = "ShopRow", ResetOnSpawn = false, DisplayOrder = 1, Enabled = false }, player.PlayerGui)
+local openButton = make("TextButton", {
+	Name = "OpenShop",
+	BackgroundColor3 = Color3.fromRGB(70, 52, 84),
+	Font = Enum.Font.GothamBold,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Магазин",
+}, rowGui)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, openButton)
+local purse = make("Frame", { Name = "RelicPurse", BackgroundColor3 = Color3.fromRGB(32, 26, 36), BackgroundTransparency = 0.15 }, rowGui)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, purse)
+local relicIcon = Theme.picture(purse, "RelicIcon", "relic", 28)
+relicIcon.AnchorPoint = Vector2.new(0, 0.5)
+local relicCount = make("TextLabel", {
+	Name = "RelicCount",
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "0",
+}, purse)
+local function showCount()
+	relicCount.Text = tostring(player:GetAttribute("Shards") or 0)
+end
+player:GetAttributeChangedSignal("Shards"):Connect(showCount)
+showCount()
+local function placeRow()
+	local _, row = UiFit.miniMap(rowGui, player:GetAttribute("Gunner") ~= nil)
+	local phone, gap = UiFit.compact(rowGui), 6
+	local w = phone and 50 or 84
+	openButton.Position, openButton.Size = UDim2.fromOffset(row.x, row.y), UDim2.fromOffset(row.w - w - gap, row.h)
+	openButton.TextSize = phone and 11 or 15
+	openButton.Text = (UiFit.isTouch() or row.w < 300) and "Магазин" or "Магазин (B)"
+	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
+	local side = phone and 22 or 30
+	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 2 or 8, 0.5, 0), UDim2.fromOffset(side, side)
+	local left = relicIcon.Position.X.Offset + side
+	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, 0), UDim2.new(1, -left - 2, 1, 0)
+	relicCount.TextSize = phone and 14 or 18
+end
+local function rowOn()
+	rowGui.Enabled = player:GetAttribute("MatchSide") ~= nil and player:GetAttribute("InHomeBase") == nil
+		and player:GetAttribute("InTrials") == nil and not workspace:GetAttribute("MatchOver")
+end
+for _, attr in ipairs({ "MatchSide", "InHomeBase", "InTrials" }) do
+	player:GetAttributeChangedSignal(attr):Connect(rowOn)
+end
+workspace:GetAttributeChangedSignal("MatchOver"):Connect(rowOn)
+player:GetAttributeChangedSignal("Gunner"):Connect(placeRow)
+UiFit.onResize(rowGui, placeRow)
+rowOn()
+openButton.Activated:Connect(function(input)
+	if not UiFit.isGestureInput(input) then
+		open()
+	end
+end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.B and rowGui.Enabled then
+		open()
+	end
 end)
 
 -- Отошёл от прилавка или матч кончился: лавка закрывается сама
@@ -380,8 +466,21 @@ RunService.Heartbeat:Connect(function()
 		close() -- итог матча уже на экране или идёт празднование, лавка его не закрывает
 		return
 	end
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not openPrompt then
+		-- открыли кнопкой: лавка не закрывается сама, а цены оживают, когда герой подошёл к гоблину
+		if player:GetAttribute("MatchSide") ~= openSide then
+			close()
+			return
+		end
+		local root, counter = rootPart(), counterOf(openSide)
+		local away = not (root and counter and (root.Position - counter.Position).Magnitude <= GC.radius)
+		if away ~= far then
+			far = away
+			refresh()
+		end
+		return
+	end
+	local root = rootPart()
 	-- по самой кнопке, а не по модели гоблина: её основная деталь могла ещё не доехать, и лавка сразу закрывалась
 	local counter = openPrompt and openPrompt:IsDescendantOf(workspace) and openPrompt.Parent
 	if not root or not counter or not counter:IsA("BasePart") or player:GetAttribute("MatchSide") ~= openSide

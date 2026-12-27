@@ -9513,14 +9513,71 @@ if SCENARIO == "ui" then
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
 			{ hornButton, "иконка Рога" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
-			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },
 		}
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
 		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" } }
+		-- магазин и число реликвий под мини-картой (ilias), в панели армии реликвии не повторяются
+		do
+			local b, chip = find("ShopRow", "OpenShop"), find("ShopRow", "RelicPurse")
+			inside(b, "кнопка магазина")
+			inside(chip, "число реликвий")
+			finger(b, "кнопка магазина", 44)
+			textFits(b, "кнопка магазина")
+			local _, my, _, mh = rect(mapParts[1][1])
+			local _, by = rect(b)
+			if by < my + mh or by > my + mh + 10 then
+				bad("кнопка магазина не под мини-картой")
+			end
+			if pg.BattleUI:FindFirstChild("RelicsValue", true) then
+				bad("реликвии показаны дважды")
+			end
+			-- Рог и зелье справа от способностей; зелье видно, только когда оно есть
+			localPlayer:SetAttribute("Potions", nil)
+			local potion = find("HornUI", "Potion")
+			if shown(potion) then
+				bad("зелья нет, а иконка видна")
+			end
+			localPlayer:SetAttribute("Potions", 2)
+			if shown(potion) == touch then
+				bad("иконка зелья: только на компьютере, на телефоне своя кнопка")
+			end
+			if not touch then
+				inside(potion, "иконка зелья")
+				table.insert(hud, { potion, "иконка зелья" })
+			end
+			table.insert(hud, { b, "кнопка магазина" })
+			table.insert(hud, { chip, "число реликвий" })
+			-- вдали от гоблина: список открыт, но покупать нельзя
+			local was = localPlayer:GetAttribute("Shards")
+			localPlayer:SetAttribute("Shards", 50)
+			if find("ShopRow", "RelicCount").Text ~= "50" then
+				bad("число реликвий у кнопки магазина не обновилось")
+			end
+			local choosing = localPlayer:GetAttribute("ArmyChoosing")
+			b.Activated:__fire()
+			local shop = find("ShopUI", "Shop")
+			if shown(shop) then
+				local buy = find("ShopUI", "Row_potion"):FindFirstChild("Buy")
+				if not string.find(buy.Text, "Цена") and not string.find(buy.Text, "Полно") then
+					bad("вдали от гоблина лавка предлагает купить: " .. buy.Text)
+				end
+				b.Activated:__fire()
+			else
+				bad("кнопка магазина не открыла лавку")
+			end
+			localPlayer:SetAttribute("Shards", was)
+			localPlayer:SetAttribute("ArmyChoosing", choosing)
+		end
 		if pg.BattleMap:FindFirstChild("Graph", true) then
 			bad("график силы армий вернулся на экран") -- ilias попросил убрать
+		end
+		if pg.BattleMap:FindFirstChild("PowerStrip", true) then
+			bad("полоса «сила бойцов» вернулась на экран") -- тоже
+		end
+		if not shown(find("BattleMap", "MiniMap"):FindFirstChildOfClass("TextButton")) then
+			bad("касание мини-карты не открывает большую")
 		end
 		-- стрелок за пушкой видит другие линии: мини-карта на месте, открывает большую карту и ничего не закрывает
 		if touch then
@@ -9557,7 +9614,7 @@ if SCENARIO == "ui" then
 				inside(circle, "кружок хода")
 				inside(line, "новость боя")
 				textFits(line, "новость боя")
-				apart({ { circle, "кружок хода" }, { line, "новость боя" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" }, { find("BattleMap", "MiniMap"), "мини-карта" } })
+				apart({ { circle, "кружок хода" }, { line, "новость боя" }, { find("BattleMap", "MiniMap"), "мини-карта" } })
 				ahead += 9
 				beat:__fire(0)
 				if shown(line) then
@@ -9576,12 +9633,11 @@ if SCENARIO == "ui" then
 		if compact then
 			game:GetService("RunService").Heartbeat:__fire(1 / 30) -- строка хода обновляется каждый кадр
 			local hx, hy, hw, hh = rect(find("BattleUI", "Header"))
-			local sx, sy, sw, sh = rect(find("BattleMap", "PowerStrip"))
 			if shown(find("BattleUI", "ArmyPanel")) then
 				bad("телефон: панель армии видна без раскрытия плашки")
 			end
-			if hy + hh > 36 or hw > 250 or sw > 140 or sy + sh > 90 then
-				bad(string.format("телефон: плашка боя велика (%d×%d до %d, сила %d до %d)", hw, hh, hy + hh, sw, sy + sh))
+			if hy + hh > 36 or hw > 250 then
+				bad(string.format("телефон: плашка боя велика (%d×%d до %d)", hw, hh, hy + hh))
 			end
 			local gold = find("BattleUI", "ChipTreasury")
 			if not shown(gold) or gold.Text == "" then
@@ -9856,7 +9912,7 @@ if SCENARIO == "ui" then
 			-- значок пассивного на телефоне в верхней полосе у столбика умений, а не у мини-карты
 			if compact then
 				local zx, zy = sz[1] * 0.4, sz[2] / 3
-				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" },
+				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" },
 					{ find("BattleUI", "ArmyPanel"), "панель армии" } }) do
 					local x, y, w, h = rect(p[1])
 					local ox = math.max(0, math.min(x + w, zx) - x)
