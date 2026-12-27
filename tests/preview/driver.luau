@@ -9345,17 +9345,21 @@ if SCENARIO == "ui" then
 			if not shown(choice) or shown(strip) then
 				bad("никто не выбрал: окно выбора должно быть открыто")
 			end
-			-- кто решит при споре, сказано до первого голоса; на телефоне и что за молчащего решит напарник
+			-- кто решит при споре, сказано до первого голоса; на телефоне и что возьмётся само, если промолчат оба
 			game:GetService("RunService").Heartbeat:__fire(1 / 30)
 			local clockText = choice:FindFirstChild("Clock")
 			if not string.find(choice:FindFirstChild("Focus").Text, "Спор решит напарник", 1, true)
-				or not shown(choice:FindFirstChild("Foot")) and not string.find(clockText.Text, "решит напарник", 1, true) then
+				or not shown(choice:FindFirstChild("Foot")) and not string.find(clockText.Text, " с берём ", 1, true) then
 				bad("до первого голоса не сказано, кто решает: «" .. clockText.Text .. "»")
 			end
 			if require("UiFit").textLines(clockText.Text, clockText.Size.X.Offset, clockText.TextSize) > 1 then
 				bad("не в одну строку «" .. clockText.Text .. "»")
 			end
 			duo(nil, 2, 13, 20)
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			if not shown(choice:FindFirstChild("Foot")) and not string.find(clockText.Text, "решит напарник", 1, true) then
+				bad("напарник выбрал, а на телефоне не сказано, что решит он: «" .. clockText.Text .. "»")
+			end
 			if not shown(choice) or shown(strip) or text("Scale", 2) ~= "Выбор напарника"
 				or not string.find(choice:FindFirstChild("Focus").Text, "Спор решит напарник: с прошлого уровня вы сдали 13, напарник 20", 1, true) then
 				bad("выбор напарника не виден в окне")

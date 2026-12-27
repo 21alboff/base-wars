@@ -1550,9 +1550,9 @@ RunService.Heartbeat:Connect(function(dt)
 	if choicePanel.Visible and not previewOpen then
 		-- на телефоне подвала у окна нет: что выберется само, говорит строка срока (пока игрок не решил)
 		local c = state.army and state.army.choice
-		local undecided = compact and c and not c.myVote and not c.mate
-		local own = undecided and AUTO_CARD[Army.weakest(Advice.stateOf(state.army.level, state.army.pickLine), c.level)]
-		local mates = compact and c and c.mate and not c.myVote -- в паре за молчащего решает голос напарника
+		local undecided = compact and c and not c.myVote
+		local mates = undecided and c.mate and c.mate.vote -- в паре за молчащего решает голос напарника, но только когда он уже отдан (отчёт dot 381)
+		local own = undecided and not mates and AUTO_CARD[Army.weakest(Advice.stateOf(state.army.level, state.army.pickLine), c.level)]
 		choiceWindow.setClock(string.format(mates and "%d с, и решит напарник" or own and "Через %d с берём " .. own or "Осталось %d с", math.ceil(choiceLeft)))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
