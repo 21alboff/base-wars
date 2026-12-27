@@ -39,8 +39,6 @@ local KEYS = {
 	[Enum.KeyCode.ButtonL1] = "Q",
 	[Enum.KeyCode.ButtonR1] = "W",
 }
--- Подпись под кнопкой: какая это способность. Клавиша уже видна в углу кнопки.
-local SLOT_TITLE = { Q = "способность 1", W = "способность 2", R = "ультимейт", E = "пассивная" }
 local PICK_TITLE = { Q = "Первая способность", W = "Вторая способность", R = "Ультимейт", E = "Пассивная способность" }
 
 local function make(className, props, parent)
@@ -72,7 +70,8 @@ local CooldownDial = require(script.Parent:WaitForChild("CooldownDial"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice")) -- плавный спад, белый кусок, дрожь, искры лечения
 local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с задержкой: ждёт шарики и праздник уровня
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
-local LevelOrb = require(script.Parent:WaitForChild("LevelOrb")) -- шар уровня с жидкостью
+local ArcBar = require(script.Parent:WaitForChild("ArcBar")) -- полоска дугой
+local LevelOrb = require(script.Parent:WaitForChild("LevelOrb")) -- круг уровня с дугой опыта
 local UpgradeWindow = require(script.Parent:WaitForChild("UpgradeWindow")) -- окно уточнения прокачки
 local SkillFilm = require(script.Parent:WaitForChild("SkillFilm")) -- живой показ способности
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
@@ -82,9 +81,8 @@ local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, Di
 ------------------------------------------------------------------
 -- Шар уровня
 ------------------------------------------------------------------
-local SLOT_W, SLOT_GAP = 78, 6 -- шаг 84: справа от ряда ещё Рог и зелье (UiFit.besideSkills)
-local SLOT_ICON = 62 -- круглая иконка способности на компьютере, под ней название
-local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
+local HERO = UiFit.HERO -- размеры единой панели героя (компьютер)
+local BAR_W = HERO.barW
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
 -- до умений тянется тот же большой палец, что жмёт «Удар».
 local function isTouch()
@@ -99,81 +97,84 @@ end
 
 local orb = LevelOrb.new(gui, Theme)
 local levelFrame = orb.frame
-XpShow.frame = levelFrame
+XpShow.frame, XpShow.tip = levelFrame, orb.tip
 
--- Здоровье героя: красная полоса с числами над маной (решение ilias). На своей базе — пометка «лечение».
-local healthFrame = make("Frame", {
-	Name = "Health",
-	Size = UDim2.fromOffset(BAR_W, 20),
-	Position = at(-170),
-	BackgroundColor3 = Color3.fromRGB(40, 18, 20),
-	BackgroundTransparency = 0.2,
-}, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFrame)
-local healthTrail = make("Frame", {
-	Name = "Chunk",
-	Size = UDim2.fromScale(1, 1),
-	BorderSizePixel = 0,
-}, healthFrame)
-healthTrail:SetAttribute("ThemeRole", "deco") -- белый кусок потерянного здоровья тема не перекрашивает
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthTrail)
-local healthFill = make("Frame", {
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Color3.fromRGB(220, 60, 60),
-	BorderSizePixel = 0,
-}, healthFrame)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFill)
-local healthText = make("TextLabel", {
-	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -8, 1, -2),
-	Position = UDim2.fromOffset(4, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
-	TextColor3 = Color3.new(1, 1, 1),
-	TextStrokeTransparency = 0.4,
-	Text = "",
-}, healthFrame)
-make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, healthText)
+-- Подложка единой панели героя (компьютер): круг уровня, здоровье, мана, способности, за чертой Рог и зелье (HornUI)
+local panel = make("Frame", { Name = "HeroPanel", BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 0, Visible = false }, gui)
+panel:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, panel)
+local divider = make("Frame", { Name = "Divider", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 0, Visible = false }, gui)
+divider:SetAttribute("ThemeRole", "deco")
 
--- Значков сердца и капли у полос нет: ilias попросил убрать (27.12.2026)
--- деления полосы здоровья: десять клеток, как на выбранном макете (только на сенсорном экране)
-local healthCells = {}
-for i = 1, 9 do
-	healthCells[i] = make("Frame", {
-		Name = "Cell",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(i / 10, 0),
-		Size = UDim2.new(0, 2, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(18, 20, 28),
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, healthFrame)
-	healthCells[i]:SetAttribute("ThemeRole", "deco")
+-- Здоровье героя: тонкая полоса, число справа от неё
+local TRACK, TRACK_T = Color3.new(1, 1, 1), 0.84 -- пустая часть полос
+local function pill(o)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, o)
+	return o
 end
-healthText.ZIndex = 3 -- числа поверх делений
-local fitPlate = HealthJuice.plate(healthFrame, 2)
--- числа бегут вместе с полоской
+local function barFrame(name)
+	local f = make("Frame", { Name = name, Size = UDim2.fromOffset(BAR_W, 10), BackgroundTransparency = 1 }, gui)
+	f:SetAttribute("ThemeRole", "deco")
+	local line = pill(make("Frame", { Name = "Line", Size = UDim2.fromScale(1, 1), BackgroundColor3 = TRACK, BackgroundTransparency = TRACK_T, BorderSizePixel = 0 }, f))
+	line:SetAttribute("ThemeRole", "deco")
+	return f, line
+end
+local function part(name, line)
+	local f = pill(make("Frame", { Name = name, Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }, line))
+	f:SetAttribute("ThemeRole", "deco") -- тема полосы не перекрашивает
+	return f
+end
+local healthFrame, healthLine = barFrame("Health")
+local healthTrail = part("Chunk", healthLine) -- белый кусок потерянного здоровья
+local healthFill = part("Now", healthLine)
+healthFill.BackgroundColor3 = Color3.fromRGB(95, 216, 132)
+-- На сенсорном экране здоровье и мана — дуги вокруг «Удара»: полос на экране нет, палец рядом
+local DARK_TRACK = Color3.fromRGB(10, 12, 16)
+local healthArc = ArcBar.new(healthFrame, { parts = 40, track = 0.5, trackColor = DARK_TRACK, color = function()
+	return healthFill.BackgroundColor3
+end })
+-- число у полосы: справа, вне её
+local function barNumber(parent, size)
+	return make("TextLabel", {
+		Name = "Value",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(1, 8, 0.5, 0),
+		Size = UDim2.fromOffset(46, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = size,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.6,
+		Text = "",
+		ZIndex = 3,
+	}, parent)
+end
+local healthText = barNumber(healthFrame, 15)
+-- Значков сердца и капли у полос нет: ilias попросил убрать (27.12.2026)
+-- число бежит вместе с полоской
 local function writeHealth(share)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum then
 		return
 	end
-	local max = math.max(1, hum.MaxHealth)
-	local healing = player:GetAttribute("AtBase") and hum.Health < max
-	local text
-	if isTouch() then
-		-- узкая полоса телефона: только числа, крупно
-		text = string.format("%d / %d%s", math.ceil(share * max - 0.01), math.floor(max), healing and " · лечение" or "")
-	else
-		text = string.format("Здоровье %d / %d%s", math.ceil(share * max - 0.01), math.floor(max), healing and " · лечение на базе" or "")
-	end
+	local text = tostring(math.ceil(share * math.max(1, hum.MaxHealth) - 0.01))
 	if healthText.Text ~= text then
 		healthText.Text = text
-		fitPlate(text)
 	end
 end
-local healthJuice = HealthJuice.new({ frame = healthFrame, fill = healthFill, trail = healthTrail, sparks = healthFrame, shake = 5, onShow = writeHealth })
+local arcColor = nil
+local healthJuice
+healthJuice = HealthJuice.new({ frame = healthFrame, fill = healthFill, trail = healthTrail, sparks = healthLine, shake = 4, onShow = function(share)
+	writeHealth(share)
+	if healthArc.frame.Visible then
+		healthArc.set(share, healthJuice and healthJuice.bar.chunk or share)
+		if arcColor ~= healthFill.BackgroundColor3 then -- цвет по остатку и вспышка удара
+			arcColor = healthFill.BackgroundColor3
+			healthArc.repaint()
+		end
+	end
+end })
 local healthMax = nil -- предел здоровья сменился (уровень, вещь): доля другая, но это не удар и не лечение
 local healthOf = nil -- чьё здоровье на полоске: у нового героя она полная сразу, без спада и искр
 
@@ -193,7 +194,6 @@ local function refreshHealth()
 		healthJuice:snap(k)
 	else
 		healthJuice:set(k)
-		writeHealth(healthJuice.bar.fill) -- пометка «лечение» меняется и без ударов
 	end
 end
 local function watchCharacter(character)
@@ -215,30 +215,15 @@ end
 player:GetAttributeChangedSignal("AtBase"):Connect(refreshHealth)
 refreshHealth()
 
--- Мана мага или души Повелителя мёртвых: тонкая полоса над полосой уровня. У Лиходея запаса нет, полосы тоже.
-local manaFrame = make("Frame", {
-	Name = "Mana",
-	Size = UDim2.fromOffset(BAR_W, 14),
-	Position = at(-146),
-	BackgroundColor3 = Color3.fromRGB(20, 22, 40),
-	BackgroundTransparency = 0.25,
-}, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFrame)
-local manaFill = make("Frame", {
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Color3.fromRGB(70, 130, 255),
-	BorderSizePixel = 0,
-}, manaFrame)
-make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFill)
-local manaText = make("TextLabel", {
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 11,
-	TextColor3 = Color3.new(1, 1, 1),
-	TextStrokeTransparency = 0.5,
-	Text = "",
-}, manaFrame)
+-- Мана мага или души Повелителя мёртвых: совсем тонкая полоса под здоровьем. У Лиходея запаса нет, полосы тоже.
+-- Души считают поштучно, поэтому у них рядом число; у маны хватает полосы.
+local manaFrame, manaLine = barFrame("Mana")
+local manaFill = part("Now", manaLine)
+manaFill.BackgroundColor3 = Color3.fromRGB(76, 201, 255)
+local manaArc = ArcBar.new(manaFrame, { parts = 40, track = 0.65, trackColor = DARK_TRACK, color = function()
+	return manaFill.BackgroundColor3
+end })
+local manaText = barNumber(manaFrame, 12)
 
 local function manaNow()
 	local class = player:GetAttribute("HeroClass")
@@ -248,25 +233,28 @@ local function manaNow()
 end
 
 local RESOURCE = {
-	mana = { name = "Мана", short = "мана", color = Color3.fromRGB(70, 130, 255), shade = Color3.fromRGB(20, 40, 120) },
-	souls = { name = "Души", short = "души", color = Color3.fromRGB(190, 110, 200), shade = Color3.fromRGB(70, 30, 90) },
+	mana = { name = "Мана", short = "мана", color = Color3.fromRGB(76, 201, 255), shade = Color3.fromRGB(20, 40, 120) },
+	souls = { name = "Души", short = "души", color = Color3.fromRGB(201, 139, 255), shade = Color3.fromRGB(70, 30, 90) },
 }
 
-local manaSlim = false -- тонкая полоса сенсорного экрана
+local placeBars -- места полос: без маны здоровье стоит посередине (ниже, у раскладки)
 local function refreshMana()
 	local mana, max = manaNow()
 	manaFill.Size = UDim2.fromScale(math.clamp(mana / math.max(max, 1), 0, 1), 1)
 	local kind = RESOURCE[Levels.resource(player:GetAttribute("HeroClass"))]
 	manaFrame.Visible = kind ~= nil and not lobbyHides
 	if kind then
-		manaFill.BackgroundColor3 = kind.color
-		-- на телефоне полоса узкая: у маны только заливка, у душ короткое число, их считают поштучно
-		local souls = Levels.resource(player:GetAttribute("HeroClass")) == "souls"
-		manaText.Visible = not manaSlim or souls
-		manaText.Text = manaSlim and string.format("%d / %d", math.floor(mana), max) or string.format("%s %d / %d", kind.name, math.floor(mana), max)
-		if manaSlim then
-			manaFrame.Size = UDim2.fromOffset(manaFrame.Size.X.Offset, souls and 12 or 10)
+		if manaFill.BackgroundColor3 ~= kind.color then
+			manaFill.BackgroundColor3 = kind.color
+			manaArc.repaint()
 		end
+		manaText.Visible = kind == RESOURCE.souls
+		manaText.TextColor3 = kind.color:Lerp(Color3.new(1, 1, 1), 0.5)
+		manaText.Text = tostring(math.floor(mana))
+	end
+	manaArc.set(math.clamp(mana / math.max(max, 1), 0, 1))
+	if placeBars then
+		placeBars()
 	end
 end
 player:GetAttributeChangedSignal("HeroClass"):Connect(refreshMana)
@@ -292,8 +280,6 @@ end)
 ------------------------------------------------------------------
 local bar = make("Frame", {
 	Name = "Skills",
-	Size = UDim2.fromOffset(BAR_W, 96),
-	Position = at(-102),
 	BackgroundTransparency = 1,
 }, gui)
 
@@ -301,25 +287,27 @@ local slotUi = {}
 for _, slot in ipairs(SLOTS) do
 	local button = make("TextButton", {
 		Name = "Slot_" .. slot, -- обучение подсвечивает кнопку способности на телефоне
-		Size = UDim2.fromOffset(SLOT_ICON, SLOT_ICON), -- место и размер задаёт slotShape
-		BackgroundColor3 = Color3.fromRGB(30, 30, 38),
-		BackgroundTransparency = 0.15,
+		Size = UDim2.fromOffset(HERO.icon, HERO.icon), -- место и размер задаёт slotShape
+		BackgroundColor3 = Color3.new(1, 1, 1), -- на компьютере круг чуть светлее подложки, на телефоне тёмный (slotShape)
+		BackgroundTransparency = 0.91,
 		AutoButtonColor = slot ~= "E",
 		Text = "",
 	}, bar)
 	button:SetAttribute("NoTheme", true) -- тема рисует прямоугольные кнопки, круглую иконку оформляем сами
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, button)
-	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, button)
-	-- клавиша и заряды — кружки на краю иконки, цена — плашка на нижнем крае: середину занимает откат
+	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 1.5, Color = Color3.new(1, 1, 1), Transparency = 1 }, button)
+	-- клавиша и заряды — белые метки на краю иконки: середину занимает откат. Название и цена — под курсором
 	local function badge(props)
 		local label = make("TextLabel", {
-			BackgroundColor3 = Color3.fromRGB(18, 18, 24),
-			BackgroundTransparency = 0.1,
-			Font = Enum.Font.GothamBold,
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			Font = Enum.Font.GothamBlack,
 			TextSize = 12,
+			TextColor3 = Color3.fromRGB(20, 32, 28),
 			Text = "",
 			ZIndex = 5,
 		}, button)
+		label:SetAttribute("ThemeRole", "deco")
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, label)
 		for k, v in pairs(props) do
 			label[k] = v
@@ -327,16 +315,14 @@ for _, slot in ipairs(SLOTS) do
 		return label
 	end
 	local key = badge({
-		Size = UDim2.fromOffset(20, 20),
-		Position = UDim2.fromOffset(-4, -4),
-		TextColor3 = Color3.fromRGB(255, 220, 120),
-		TextSize = 13,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(20, 16),
+		Position = UDim2.fromScale(0.5, 1),
 		Text = isTouch() and "" or (HC.keys[slot] or ""), -- на телефоне клавиш нет, жмут саму кнопку
 	})
 	local rank = badge({
 		Size = UDim2.fromOffset(24, 18),
-		Position = UDim2.new(1, -20, 0, -4),
-		TextColor3 = Color3.new(1, 1, 1),
+		Position = UDim2.new(1, -19, 0, -3),
 		Visible = false,
 	})
 	local name = make("TextLabel", {
@@ -350,19 +336,10 @@ for _, slot in ipairs(SLOTS) do
 		ZIndex = 2,
 	}, button)
 	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
-	local sub = badge({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Size = UDim2.fromOffset(58, 15),
-		Position = UDim2.new(0.5, 0, 1, -11),
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(170, 205, 255),
-		Text = SLOT_TITLE[slot],
-	})
 	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
 	local icon = Theme.picture(button, "SkillIcon", nil, 48)
 	local dial = CooldownDial.new(button, 16)
-	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, dial = dial }
+	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, icon = icon, dial = dial }
 end
 
 -- Что сейчас в слоте: настройки навыка, ранг, выбранный вариант
@@ -383,40 +360,22 @@ local function skillIcon(cls, slot, v)
 	local c = Theme.SkillIcons[cls]
 	return c and c[slot] and c[slot][v] or nil
 end
--- Место картинки и надписи на кнопке. Без картинки надпись занимает всю кнопку, как раньше.
+-- Место картинки и надписи на кнопке. Без картинки надпись занимает всю кнопку.
 local function layoutSlotIcon(ui, hasIcon, chosen)
 	local side = ui.button.Size.X.Offset
 	-- картинка чуть меньше круга, чтобы её углы не вылезали за край
-	local s = math.floor(side * (iconMode and not chosen and 0.6 or 0.8))
+	local s = math.floor(side * (chosen and 0.76 or 0.5))
 	ui.icon.Size = UDim2.fromOffset(s, s)
-	if iconMode then
-		-- телефон: у закрытой и невыбранной короткая надпись внизу круга, картинка над ней
-		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and (side - s) / 2 or 3)
-		ui.name.Visible = not (hasIcon and chosen)
-		ui.name.Size = hasIcon and UDim2.new(0.8, 0, 0, 16) or UDim2.fromScale(0.8, 0.6)
-		ui.name.Position = hasIcon and UDim2.new(0.1, 0, 1, -24) or UDim2.fromScale(0.1, 0.2)
-	else
-		ui.icon.Position = UDim2.fromOffset((side - s) / 2, (side - s) / 2)
-		ui.name.Visible = true
-		local step = SLOT_W + SLOT_GAP
-		ui.name.Size = UDim2.fromOffset(step, 28)
-		ui.name.Position = UDim2.fromOffset((side - step) / 2, side + 6)
-	end
-	ui.icon.ImageTransparency = chosen and 0 or 0.25
+	-- у закрытой и невыбранной короткая надпись внизу круга, картинка над ней; у выбранной название под курсором
+	ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and (side - s) / 2 or 4)
+	ui.name.Visible = not (hasIcon and chosen)
+	ui.name.Size = hasIcon and UDim2.new(0.9, 0, 0, 16) or UDim2.fromScale(0.8, 0.6)
+	ui.name.Position = hasIcon and UDim2.new(0.05, 0, 1, -24) or UDim2.fromScale(0.1, 0.2)
+	ui.icon.ImageTransparency = chosen and 0 or 0.35
 end
 -- Пока картинка не загрузилась, название видно: иначе на телефоне пустая кнопка (отчёт dot 162)
 local function pictureReady(img, key)
 	return Theme.setPicture(img, key) and img.IsLoaded ~= false
-end
-
--- Название под кнопкой: самое длинное слово целиком в строке («Неупокоенный» иначе рвался пополам)
-local function writeName(ui, text)
-	local longest = 1
-	for word in string.gmatch(text, "%S+") do
-		longest = math.max(longest, utf8.len(word) or #word)
-	end
-	ui.name.Text = text
-	ui.name.TextSize = math.min(12, math.floor((SLOT_W + SLOT_GAP) / (longest * 0.62)))
 end
 
 local function hasSlot(slot)
@@ -433,7 +392,6 @@ end
 local function refreshSlots()
 	local form = formNow()
 	slotShape(iconMode)
-	local color = rgb(HC[className()].color)
 	for _, slot in ipairs(SLOTS) do
 		if not hasSlot(slot) then
 			continue
@@ -442,42 +400,35 @@ local function refreshSlots()
 		local sk, r, v = slotInfo(slot)
 		if form and form[slot] then
 			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon("mage", "form", slot)), true)
-			writeName(ui, form[slot].name)
+			ui.name.Text = form[slot].name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			ui.rank.Text = ""
-			ui.stroke.Color = Color3.fromRGB(235, 130, 255)
+			ui.stroke.Color, ui.stroke.Transparency = Color3.fromRGB(235, 130, 255), 0
 		elseif r <= 0 then
 			local locked = Theme.setPicture(ui.icon, "lock")
 			layoutSlotIcon(ui, locked, false)
-			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "с " .. HC.unlock[slot] .. " уровня")
-				or iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
-				or ("закрыта до " .. HC.unlock[slot] .. " уровня")
-			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
+			ui.name.Text = locked and (HC.unlock[slot] .. " ур.") or ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
+			ui.name.TextColor3 = Color3.fromRGB(200, 204, 210)
 			ui.rank.Text = ""
-			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
+			ui.stroke.Transparency = 1
 		elseif not sk then
 			layoutSlotIcon(ui, Theme.setPicture(ui.icon, "book"), false)
-			ui.name.Text = iconMode and "выбрать" or "выберите вариант"
+			ui.name.Text = "выбрать"
 			ui.name.TextColor3 = Color3.fromRGB(255, 220, 120)
 			ui.rank.Text = ""
-			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
+			ui.stroke.Color, ui.stroke.Transparency = Color3.fromRGB(255, 220, 120), 0
 		else
 			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
-			writeName(ui, sk.name)
+			ui.name.Text = sk.name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
 			ui.rank.Text = stock and ("×" .. stock) or ""
-			ui.stroke.Color = color
+			ui.stroke.Transparency = 1 -- обводки нет: круг и так отделён от поля (просьба ilias: меньше лишнего)
 		end
 		ui.rank.Visible = ui.rank.Text ~= ""
-		local cost = sk and slot ~= "E" and Levels.costText(className(), slot) or nil
-		-- номер способности виден по клавише в углу, под картинкой важнее цена
-		if form and form[slot] then
-			cost = nil
-		end
-		-- без цены (Лиходей) у Q и W подписи нет: «способность 1» не влезала под картинку, а номер ничего не говорит
-		ui.sub.Text = cost or (slot == "Q" or slot == "W") and "" or SLOT_TITLE[slot]
-		ui.sub.Visible = not iconMode and sk ~= nil and ui.sub.Text ~= "" -- пока не выбрана, под картинкой и так «выберите вариант»
+		-- подпись под курсором: название и цена
+		local cost = not (form and form[slot]) and sk and slot ~= "E" and Levels.costText(className(), slot) or nil
+		ui.tip = r <= 0 and "Откроется на " .. HC.unlock[slot] .. " уровне" or ui.name.Text .. (cost and "  ·  " .. cost or "")
 	end
 	if refreshBuff then
 		refreshBuff()
@@ -566,6 +517,31 @@ local function useSlot(slot, input)
 	SkillEvent:FireServer("use", slot, aimPoint(input))
 end
 
+-- Компьютер: навели на способность — над панелью её название и цена
+local slotTip = make("TextLabel", { Name = "SlotTip", AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(200, 26), BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.25, BorderSizePixel = 0,
+	Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 11 }, gui)
+slotTip:SetAttribute("ThemeRole", "deco")
+pill(slotTip)
+local tipSlot = nil
+for _, slot in ipairs(SLOTS) do
+	local ui = slotUi[slot]
+	ui.button.MouseEnter:Connect(function()
+		if iconMode or not ui.tip or not bar.Visible then
+			return
+		end
+		tipSlot = slot
+		local p = UiFit.heroPanel(gui)
+		slotTip.Text = ui.tip
+		slotTip.Size = UDim2.fromOffset((utf8.len(ui.tip) or 20) * 8.4 + 24, 26)
+		slotTip.Position = UDim2.new(0.5, bar.Position.X.Offset + ui.button.Position.X.Offset + ui.button.Size.X.Offset / 2, 1, math.floor(p.y - 8))
+		slotTip.Visible = true
+	end)
+	ui.button.MouseLeave:Connect(function()
+		if tipSlot == slot then
+			tipSlot, slotTip.Visible = nil, false
+		end
+	end)
+end
 for _, slot in ipairs(SLOTS) do
 	slotUi[slot].button.Activated:Connect(function(input)
 		-- палец автоатаки («Удар» зажат и водит камеру) проезжает по умениям — они не срабатывают
@@ -808,7 +784,7 @@ local beacons = {}
 for _, slot in ipairs(SLOTS) do
 	beacons[slot] = beacon("Up_" .. slot, slotUi[slot].button)
 end
--- усиления самого героя: до трёх кружков над шаром
+-- усиления самого героя: до трёх кружков над кругом уровня, на сенсорном экране слева от него
 local heroUps = {}
 for i = 1, 3 do
 	local u = beacon("UpHero" .. i, gui)
@@ -818,9 +794,10 @@ for i = 1, 3 do
 	heroUps[i] = u
 end
 -- подсказка над шаром: что сделать или сколько осталось до уровня
-local orbTip = make("TextLabel", { Name = "OrbTip", AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(25, 25, 30), BackgroundTransparency = 0.15, Font = Enum.Font.GothamBold,
+local orbTip = make("TextLabel", { Name = "OrbTip", AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.4, BorderSizePixel = 0, Font = Enum.Font.GothamBold,
 	TextSize = 13, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 12 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, orbTip)
+orbTip:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0, 14) }, orbTip)
 local tipLeft, tipClock = 0, 0 -- сколько секунд подсказке ещё быть на экране
 local function tell(text, seconds)
 	orbTip.Text, orbTip.Visible, tipLeft = text, true, seconds
@@ -997,7 +974,7 @@ refreshPick = function()
 	end
 	if pendingCount > before and not (first and first.fresh) and reminded < 3 and not lit then
 		reminded += 1
-		tell(isTouch() and "Новый уровень! Коснитесь шара" or "Новый уровень! Нажмите на шар или C", 6)
+		tell(isTouch() and "Новый уровень! Коснитесь круга" or "Новый уровень! Нажмите на круг или C", 6)
 	end
 end
 
@@ -1233,7 +1210,7 @@ for i, id in ipairs(HC.order) do
 				table.insert(names, s[v].name)
 			end
 		end
-		local slotName = slot == "R" and "Ультимейт" or HC.keys[slot] and (isTouch() and SLOT_TITLE[slot] or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
+		local slotName = slot == "R" and "Ультимейт" or HC.keys[slot] and (isTouch() and (slot == "Q" and "Первая способность" or "Вторая способность") or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
 		if s then
 			table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
 		end
@@ -1430,37 +1407,39 @@ for _, ui in pairs(slotUi) do
 	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
 end
 
--- Иконки Q и W столбиком (Q над W) или круги в ряд, под каждым название
+-- Способности: на сенсорном экране колесом вокруг «Удара» (UiFit.touchLayout), на компьютере в ряд на панели героя
+local WHEEL = { Q = "Q", W = "W", R = "HeroUlt" }
 slotShape = function(icon)
-	local side = icon and UiFit.skillColumn(gui).side or SLOT_ICON
-	local gap = UiFit.SKILL_GAP
-	local row = {}
+	local t = icon and UiFit.touchLayout(gui)
+	local p = not icon and UiFit.heroPanel(gui)
+	local n = 0
 	for _, slot in ipairs(SLOTS) do
-		if hasSlot(slot) then
-			table.insert(row, slot)
-		end
-		-- на телефоне место тесное: ультимейт появляется, когда откроется
-		slotUi[slot].button.Visible = hasSlot(slot) and not (icon and (slot == "E" or slot == "R" and Levels.rank("R", level()) <= 0))
-	end
-	local left = (BAR_W - #row * SLOT_W - (#row - 1) * SLOT_GAP) / 2 -- у класса без ультимейта ряд короче, стоит по центру
-	for i, slot in ipairs(row) do
 		local ui = slotUi[slot]
-		ui.button.Size = UDim2.fromOffset(side, side)
-		if icon and slot == "R" then
-			-- над «Ударом», в стороне от столбика Q и W: место считает UiFit от угла экрана, а кнопка лежит в панели умений
-			local col = UiFit.skillColumn(gui)
-			local x, y, size = UiFit.ultButton(gui)
-			ui.button.Size = UDim2.fromOffset(size, size)
-			ui.button.Position = UDim2.fromOffset(x - (col.right - col.side), y - (col.bottom - col.height))
-		else
-			ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset(left + (i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
+		-- на телефоне место тесное: ультимейт появляется, когда откроется, пассивная — значок у мини-карты
+		ui.button.Visible = hasSlot(slot) and not (icon and (slot == "E" or slot == "R" and Levels.rank("R", level()) <= 0))
+		if icon then
+			local b = t[WHEEL[slot] or "Q"]
+			ui.button.Size = UDim2.fromOffset(b.size, b.size)
+			ui.button.Position = UDim2.fromOffset(b.x - t.Q.x, b.y - t.HeroUlt.y) -- панель умений — от левого края Q и верха ультимейта
+		elseif hasSlot(slot) then
+			local side = math.floor(HERO.icon * p.s + 0.5)
+			ui.button.Size = UDim2.fromOffset(side, side)
+			ui.button.Position = UDim2.fromOffset(math.floor(n * HERO.step * p.s + 0.5), 0)
+			n += 1
 		end
-		ui.sub.Visible = not icon
+		ui.button.BackgroundColor3 = icon and Color3.fromRGB(11, 15, 18) or Color3.new(1, 1, 1)
+		ui.button.BackgroundTransparency = icon and 0.55 or 0.91
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
 		ui.key.Visible = ui.key.Text ~= "" -- у пассивного E клавиши нет
-		ui.name.TextScaled = icon
+		ui.name.TextScaled = true
 	end
-	bar.Size = icon and UDim2.fromOffset(side, 2 * side + gap) or UDim2.fromOffset(BAR_W, 96)
+	if icon then
+		bar.AnchorPoint, bar.Position = Vector2.zero, UDim2.new(1, t.Q.x, 1, t.HeroUlt.y)
+		bar.Size = UDim2.fromOffset(t.HeroUlt.x + t.HeroUlt.size - t.Q.x, t.Q.y + t.Q.size - t.HeroUlt.y)
+	else
+		bar.AnchorPoint, bar.Position = Vector2.zero, UiFit.heroPoint(p, HERO.barsX, HERO.skillsY)
+		bar.Size = UDim2.fromOffset(HERO.barW * p.s, HERO.icon * p.s)
+	end
 end
 
 -- Место шара: правый край x (от доли sx ширины), низ y, диаметр. Над ним подсказка и кружки усилений героя.
@@ -1469,29 +1448,90 @@ local function orbPlace(sx, x, y, d)
 	levelFrame.Position = UDim2.new(sx, x, 1, y)
 	orb.size(d)
 	placeUps = function(count)
-		local top = y - d - 14
-		-- на узком телефоне три кружка в ряд залезают в зону джойстика: лишние встают вторым рядом выше
-		local step, cols = UP_SIZE + 10, 3
 		if isTouch() then
-			local room = sx * UiFit.area(gui).X + x - UiFit.joystickRight(gui)
-			cols = math.clamp(math.floor((room + 10) / step), 1, 3)
+			-- над кругом стоят способности: кружки слева от него, в ряд до зоны джойстика, лишние вторым рядом выше
+			local step, w = UP_SIZE + 10, UiFit.area(gui).X
+			local right = math.min(x - d, UiFit.wheelLeft(gui)) - 10 -- от правого края экрана
+			local cols = math.clamp(math.floor((w + right - UiFit.joystickRight(gui) + 10) / step), 1, 3)
+			for i, u in ipairs(heroUps) do
+				local k = i - 1
+				u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
+				u.button.Position = UDim2.new(sx, right - k % cols * step, 1, y - k // cols * step)
+			end
+			orbTip.Size = UDim2.fromOffset(170, 38)
+			orbTip.Position = UDim2.new(sx, right, 1, count > 0 and y - ((count - 1) // cols + 1) * step or -6)
+			return
 		end
+		local top = y - d - 14
+		local step = UP_SIZE + 10
+		local left = x - d -- левый край круга: всё над ним, от его левого края вправо
 		for i, u in ipairs(heroUps) do
-			local back = math.max(count - i, 0)
 			u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
-			u.button.Position = UDim2.new(sx, x - back % cols * step, 1, top - back // cols * step)
-		end
-		if count > 0 then
-			top -= (count - 1) // cols * step
+			u.button.Position = UDim2.new(sx, left + UP_SIZE + (i - 1) * step, 1, top)
 		end
 		orbTip.Size = UDim2.fromOffset(190, 38)
-		orbTip.Position = UDim2.new(sx, x, 1, count > 0 and top - UP_SIZE - 8 or top)
+		orbTip.Position = UDim2.new(sx, left + 190, 1, count > 0 and top - UP_SIZE - 8 or top)
 	end
 	showLit()
 end
+-- Полосы здоровья и маны: на панели или дугами вокруг «Удара»
+placeBars = function()
+	local touch = isTouch()
+	local mana = RESOURCE[Levels.resource(player:GetAttribute("HeroClass"))] ~= nil
+	healthLine.Visible, manaLine.Visible = not touch, not touch
+	healthArc.frame.Visible, manaArc.frame.Visible = touch, touch
+	if touch then
+		local t = UiFit.touchLayout(gui)
+		local x, y = t.HeroAttack.x + t.HeroAttack.size / 2, t.HeroAttack.y + t.HeroAttack.size / 2
+		for _, o in ipairs({ { healthFrame, healthArc, t.ring, 5 }, { manaFrame, manaArc, t.ring - 12, 3 } }) do
+			o[1].AnchorPoint, o[1].Position, o[1].Size = Vector2.new(0.5, 0.5), UDim2.new(1, x, 1, y), UDim2.fromOffset(o[3], o[3])
+			if o[2].d ~= o[3] then
+				o[2].d = o[3]
+				o[2].size(o[3], o[4])
+			end
+		end
+		-- числа в разрыве дуги под «Ударом»
+		healthText.AnchorPoint, healthText.Position, healthText.TextXAlignment = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 1, -2), Enum.TextXAlignment.Center
+		manaText.AnchorPoint, manaText.Position, manaText.TextXAlignment = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 1, 18), Enum.TextXAlignment.Center
+		healthText.TextSize = 14
+		healthArc.set(healthJuice.bar.fill)
+		return
+	end
+	local p = UiFit.heroPanel(gui)
+	healthFrame.AnchorPoint, manaFrame.AnchorPoint = Vector2.zero, Vector2.zero
+	healthFrame.Position = UiFit.heroPoint(p, HERO.barsX, mana and 13 or 16)
+	healthFrame.Size = UDim2.fromOffset(HERO.barW * p.s, 10)
+	manaFrame.Position = UiFit.heroPoint(p, HERO.barsX, 28)
+	manaFrame.Size = UDim2.fromOffset(HERO.barW * p.s, 4)
+	-- души: два числа друг под другом, у остальных одно
+	local souls = mana and manaText.Visible
+	healthText.AnchorPoint, healthText.Position, healthText.TextXAlignment = Vector2.new(0, 0.5), UDim2.new(1, 8, 0.5, mana and not souls and 3 or 0), Enum.TextXAlignment.Left
+	manaText.AnchorPoint, manaText.Position, manaText.TextXAlignment = Vector2.new(0, 0.5), UDim2.new(1, 8, 0.5, 2), Enum.TextXAlignment.Left
+	healthText.TextSize = 15
+end
+-- Подложка панели: в бою, на своей базе и на Арене, пока видны способности; длиннее, когда есть Рог или зелье
+local function showPanel()
+	local on = not isTouch() and bar.Visible and healthFrame.Visible
+	local extras = (player:GetAttribute("Potions") or 0) > 0 and 1 or 0
+	if player:GetAttribute("HornOpen") == true and player:GetAttribute("MatchSide") ~= nil and workspace:GetAttribute("MatchOver") ~= true then
+		extras += 1
+	end
+	local p = UiFit.heroPanel(gui, extras)
+	local left = levelFrame.Visible and 0 or HERO.barsX - 24 -- вне матча круга уровня нет, подложка короче
+	panel.Visible = on
+	panel.Position, panel.Size = UiFit.heroPoint(p, left, 0), UDim2.fromOffset(p.w - left * p.s, p.h)
+	divider.Visible = on and extras > 0 and not p.second
+	divider.Position, divider.Size = UiFit.heroPoint(p, HERO.barsX + HERO.slots * HERO.step - 3, HERO.skillsY + 6), UDim2.fromOffset(1, math.floor(44 * p.s))
+end
+for _, attr in ipairs({ "Potions", "HornOpen", "MatchSide" }) do
+	player:GetAttributeChangedSignal(attr):Connect(showPanel)
+end
+workspace:GetAttributeChangedSignal("MatchOver"):Connect(showPanel)
+for _, o in ipairs({ bar, healthFrame, levelFrame }) do
+	o:GetPropertyChangedSignal("Visible"):Connect(showPanel)
+end
 UiFit.onResize(gui, function()
 	local touch = isTouch()
-	healthText.TextScaled = touch -- на телефоне числа во всю высоту полосы
 	-- кнопка класса (между матчами): на телефоне в нижнем ряду лобби (UiFit.lobbyRow), на планшете внизу
 	-- по центру 260×44 под палец, на компьютере над панелью умений
 	local row = UiFit.lobbyRow(gui)
@@ -1507,31 +1547,19 @@ UiFit.onResize(gui, function()
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end
 	iconMode = touch
-	for _, cell in ipairs(healthCells) do
-		cell.Visible = touch
-	end
-	manaSlim = touch
+	slotTip.Visible = false
 	slotShape(touch)
-	UiFit.scaleTo(bar, 1)
+	placeBars()
 	if not touch then
-		bar.AnchorPoint, bar.Position = Vector2.zero, at(-102)
-		-- шар слева от полос и панели способностей; на узком окне слева лежит панель армии (до y -182): шар над ней
-		local narrow = UiFit.area(gui).X < 1100
-		orbPlace(0.5, -BAR_W / 2 - (narrow and 8 or 18), narrow and -192 or -72, narrow and 72 or 88)
-		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-122)
-		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
-		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-148)
-		healthFrame.Size = UDim2.fromOffset(BAR_W, 20)
-		healthText.TextSize = 13
+		local p = UiFit.heroPanel(gui)
+		local d = math.floor(HERO.orb * p.s + 0.5)
+		orbPlace(0.5, math.floor(p.x + HERO.pad * p.s) + d, math.floor(p.y + HERO.pad * p.s) + d, d)
 		refreshMana()
 		refreshSlots()
+		showPanel()
 		return
 	end
-	-- Сенсорный экран: Q над W столбиком слева от «Удара», W напротив него — тот же большой палец,
-	-- а герой посередине экрана остаётся открытым
-	local col = UiFit.skillColumn(gui)
-	bar.AnchorPoint = Vector2.new(1, 1)
-	bar.Position = UDim2.new(1, col.right, 1, col.bottom)
+	-- Сенсорный экран: всё вокруг «Удара», под тем же большим пальцем, а герой посередине экрана остаётся открытым
 	-- значок пассивного: на телефоне в верхней полосе под панелью армии, рядом с мини-картой (UiFit.phoneTop);
 	-- на планшете справа от мини-карты (240×126 в точке 8,120) по её нижнему краю
 	local compact = UiFit.compact(gui)
@@ -1543,20 +1571,10 @@ UiFit.onResize(gui, function()
 		buff.Position = UDim2.fromOffset(252, 120 + 126 - BUFF)
 		buff.Size = UDim2.fromOffset(BUFF, BUFF)
 	end
-	-- мана на сенсорном экране: тонкая полоса прямо под столбиком умений
-	manaFrame.AnchorPoint = Vector2.new(1, 0)
-	manaFrame.Size = UDim2.fromOffset(col.side, 10)
-	manaFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4)
+	local spot = UiFit.touchLayout(gui).Level
+	orbPlace(1, spot.x + spot.size, spot.y + spot.size, spot.size)
 	refreshMana()
-	-- здоровье на сенсорном экране: широкая полоса внизу справа, под маной и «Ударом», от левого края
-	-- столбика умений до правого края «Удара» (правее — прыжок); на неё смотрят в бою, поэтому крупнее маны
-	local attack = UiFit.touchLayout(gui).HeroAttack
-	local left = col.right - col.side - 8
-	healthFrame.AnchorPoint = Vector2.new(0, 1)
-	healthFrame.Size = UDim2.fromOffset(attack.x + attack.size - left, 22)
-	healthFrame.Position = UDim2.new(1, left, 1, -10)
-	-- шар уровня: слева от полосы здоровья, низом на одной линии с ней
-	orbPlace(1, left - 18, -8, UiFit.compact(gui) and 64 or 76)
+	showPanel()
 	refreshLevel()
 	refreshSlots()
 	refreshHealth()
@@ -1680,7 +1698,7 @@ local function shelve()
 		opened = nil
 		window.close()
 		setLit(false)
-		tell("Выбор ждёт в шаре уровня", 5)
+		tell("Выбор ждёт в круге уровня", 5)
 	end
 end
 workspace:GetAttributeChangedSignal("BattleTurn"):Connect(shelve)

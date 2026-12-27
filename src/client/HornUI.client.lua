@@ -17,7 +17,7 @@ local CooldownDial = require(script.Parent:WaitForChild("CooldownDial"))
 
 local H = Config.LaneDefense.horn
 local player = Players.LocalPlayer
-local READY, WAITING = Color3.fromRGB(255, 200, 90), Color3.fromRGB(90, 90, 110)
+local READY = Color3.fromRGB(255, 200, 90)
 
 local function make(className, props, parent)
 	local inst = Instance.new(className)
@@ -29,50 +29,56 @@ local function make(className, props, parent)
 end
 
 local gui = make("ScreenGui", { Name = "HornUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
--- Круглая иконка с клавишей в углу и подписью снизу; общая для Рога и зелья
-local function roundIcon(name, picture, key, title)
+-- Круглая иконка с белой меткой клавиши внизу; общая для Рога и зелья
+local function roundIcon(name, picture, key)
 	local b = make("TextButton", {
 		Name = name,
-		BackgroundColor3 = Color3.fromRGB(30, 30, 38),
-		BackgroundTransparency = 0.15,
+		BackgroundColor3 = Color3.new(1, 1, 1), -- на панели героя круг чуть светлее подложки, на телефоне тёмный (place)
+		BackgroundTransparency = 0.91,
 		Text = "",
 		Visible = false,
 	}, gui)
 	b:SetAttribute("NoTheme", true) -- тема рисует прямоугольные кнопки, круглую иконку оформляем сами
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b)
-	local ring = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = READY }, b)
+	local ring = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 1.5, Color = READY, Transparency = 1 }, b)
 	local icon = Theme.picture(b, name .. "Icon", picture, 40)
 	icon.AnchorPoint, icon.Position, icon.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.78, 0.78)
 	local keyLabel = make("TextLabel", {
 		Name = "Key",
-		Size = UDim2.fromOffset(20, 20),
-		Position = UDim2.fromOffset(-4, -4),
-		BackgroundColor3 = Color3.fromRGB(18, 18, 24),
-		BackgroundTransparency = 0.1,
-		Font = Enum.Font.GothamBold,
-		TextSize = 13,
-		TextColor3 = Color3.fromRGB(255, 220, 120),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(20, 16),
+		Position = UDim2.fromScale(0.5, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 12,
+		TextColor3 = Color3.fromRGB(20, 32, 28),
 		Text = key,
 		ZIndex = 5,
 	}, b)
+	keyLabel:SetAttribute("ThemeRole", "deco")
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, keyLabel)
-	local titleLabel = make("TextLabel", {
-		Name = "Title",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 14),
-		Position = UDim2.new(0, 0, 1, 2),
-		Font = Enum.Font.GothamBold,
+	-- сколько штук: белая метка в углу
+	local countLabel = make("TextLabel", {
+		Name = "Count",
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.new(1, -14, 0, -3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Font = Enum.Font.GothamBlack,
 		TextSize = 12,
-		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.2,
-		Text = title,
+		TextColor3 = Color3.fromRGB(20, 32, 28),
+		Text = "",
+		Visible = false,
+		ZIndex = 5,
 	}, b)
-	return b, ring, CooldownDial.new(b, 15), keyLabel, titleLabel
+	countLabel:SetAttribute("ThemeRole", "deco")
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, countLabel)
+	return b, ring, CooldownDial.new(b, 15), keyLabel, countLabel
 end
-local button, stroke, dial, keyText, nameText = roundIcon("Horn", "horn", "V", "Рог")
+local button, stroke, dial, keyText = roundIcon("Horn", "horn", "V")
 -- Зелье на компьютере (просьба ilias): рядом с Рогом, только пока оно есть. На сенсорном экране своя кнопка (HeroCombat)
-local potion, potionRing, potionDial, _, potionText = roundIcon("Potion", "potion", "H", "Зелье")
-potionRing.Color = Color3.fromRGB(230, 80, 90)
+local potion, _, potionDial, _, potionCount = roundIcon("Potion", "potion", "H")
 potion.Activated:Connect(function()
 	ActionEvent:FireServer("potion")
 end)
@@ -99,12 +105,13 @@ local function place()
 		potion.Position, potion.Size = at, UDim2.fromOffset(size, size)
 	end
 	keyText.Visible = not touch
-	nameText.Visible = not touch
+	button.BackgroundColor3 = touch and Color3.fromRGB(11, 15, 18) or Color3.new(1, 1, 1)
+	button.BackgroundTransparency = touch and 0.55 or 0.91
 end
 local function showPotion()
 	local n = player:GetAttribute("Potions") or 0
 	potion.Visible = n > 0 and not UiFit.isTouch()
-	potionText.Text = n > 1 and "Зелье ×" .. n or "Зелье"
+	potionCount.Text, potionCount.Visible = tostring(n), n > 1
 end
 UiFit.onResize(gui, function()
 	place()
@@ -138,7 +145,6 @@ RunService.RenderStepped:Connect(function()
 	local readyAt = player:GetAttribute("CD_Horn") or 0
 	local waiting = readyAt > now
 	dial.wait(readyAt, now, H.cooldown)
-	stroke.Color = waiting and WAITING or READY
-	-- готовый Рог дышит рамкой: способность новая и редкая, её легко не заметить
-	stroke.Thickness = waiting and 2 or 3 + math.sin(os.clock() * 4)
+	-- готовый Рог мягко светит кольцом: способность новая и редкая, её легко не заметить
+	stroke.Transparency = waiting and 1 or 0.35 + 0.35 * math.sin(os.clock() * 3)
 end)

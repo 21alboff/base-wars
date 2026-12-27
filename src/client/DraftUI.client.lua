@@ -151,16 +151,16 @@ showBuildWait()
 
 -- Кружок с номером хода (ilias, 27.12.2026: большая верхняя плашка с лишними сведениями не нужна). Кольцо цвета своей
 -- стороны, в берсерке число красное. На компьютере и планшете стоит сверху по центру, под числом «ход», а в передышку
--- секунды до следующего хода. На телефоне маленький, первым в свёрнутой плашке.
+-- секунды до следующего хода. На телефоне маленький, у мини-карты.
 local TURN_D, TURN_Y = 64, 4 -- новость в две строки под ним не доходит до мини-карты и кнопок планшета (116)
 local SIDE_RING = { Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60) }
 local BERSERK_COLOR = Color3.fromRGB(255, 130, 115)
 local function turnCircle(name, parent, size, z)
-	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.fromRGB(25, 25, 35),
-		BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = z, Visible = false }, parent)
+	local frame = make("Frame", { Name = name, Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.fromRGB(11, 15, 18),
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = z, Visible = false }, parent)
 	frame:SetAttribute("ThemeRole", "deco")
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
-	local ring = make("UIStroke", { Thickness = size >= 40 and 4 or 2, Color = SIDE_RING[1], ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
+	local ring = make("UIStroke", { Thickness = size >= 40 and 2 or 1.5, Color = SIDE_RING[1], ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
 	ring:SetAttribute("ThemeRole", "deco")
 	local big = size >= 40
 	local number = label(frame, "", big and UDim2.new(1, 0, 0, 34) or UDim2.fromScale(1, 1), UDim2.fromOffset(0, big and 7 or 0))
@@ -183,70 +183,56 @@ local function turnCircle(name, parent, size, z)
 end
 local turnBig = turnCircle("TurnCircle", gui, TURN_D, 2)
 turnBig.frame.AnchorPoint, turnBig.frame.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, TURN_Y)
-local turnSmall = turnCircle("ChipTurn", header, 24, 2)
+local turnSmall = turnCircle("ChipTurn", header, 28, 2)
 -- Новость боя на компьютере и планшете: строка под кружком без плашки, сама пропадает
 local newsLine = label(gui, "", UDim2.fromOffset(560, 22), UDim2.new(0.5, 0, 0, TURN_Y + TURN_D + 5))
 newsLine.Name, newsLine.AnchorPoint, newsLine.TextXAlignment, newsLine.Visible = "NewsLine", Vector2.new(0.5, 0), Enum.TextXAlignment.Center, false
 newsLine.TextSize = 15
 newsLine.TextStrokeColor3, newsLine.TextStrokeTransparency = Color3.fromRGB(15, 15, 22), 0.2
 
--- Армия и казна
+-- Армия и казна (просьба ilias 27.12.2026: оставить уровень армии, опыт и золото). Герб расы, крупно уровень, рядом золото
+-- в кармане, под ними тонкая полоска опыта: сколько золота в казне до следующего уровня. Нажатие (или T) — что даст уровень.
+-- На телефоне панели нет: золото у магазина, казна полоской под картой.
+local ARMY_W, ARMY_H = 230, 70
 local armyPanel = make("Frame", {
 	Name = "ArmyPanel",
-	Size = UDim2.fromOffset(300, 134),
-	Position = UDim2.new(0, 10, 1, -144),
-	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
-	BackgroundTransparency = 0.2,
+	AnchorPoint = Vector2.new(0, 1),
+	Size = UDim2.fromOffset(ARMY_W, ARMY_H),
+	Position = UDim2.new(0, 10, 1, -10),
+	BackgroundColor3 = Color3.fromRGB(11, 15, 18),
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
 	Visible = false,
 }, gui)
-corner(armyPanel)
-local armyTitle = label(armyPanel, "", UDim2.new(1, -42, 0, 22), UDim2.fromOffset(36, 4))
-Theme.picture(armyPanel, "ArmyIcon", "army", 28, UDim2.fromOffset(5, 1))
-local treasuryBack = make("Frame", {
-	Size = UDim2.new(1, -46, 0, 16),
-	Position = UDim2.fromOffset(38, 32),
-	BackgroundColor3 = Color3.fromRGB(55, 50, 40),
-	BorderSizePixel = 0,
-}, armyPanel)
-corner(treasuryBack)
-local treasuryFill = make("Frame", {
-	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = Color3.fromRGB(240, 196, 70),
-	BorderSizePixel = 0,
-}, treasuryBack)
-corner(treasuryFill)
-local treasuryText = label(treasuryBack, "", UDim2.fromScale(1, 1), UDim2.new())
-treasuryText.TextSize = 12
-treasuryText.TextXAlignment = Enum.TextXAlignment.Center
-treasuryText.TextStrokeTransparency = 0.4
-Theme.picture(armyPanel, "ChestIcon", "chest", 30, UDim2.fromOffset(4, 25))
--- Карман и уровень героя: картинка и число (просьба ilias: иконки, а не строки текста).
--- Реликвии стоят под мини-картой рядом с кнопкой магазина (ShopUI), зелье — у способностей (HornUI) или своей кнопкой на телефоне
-local PURSE = { { "Pocket", "pouch", 8, 60 }, { "Hero", "star", 106, 42 } }
-local purse = {}
-for _, c in ipairs(PURSE) do
-	Theme.picture(armyPanel, c[1] .. "Icon", c[2], 28, UDim2.fromOffset(c[3] - 2, 57))
-	local value = label(armyPanel, "", UDim2.fromOffset(c[4], 28), UDim2.fromOffset(c[3] + 28, 57))
-	value.Name = c[1] .. "Value"
-	value.TextSize = 16
-	purse[c[1]] = value
+armyPanel:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, armyPanel)
+local armyCrest = Theme.picture(armyPanel, "ArmyIcon", "army", 54, UDim2.fromOffset(12, 8))
+local function showCrest()
+	local race = Races.List[player:GetAttribute("Race")]
+	Theme.setPicture(armyCrest, race and Theme.RaceEmblems[race.name] or "army")
 end
-local pictured = Theme.icon("pouch") ~= nil and Theme.icon("relic") ~= nil
-local pocketText = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 52))
-pocketText.Visible = not pictured -- без картинок остаются прежние строки
-pocketText.TextColor3 = Color3.fromRGB(255, 220, 110)
-local heroText = label(armyPanel, "", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 74))
-heroText.TextSize = 13
-heroText.TextColor3 = Color3.fromRGB(200, 180, 255)
-heroText.Visible = not pictured
-for _, value in pairs(purse) do
-	value.Visible = pictured
+player:GetAttributeChangedSignal("Race"):Connect(showCrest)
+showCrest()
+local function armyNumber(name, size, x, y, w, h, color)
+	local t = label(armyPanel, "", UDim2.fromOffset(w, h), UDim2.fromOffset(x, y))
+	t.Name, t.TextSize, t.TextColor3, t.TextWrapped = name, size, color, false
+	return t
 end
-local hintText = label(armyPanel, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 96))
-hintText.Font = Enum.Font.Gotham
-hintText.TextSize = 12
-hintText.TextYAlignment = Enum.TextYAlignment.Top
-hintText.TextColor3 = Color3.fromRGB(210, 210, 220)
+local armyLevel = armyNumber("ArmyLevel", 26, 78, 6, 40, 30, Color3.new(1, 1, 1))
+Theme.picture(armyPanel, "PocketIcon", "pouch", 24, UDim2.fromOffset(122, 9))
+local armyPocket = armyNumber("PocketValue", 17, 150, 6, 66, 30, Color3.fromRGB(255, 224, 138))
+local treasuryBack = make("Frame", { Name = "ArmyXp", Size = UDim2.fromOffset(128, 5), Position = UDim2.fromOffset(78, 39), BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 0.84, BorderSizePixel = 0 }, armyPanel)
+treasuryBack:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, treasuryBack)
+local treasuryFill = make("Frame", { Name = "Now", Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 211, 107), BorderSizePixel = 0 }, treasuryBack)
+treasuryFill:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, treasuryFill)
+local treasuryText = armyNumber("TreasuryValue", 12, 78, 46, 128, 16, Color3.fromRGB(214, 218, 224))
+-- подсказка про сдачу золота: над панелью и только когда она к месту (стоит у казны с золотом или жмёт G не там)
+local hintText = label(armyPanel, "", UDim2.fromOffset(ARMY_W + 60, 20), UDim2.fromOffset(12, -26))
+hintText.Name, hintText.TextSize, hintText.TextWrapped = "DepositHint", 13, false
+hintText.TextStrokeTransparency = 0.4
 
 -- Что даст следующий уровень: открыть окно прокачки заранее, пока копится золото
 local nextButton = nil
@@ -398,7 +384,11 @@ local function togglePreview()
 	refreshChoice()
 	foldHeader()
 end
-nextButton = button(armyPanel, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 1, -6), Color3.fromRGB(70, 110, 200), togglePreview)
+local armyTap = make("TextButton", { Name = "ArmyTap", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 4 }, armyPanel)
+armyTap:SetAttribute("NoTheme", true)
+armyTap.MouseButton1Click:Connect(togglePreview)
+-- на телефоне — кнопка внутри раскрытых подробностей хода
+nextButton = button(header, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 1, -6), Color3.fromRGB(70, 110, 200), togglePreview)
 nextButton.Name = "ArmyNext"
 nextButton.AnchorPoint = Vector2.new(0, 1)
 local function towerLine(title, towers)
@@ -443,45 +433,33 @@ local function refreshArmy()
 		nextButton.Visible = false
 		return
 	end
-	armyTitle.Text = string.format("Армия %d ур. · +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
-	if state.enemyArmyLevel then
-		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
-	end
-	nextButton.Visible = a.nextPrice ~= nil and (not compactNow() or headerOpenOnPhone())
-	nextButton.Text = string.format("Что даст %d уровень", a.level + 1) .. (isTouch() and "" or " (T)")
+	armyLevel.Text = tostring(a.level)
+	nextButton.Visible = a.nextPrice ~= nil and compactNow() and headerOpenOnPhone()
+	nextButton.Text = string.format("Что даст %d уровень", a.level + 1)
 	if a.nextPrice then
 		treasuryFill.Size = UDim2.fromScale(math.clamp(a.treasury / a.nextPrice, 0, 1), 1)
-		treasuryText.Text = string.format("Казна %d / %d до %d уровня", a.treasury, a.nextPrice, a.level + 1)
+		treasuryText.Text = string.format("%d / %d", a.treasury, a.nextPrice)
 	else
 		treasuryFill.Size = UDim2.fromScale(1, 1)
-		treasuryText.Text = string.format("Казна %d · армия: максимум", a.treasury)
+		treasuryText.Text = "высший уровень"
 	end
 end
 
 local function refreshPocket()
 	local pocket = player:GetAttribute("Pocket") or 0
 	local where = player:GetAttribute("Depositing")
-	pocketText.Text = string.format("В кармане: %d золота", pocket)
-	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d" .. (isTouch() and "" or " (H)"),
-		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
-	purse.Pocket.Text = tostring(pocket)
-	purse.Hero.Text = tostring(player:GetAttribute("HeroLevel") or 1)
-	if where == "near" then
-		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
-	elseif where == "away" then
-		hintText.Text = "Отсюда не сдать: золото принимает только сундук казны у алтаря на вашей базе."
-	elseif pocket > 0 then
-		hintText.Text = (isTouch() and "У сундука казны на базе зажмите «В казну»" or "У сундука казны на базе зажмите G")
-			.. ", чтобы сдать золото. В другом месте сдать нельзя."
+	armyPocket.Text = tostring(pocket)
+	if where == "away" then
+		hintText.Text = "Золото сдают у казны на своей базе"
+	elseif where == nil and pocket > 0 and player:GetAttribute("AtTreasury") and not isTouch() then
+		hintText.Text = "Зажмите G — золото в казну"
 	else
-		hintText.Text = "Золото, опыт и реликвии дают лагеря (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
+		hintText.Text = ""
 	end
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
 player:GetAttributeChangedSignal("Depositing"):Connect(refreshPocket)
-for _, attr in ipairs({ "HeroLevel", "Shards", "Potions" }) do
-	player:GetAttributeChangedSignal(attr):Connect(refreshPocket)
-end
+player:GetAttributeChangedSignal("AtTreasury"):Connect(refreshPocket)
 refreshPocket()
 
 -- Клавиши 1, 2 и 3 выбирают решение, пока открыт выбор; T — посмотреть следующий уровень заранее
@@ -826,7 +804,6 @@ graphicsButton.Visible = false
 graphicsButton.TextWrapped = true
 LiteMode.bind(graphicsButton, "\n")
 
-local ARMY_H = 172 -- панель армии: казна, карман, подсказка и кнопка «Что даст N уровень»
 local function placeLeave()
 	graphicsButton.Visible = compact and inMatch and headerOpen
 	if compact then
@@ -841,9 +818,6 @@ local function placeLeave()
 		nextButton.Position, nextButton.Size = UDim2.new(0, 8, 1, -56), UDim2.new(1, -16, 0, 44)
 		return
 	end
-	nextButton.Parent = armyPanel
-	nextButton.ZIndex = 1
-	nextButton.Position, nextButton.Size = UDim2.new(0, 8, 1, -6), UDim2.new(1, -16, 0, isTouch() and 44 or 32)
 	leaveButton.Parent = gui
 	leaveButton.ZIndex = 1
 	leaveButton.Size = UDim2.fromOffset(190, 34)
@@ -858,20 +832,36 @@ local function placeLeave()
 	end
 end
 
--- Телефон: свёрнутая плашка — иконки с числами: время, золото в кармане, казна. Остальное (ход, башни, армия,
--- «бот вместо игрока», «Графика», «Выйти») — по касанию.
+-- Телефон: у карты только кружок хода без плашки (ilias 27.12.2026: плашка с числами перекрывала экран), в передышку рядом
+-- секунды. Казна — тонкой золотой полоской под картой, золото в кармане — у кнопки магазина (ShopUI).
+-- Остальное (башни, армия, «бот вместо игрока», «Графика», «Выйти») — по касанию кружка.
+local treasuryLine = make("Frame", { Name = "PhoneTreasury", BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false }, gui)
+treasuryLine:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, treasuryLine)
+local treasuryNow = make("Frame", { Name = "Now", BackgroundColor3 = Color3.fromRGB(255, 211, 107), BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, treasuryLine)
+treasuryNow:SetAttribute("ThemeRole", "deco")
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, treasuryNow)
+local plateShown = nil
+local function showPlate(on) -- тёмная плашка только у раскрытых подробностей и под новостью
+	local edge = header:FindFirstChildOfClass("UIStroke")
+	if plateShown ~= on or edge and edge.Enabled ~= on then
+		plateShown = on
+		header.BackgroundTransparency = on and 0.2 or 1
+		if edge then
+			edge.Enabled = on
+		end
+	end
+end
 local chips = {}
-for i, c in ipairs({ { "Time", "hourglass", "Время" }, { "Pocket", "pouch", "Карман" }, { "Treasury", "chest", "Казна" } }) do
-	local icon = make("ImageLabel", { Name = "ChipIcon", BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), ZIndex = 2,
-		Image = Theme.icon(c[2]) or "", ScaleType = Enum.ScaleType.Fit, Visible = false }, header)
-	icon:SetAttribute("ThemeRole", "deco")
+for i, c in ipairs({ { "Time" } }) do
 	local value = label(header, "", UDim2.fromOffset(40, 30), UDim2.fromOffset(0, 0))
 	value.Name = "Chip" .. c[1]
 	value.TextSize = 14
 	value.ZIndex = 2
 	value.TextXAlignment = Enum.TextXAlignment.Left
 	value.Visible = false
-	chips[i] = { icon = icon, value = value, color = value.TextColor3, word = Theme.icon(c[2]) == nil and c[3] .. " " or "" } -- без картинки — словом
+	value.TextStrokeTransparency = 0.4
+	chips[i] = { value = value, color = value.TextColor3 }
 end
 -- соперник вышел, за него играет бот: метка стоит, пока это так, а не только пока идёт новость (отчёт dot 285)
 local botChip = label(header, "бот", UDim2.fromOffset(30, 30), UDim2.fromOffset(0, 0))
@@ -879,33 +869,22 @@ botChip.Name, botChip.TextSize, botChip.ZIndex, botChip.Visible = "ChipBot", 14,
 botChip.TextXAlignment = Enum.TextXAlignment.Left
 botChip.TextColor3 = Color3.fromRGB(255, 130, 115)
 local function chipTexts()
-	local a = state and state.army
-	local pause = state and state.phase == "pause"
-	return {
-		timeLeft > 0 and (pause and "пауза " or "") .. math.ceil(timeLeft) or "",
-		tostring(player:GetAttribute("Pocket") or 0),
-		a and (a.nextPrice and string.format("%d/%d", a.treasury, a.nextPrice) or tostring(a.treasury)) or "",
-	}
+	return { state and state.phase == "pause" and timeLeft > 0 and math.ceil(timeLeft) .. " с" or "" }
 end
 -- Показать или спрятать числа с иконками; возвращает ширину плашки
--- timeOnly — только время и метка бота: рядом идёт сообщение боя
-local function layoutChips(show, timeOnly)
+local function layoutChips(show)
 	local texts = chipTexts()
 	local x = 6
 	turnSmall.frame.Visible = show and state ~= nil and state.turn ~= nil
-	turnSmall.frame.Position = UDim2.fromOffset(x, 3)
+	turnSmall.frame.Position = UDim2.fromOffset(x - 4, 1)
+	if turnSmall.frame.Visible then
+		x += 28
+	end
 	for i, c in ipairs(chips) do
-		local on = show and texts[i] ~= "" and (i == 1 or not timeOnly)
-		c.icon.Visible = on and c.word == "" and i > 1
+		local on = show and texts[i] ~= ""
 		c.value.Visible = on
 		if on then
-			if i == 1 then
-				x += 28 -- место песочных часов занял кружок с номером хода
-			elseif c.word == "" then
-				c.icon.Position = UDim2.fromOffset(x, 3)
-				x += 26
-			end
-			c.value.Text = (i > 1 and c.word or "") .. texts[i]
+			c.value.Text = texts[i]
 			local w = math.ceil(utf8.len(c.value.Text) * 9) + 2
 			c.value.Position, c.value.Size = UDim2.fromOffset(x, 0), UDim2.fromOffset(w, 30)
 			x += w + 6
@@ -949,8 +928,16 @@ local function layoutPhoneLine()
 	if (player:GetAttribute("BattleNotice") == true) ~= notice then
 		player:SetAttribute("BattleNotice", notice or nil) -- на самом узком экране сообщение ложится на место магазина (ShopUI)
 	end
-	local w = layoutChips(not headerOpen, notice)
+	local w = layoutChips(not headerOpen)
 	headerText.Visible = headerOpen or notice
+	showPlate(headerOpen or notice)
+	local a = state and state.army
+	treasuryLine.Visible = a ~= nil and inMatch and not headerOpen
+	if treasuryLine.Visible then
+		local t = UiFit.phoneTop(gui).treasury
+		treasuryLine.Position, treasuryLine.Size = UDim2.fromOffset(t.x, t.y), UDim2.fromOffset(t.w, t.h)
+		treasuryNow.Size = UDim2.fromScale(a.nextPrice and math.clamp(a.treasury / a.nextPrice, 0, 1) or 1, 1)
+	end
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
@@ -987,7 +974,7 @@ layoutHeader = function()
 	end
 	if not compact then
 		-- компьютер и планшет: плашки нет, только кружок хода, а под ним на несколько секунд новость
-		header.Visible = false
+		header.Visible, treasuryLine.Visible = false, false
 		UiFit.headerBottom = TURN_Y + TURN_D
 		if messageShown then
 			local w = math.min(560, UiFit.area(gui).X - 40)
@@ -1192,22 +1179,7 @@ local function layoutAll()
 	compact = UiFit.compact(gui)
 	layoutLobby()
 	layoutHeader()
-	-- армия: на телефоне меньше и без длинной подсказки (подсказки ведёт обучение)
 	refreshArmy()
-	if compact then
-		local top = UiFit.phoneTop(gui)
-		UiFit.scaleTo(armyPanel, top.army.scale)
-		armyPanel.Position = UDim2.fromOffset(top.army.x, top.army.y)
-		armyPanel.Size = UDim2.fromOffset(300, 96)
-		hintText.Visible = false
-	else
-		UiFit.scaleTo(armyPanel, 1)
-		local h = isTouch() and ARMY_H + 12 or ARMY_H
-		UiFit.armyH = h -- над панелью встаёт счётчик «+N в казну» (GameFX)
-		armyPanel.Position = UDim2.new(0, 10, 1, -h - 10)
-		armyPanel.Size = UDim2.fromOffset(300, h)
-		hintText.Visible = true
-	end
 end
 
 -- выбор бойца: на телефоне по центру экрана, целиком; под ним нажатия не проходят

@@ -139,6 +139,9 @@ UiFit.onResize(gui, function()
 		label.TextWrapped = true
 		standButton.Size = UDim2.fromOffset(140, 48)
 		standButton.Position = UDim2.fromOffset(8, y + 48)
+		if y + 96 > UiFit.area(gui).Y - 4 then
+			standButton.Position = UDim2.fromOffset(scores.x + scores.w + 8, scores.y + 6) -- низкий экран: справа от очков
+		end
 	else
 		label.Size = UDim2.fromOffset(360, 30)
 		label.Position = UDim2.new(0.5, -180, 0, 128)

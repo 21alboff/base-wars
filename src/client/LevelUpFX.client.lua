@@ -106,7 +106,7 @@ local function barPoint()
 		pos += GuiService:GetGuiInset()
 	end
 	local _, lead = XpShow.bar()
-	return pos + Vector2.new(size.X / 2, size.Y * (1 - math.clamp(lead, 0.1, 0.9))) -- на поверхность жидкости в шаре
+	return pos + size * 0.5 + (XpShow.tip and XpShow.tip(lead) or Vector2.new(0, 0)) -- на конец дуги опыта
 end
 
 local function throwOrbs(xp)
@@ -274,7 +274,7 @@ local function skillsLeft()
 	if slot and slot.AbsoluteSize.X > 0 then
 		return slot.AbsolutePosition.X + (skills.IgnoreGuiInset and 0 or GuiService:GetGuiInset().X)
 	end
-	return UiFit.area(gui).X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+	return UiFit.area(gui).X + UiFit.wheelLeft(gui)
 end
 
 local function showCard(old, new)

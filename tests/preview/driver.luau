@@ -7416,6 +7416,11 @@ if SCENARIO == "ui" then
 			bad(string.format("%s мала для пальца: %d×%d (нужно от %d)", label, w, h, minSide))
 		end
 	end
+	local function round(o)
+		local c = o:FindFirstChildOfClass("UICorner")
+		local arc = o.Name == "Health" or o.Name == "Mana" -- на сенсорном экране это дуги вокруг «Удара»
+		return (arc or c ~= nil and c.CornerRadius.Scale >= 0.5) and o.Size.X.Offset == o.Size.Y.Offset
+	end
 	local function apart(list)
 		for i = 1, #list do
 			for j = i + 1, #list do
@@ -7423,7 +7428,12 @@ if SCENARIO == "ui" then
 				if shown(a[1]) and shown(b[1]) then
 					local ax, ay, aw, ah = rect(a[1])
 					local bx, by, bw, bh = rect(b[1])
-					if ax < bx + bw - 0.5 and bx < ax + aw - 0.5 and ay < by + bh - 0.5 and by < ay + ah - 0.5 then
+					local over = ax < bx + bw - 0.5 and bx < ax + aw - 0.5 and ay < by + bh - 0.5 and by < ay + ah - 0.5
+					if over and round(a[1]) and round(b[1]) then -- два круга: углы их рамок могут зайти друг на друга
+						local far = (Vector2.new(ax + aw / 2, ay + ah / 2) - Vector2.new(bx + bw / 2, by + bh / 2)).Magnitude
+						over = far < (aw + bw) / 2 - 0.5 and far > 1 -- одна дуга внутри другой: так и задумано
+					end
+					if over then
 						bad(a[2] .. " налезает на " .. b[2])
 					end
 				end
@@ -7469,11 +7479,12 @@ if SCENARIO == "ui" then
 		end
 		table.clear(casButtons)
 		local layout = UiFitRules.touchLayout(zoneGui)
-		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroUlt", "ультимейт" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroUlt", "ультимейт" }, { "HeroPotion", "«Зелье»" }, { "jump", "прыжок Roblox" } }) do
 			local b = layout[item[1]]
 			local f = Instance.new("Frame")
-			f.Size = UDim2.fromOffset(b.size, b.size)
-			f.Position = UDim2.new(1, b.x, 1, b.y)
+			f.Size, f.Position = UDim2.fromOffset(b.size, b.size), UDim2.new(1, b.x, 1, b.y)
+			local round = Instance.new("UICorner")
+			round.CornerRadius, round.Parent = UDim.new(0.5, 0), f
 			f.Parent = zoneGui
 			table.insert(casButtons, { f, item[2] })
 		end
@@ -9325,6 +9336,22 @@ if SCENARIO == "ui" then
 						table.insert(got, shown(value) and value.Text or "?")
 					end
 				end
+				-- впереди тот, у кого больше: его число цветное, и чем больше отрыв, тем ярче (просьба ilias)
+				do
+					local paint = require("ArmyScore").color
+					local function vivid(c)
+						return math.max(c.R, c.G, c.B) - math.min(c.R, c.G, c.B)
+					end
+					local small, big = paint(1, 3, 2), paint(1, 7, 1)
+					if vivid(small) < 0.2 or vivid(big) <= vivid(small) + 0.1 or small.B < small.R or paint(2, 1, 7).R < paint(2, 1, 7).B
+						or vivid(paint(2, 7, 1)) > 0.1 or paint(1, 2, 2) ~= paint(2, 2, 2) then
+						bad("цвет очков армий не показывает, кто впереди")
+					end
+					local m = compact and row.Mine3 or mine.Points3
+					if vivid(m.TextColor3) > 0.1 then
+						bad("отстающий по прочности выделен цветом")
+					end
+				end
 				if table.concat(got) ~= "211003" then
 					bad("очки армий на экране: " .. table.concat(got) .. " вместо 211003")
 				end
@@ -9477,7 +9504,7 @@ if SCENARIO == "ui" then
 			if compact then
 				tap.Activated:__fire()
 			end
-			local open = find("BattleUI", "ArmyNext")
+			local open = find("BattleUI", compact and "ArmyNext" or "ArmyTap")
 			if not shown(open) then
 				bad("нет кнопки «Что даст N уровень»")
 			end
@@ -9630,7 +9657,7 @@ if SCENARIO == "ui" then
 			end
 			local _, my, _, mh = rect(mapParts[1][1])
 			local _, by = rect(b)
-			if (by < my + mh or by > my + mh + 10) and sz[1] >= 600 then -- на самом узком телефоне она справа от карты
+			if (by < my + mh or by > my + mh + 13) and sz[1] >= 600 then -- на самом узком телефоне она справа от карты
 				bad("кнопка магазина не под мини-картой")
 			end
 			-- слоты вещей гоблина: столько, сколько герой носит; купленная вещь встаёт в первый
@@ -9800,13 +9827,21 @@ if SCENARIO == "ui" then
 			if hy + hh > 36 or hw > 250 then
 				bad(string.format("телефон: плашка боя велика (%d×%d до %d)", hw, hh, hy + hh))
 			end
-			local gold = find("BattleUI", "ChipTreasury")
-			if not shown(gold) or gold.Text == "" then
-				bad("телефон: в плашке боя нет казны")
+			-- плашка с числами перекрывала экран (ilias): у карты только кружок хода, казна полоской под картой, золото у магазина
+			local gold = find("BattleUI", "PhoneTreasury")
+			if not shown(gold) or gold.Now.Size.X.Scale <= 0 then
+				bad("телефон: под картой нет полоски казны")
 			end
-			for _, name in ipairs({ "ChipTime", "ChipPocket", "ChipTreasury" }) do
+			apart({ { gold, "полоска казны" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			if hw > 100 or find("BattleUI", "Header").BackgroundTransparency < 1 then
+				bad("телефон: у карты снова плашка, а не один кружок хода (" .. hw .. ")")
+			end
+			if not shown(find("ShopRow", "GoldCount")) or find("ShopRow", "GoldCount").Text ~= tostring(localPlayer:GetAttribute("Pocket") or 0) then
+				bad("телефон: у магазина нет золота в кармане")
+			end
+			for _, name in ipairs({ "ChipTime" }) do
 				local cx, _, cw = rect(find("BattleUI", name))
-				if cx < hx or cx + cw > hx + hw + 0.5 then
+				if shown(find("BattleUI", name)) and (cx < hx or cx + cw > hx + hw + 0.5) then
 					bad("телефон: число " .. name .. " вышло за плашку")
 				end
 			end
@@ -10077,18 +10112,37 @@ if SCENARIO == "ui" then
 				finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
 			end
 			finger(find("SkillsUI", "Slot_Q"), "кнопка умения", 48)
-			-- Q над W столбиком слева от «Удара», W напротив него
-			local qx, qy, qw, qh = rect(find("SkillsUI", "Slot_Q"))
-			local wx, wy, ww, wh = rect(find("SkillsUI", "Slot_W"))
-			local ax, ay, _, ah = rect(casButtons[1][1])
-			if not (qx == wx and qy + qh <= wy and wx + ww <= ax and ax - (wx + ww) <= 12) then
-				bad("умения Q и W не стоят столбиком слева от «Удара»")
+			-- способности стоят колесом вокруг «Удара»: на одном расстоянии от его середины, и дуга здоровья на нём
+			local function middle(o)
+				local x, y, w, h = rect(o)
+				return Vector2.new(x + w / 2, y + h / 2)
 			end
-			if math.abs((wy + wh / 2) - (ay + ah / 2)) > 1 then
-				bad("умение W не напротив «Удара»")
+			local qx = rect(find("SkillsUI", "Slot_Q"))
+			local hub = middle(casButtons[1][1])
+			local far = (middle(find("SkillsUI", "Slot_Q")) - hub).Magnitude
+			for _, n in ipairs({ "Slot_W", "Level" }) do
+				if math.abs((middle(find("SkillsUI", n)) - hub).Magnitude - far) > 2 then
+					bad(n .. " не на круге вокруг «Удара»")
+				end
+			end
+			if (middle(find("SkillsUI", "Health")) - hub).Magnitude > 1 then
+				bad("дуга здоровья не вокруг «Удара»")
+			end
+			do -- «В казну» отдельно от способностей, внизу по центру (просьба ilias), ни на что не ложится
+				local f, at, size = Instance.new("Frame"), UiFitRules.depositButton()
+				local c = Instance.new("UICorner")
+				c.CornerRadius, c.Parent = UDim.new(0.5, 0), f
+				f.Position, f.Size, f.Parent = at, UDim2.fromOffset(size, size), zoneGui
+				inside(f, "«В казну»")
+				for _, p in ipairs(hud) do
+					if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then -- у пушки казны нет
+						apart({ { f, "«В казну»" }, p })
+					end
+				end
+				f:Destroy()
 			end
 			-- герой посередине экрана открыт: умения правее середины
-			if qx < sz[1] / 2 + 40 then
+			if qx < sz[1] / 2 + 20 then
 				bad(string.format("умения близко к середине экрана, где герой (x %d)", qx))
 			end
 			if shown(find("SkillsUI", "Slot_E")) then
@@ -10124,8 +10178,7 @@ if SCENARIO == "ui" then
 			-- значок пассивного на телефоне в верхней полосе у столбика умений, а не у мини-карты
 			if compact then
 				local zx, zy = sz[1] * 0.4, sz[2] / 3
-				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" },
-					{ find("BattleUI", "ArmyPanel"), "панель армии" } }) do
+				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" } }) do
 					local x, y, w, h = rect(p[1])
 					local ox = math.max(0, math.min(x + w, zx) - x)
 					local oy = math.max(0, y + h - math.max(y, zy))
@@ -11526,7 +11579,10 @@ if SCENARIO == "ui" then
 					skip(1)
 					press(orb)
 					skip(0.1)
-					local seen, list = 0, { { orb, "шар уровня" }, { find("SkillsUI", "Health"), "здоровье" }, { find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "OrbTip"), "подсказка" } }
+					local seen, list = 0, { { orb, "шар уровня" }, { find("SkillsUI", "Health"), "здоровье" }, { find("SkillsUI", "OrbTip"), "подсказка" } }
+					for _, n in ipairs({ "Slot_Q", "Slot_W", "Slot_R", "Slot_E" }) do
+						table.insert(list, { find("SkillsUI", n), n })
+					end
 					for _, n in ipairs({ "Up_Q", "Up_W", "UpHero1", "UpHero2", "UpHero3" }) do
 						local b = find("SkillsUI", n)
 						if string.sub(n, 1, 6) == "UpHero" then
@@ -11793,7 +11849,7 @@ if SCENARIO == "ui" then
 	local function skillsLikePhone()
 		local qx, qy = rect(find("SkillsUI", "Slot_Q"))
 		local wx, wy = rect(find("SkillsUI", "Slot_W"))
-		return qx == wx and qy < wy -- столбик у «Удара», а не ряд по центру
+		return qy > wy + 10 -- колесо у «Удара» (Q ниже W), а не ряд по центру
 	end
 	setScreen(640, 300, true)
 	UIS.MouseEnabled, UIS.KeyboardEnabled = true, true

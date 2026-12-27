@@ -127,7 +127,8 @@ check(Rules.hideLobbyUi(true, nil, 1) == false and Rules.hideLobbyUi(nil, true, 
 check(not Rules.showCombatButton("HeroAttack", nil, nil) and not Rules.showCombatButton("HeroDeposit", nil, nil), "в лобби и на базе кнопок боя нет")
 check(Rules.showCombatButton("HeroAttack", true, nil) and not Rules.showCombatButton("HeroDeposit", true, nil), "на Арене только «Удар»")
 check(not Rules.showCombatButton("HeroAttack", nil, nil) and Rules.showCombatButton("HeroAttack", nil, 1), "«Удар» виден только в бою")
-check(Rules.showCombatButton("HeroAttack", nil, 1) and Rules.showCombatButton("HeroPotion", nil, 2) and Rules.showCombatButton("HeroDeposit", true, 1), "в матче все кнопки боя")
+check(Rules.showCombatButton("HeroAttack", nil, 1) and Rules.showCombatButton("HeroPotion", nil, 2) and Rules.showCombatButton("HeroDeposit", nil, 1, true), "в матче все кнопки боя")
+check(not Rules.showCombatButton("HeroDeposit", nil, 1, false), "«В казну» видна только у казны с золотом")
 check(table.find(Rules.LobbyGuis, "BattleUI") ~= nil, "окно боя в списке: без правила матча оно бы пряталось")
 
 -- Гости: настройка хозяина, дружба и приглашение

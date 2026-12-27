@@ -1940,6 +1940,11 @@ RunService.Heartbeat:Connect(function(dt)
 		if (p:GetAttribute("AtBase") == true) ~= home then
 			p:SetAttribute("AtBase", home or nil)
 		end
+		-- у казны: на телефоне появляется кнопка «В казну»
+		local near = home and select(2, Heroes.depositRate(side, root.Position)) == "near" or nil
+		if p:GetAttribute("AtTreasury") ~= near then
+			p:SetAttribute("AtTreasury", near)
+		end
 	end
 	-- Сдача в казну
 	for player, st in pairs(state) do

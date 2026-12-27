@@ -399,12 +399,15 @@ end)
 local rowGui = make("ScreenGui", { Name = "ShopRow", ResetOnSpawn = false, DisplayOrder = 1, Enabled = false }, player.PlayerGui)
 local openButton = make("TextButton", {
 	Name = "OpenShop",
-	BackgroundColor3 = Color3.fromRGB(70, 52, 84),
+	BackgroundColor3 = Color3.fromRGB(11, 15, 18), -- тёмное прозрачное стекло, как у панели героя
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
 	Font = Enum.Font.GothamBold,
 	TextColor3 = Color3.new(1, 1, 1),
 	Text = "",
 }, rowGui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, openButton)
+openButton:SetAttribute("NoTheme", true)
+make("UICorner", { CornerRadius = UDim.new(0, 10) }, openButton)
 local openIcon = Theme.picture(openButton, "ShopPicture", "coins", 28)
 local openText = make("TextLabel", {
 	Name = "ShopWord",
@@ -413,8 +416,9 @@ local openText = make("TextLabel", {
 	TextColor3 = Color3.new(1, 1, 1),
 	Text = "Магазин",
 }, openButton)
-local purse = make("Frame", { Name = "RelicPurse", BackgroundColor3 = Color3.fromRGB(32, 26, 36), BackgroundTransparency = 0.15 }, rowGui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, purse)
+local purse = make("Frame", { Name = "RelicPurse", BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.5, BorderSizePixel = 0 }, rowGui)
+purse:SetAttribute("NoTheme", true)
+make("UICorner", { CornerRadius = UDim.new(0, 10) }, purse)
 local relicIcon = Theme.picture(purse, "RelicIcon", "relic", 28)
 relicIcon.AnchorPoint = Vector2.new(0, 0.5)
 local relicCount = make("TextLabel", {
@@ -424,6 +428,15 @@ local relicCount = make("TextLabel", {
 	TextColor3 = Color3.new(1, 1, 1),
 	Text = "0",
 }, purse)
+-- телефон: под реликвиями золото в кармане (на компьютере оно в панели армии)
+local goldIcon = Theme.picture(purse, "GoldIcon", "pouch", 18)
+goldIcon.AnchorPoint = Vector2.new(0, 0.5)
+local goldCount = make("TextLabel", { Name = "GoldCount", BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 224, 138), TextSize = 13, Text = "0" }, purse)
+local function showGold()
+	goldCount.Text = tostring(player:GetAttribute("Pocket") or 0)
+end
+player:GetAttributeChangedSignal("Pocket"):Connect(showGold)
+showGold()
 local function showCount()
 	relicCount.Text = tostring(player:GetAttribute("Shards") or 0)
 end
@@ -434,13 +447,13 @@ local itemSlots = {}
 for i = 1, GC.maxItems do
 	local b = make("TextButton", {
 		Name = "Slot" .. i,
-		BackgroundColor3 = Color3.fromRGB(32, 26, 36),
-		BackgroundTransparency = 0.35,
+		BackgroundColor3 = Color3.fromRGB(11, 15, 18),
+		BackgroundTransparency = 0.65,
 		Text = "",
 	}, rowGui)
 	b:SetAttribute("NoTheme", true) -- пустой слот — не кнопка: без плашки и рамки темы
-	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
-	local edge = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(150, 140, 165), Transparency = 0.5, Thickness = 1 }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+	local edge = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.new(1, 1, 1), Transparency = 0.85, Thickness = 1 }, b)
 	local pic = Theme.picture(b, "ItemPicture", nil, 38, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
 	pic.Visible = false
 	itemSlots[i] = { button = b, edge = edge, picture = pic }
@@ -455,8 +468,8 @@ local function showSlots()
 	end
 	for i, s in ipairs(itemSlots) do
 		s.picture.Visible = i <= n
-		s.button.BackgroundTransparency = i <= n and 0.1 or 0.35
-		s.edge.Transparency = i <= n and 0 or 0.5
+		s.button.BackgroundTransparency = i <= n and 0.45 or 0.65
+		s.edge.Transparency = i <= n and 0.6 or 0.85
 	end
 end
 for _, item in ipairs(GC.items) do
@@ -483,11 +496,15 @@ local function placeRow()
 		openText.Position, openText.Size = UDim2.fromOffset(44, 0), UDim2.new(1, -48, 1, 0)
 	end
 	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
-	local side = phone and 22 or 30
-	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 2 or 8, 0.5, 0), UDim2.fromOffset(side, side)
+	local side = phone and 18 or 30
+	local half = phone and 0.5 or 1 -- на телефоне две строки: реликвии и золото
+	goldIcon.Visible, goldCount.Visible = phone, phone
+	goldIcon.Position, goldIcon.Size = UDim2.new(0, 3, 0.73, 0), UDim2.fromOffset(18, 18)
+	goldCount.Position, goldCount.Size = UDim2.new(0, 21, 0.5, 0), UDim2.new(1, -23, 0.46, 0)
+	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 3 or 8, phone and 0.27 or 0.5, 0), UDim2.fromOffset(side, side)
 	local left = relicIcon.Position.X.Offset + side
-	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, 0), UDim2.new(1, -left - 2, 1, 0)
-	relicCount.TextSize = phone and 14 or 18
+	relicCount.Position, relicCount.Size = UDim2.new(0, left, phone and 0.04 or 0, 0), UDim2.new(1, -left - 2, half, 0)
+	relicCount.TextSize = phone and 13 or 18
 	for i, s in ipairs(itemSlots) do
 		s.button.Visible = slots ~= nil
 		if slots then
