@@ -21,9 +21,12 @@ CanopyRules.BlockBehind = 3 -- за героем постройка мешает
 CanopyRules.UnitIn = 1 -- за столько стадов до модели боец начинает таять
 CanopyRules.UnitOut = 2.5 -- камера вышла, когда до модели больше этого запаса
 -- В бою боец кружит и замахивается, и стоящая камера оказывается то внутри, то снаружи. Поэтому он возвращается,
--- только когда камера пробыла снаружи столько секунд или отошла от его места дальше его роста (UnitNear, запас в стадах).
-CanopyRules.UnitHold = 8
-CanopyRules.UnitNear = 2
+-- когда камера пробыла снаружи столько секунд. Возвраты внутрь счёт не обнуляют, иначе враг не показался бы всю драку.
+-- Сроки в секундах на стад роста: исполин 8 с и не дольше 12, лучник 4 с и не дольше 6.
+CanopyRules.UnitHold = 0.6
+CanopyRules.UnitLimit = 0.9
+CanopyRules.UnitCalm = 1 -- до предела ждём ещё, чтобы камера была снаружи секунду подряд: боец не покажется на миг
+CanopyRules.UnitNear = 2 -- камера отошла от места бойца дальше его роста с таким запасом: возвращается сразу
 CanopyRules.UnitFade = 8 -- долей прозрачности в секунду
 CanopyRules.Limb = 0.16 -- рука на взмахе выходит из коробки модели: радиус вокруг кости в долях роста
 CanopyRules.LimbOf = { Midnight_Cavalry_3 = { RightHand = 0.38 } } -- у исполина вместо кисти молот
@@ -43,13 +46,20 @@ function CanopyRules.limb(kind, bone, height)
 	return (own and own[bone] or CanopyRules.Limb) * height
 end
 
--- Прятать ли бойца ростом height. hidden — спрятан ли сейчас; within(margin) — камера в нём с таким запасом;
--- since — секунд с тех пор, как она вышла; flat — сколько от неё до места бойца по земле
-function CanopyRules.hideUnit(hidden, within, since, flat, height)
-	if not hidden then
-		return within(CanopyRules.UnitIn)
+-- Прятать ли бойца ростом height, раз в кадр. view — его запись { hidden, out, calm }: спрятан ли, сколько секунд
+-- камера снаружи всего и подряд. within(margin) — камера в нём с таким запасом; flat — сколько от неё до бойца по земле
+function CanopyRules.hideUnit(view, within, flat, height, dt)
+	if not view.hidden then
+		view.hidden, view.out, view.calm = within(CanopyRules.UnitIn), 0, 0
+	elseif within(CanopyRules.UnitOut) then
+		view.calm = 0
+	else
+		view.out += dt
+		view.calm += dt
+		local waited = view.out >= CanopyRules.UnitHold * height and view.calm >= CanopyRules.UnitCalm
+		view.hidden = not waited and view.out < CanopyRules.UnitLimit * height and flat < height + CanopyRules.UnitNear
 	end
-	return since < CanopyRules.UnitHold and flat < height + CanopyRules.UnitNear or within(CanopyRules.UnitOut)
+	return view.hidden
 end
 
 -- Сколько места для кроны в точке (x, z): до ближайшей арены минус обзор. Меньше нуля — на самой поляне

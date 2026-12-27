@@ -481,7 +481,7 @@ hideDetail = function(st, hidden)
 		end
 	end
 	st.ammoHidden = nil -- стрела и ядро выставятся заново по ходу перезарядки
-	st.view, st.viewIn = 0, false
+	st.view, st.viewState = 0, nil
 end
 
 local function setFar(st, far)
@@ -606,14 +606,14 @@ local function clearView(st, eye, pos, dt, ghost)
 	local function within(margin)
 		return gap.Magnitude < 1.2 * height + 5 and cameraInside(st, eye, margin)
 	end
-	st.viewOut = st.viewIn and not within(CanopyRules.UnitOut) and (st.viewOut or 0) + dt or 0
-	st.viewIn = CanopyRules.hideUnit(st.viewIn, within, st.viewOut, math.sqrt(gap.X ^ 2 + gap.Z ^ 2), height)
+	st.viewState = st.viewState or {}
+	local hidden = CanopyRules.hideUnit(st.viewState, within, math.sqrt(gap.X ^ 2 + gap.Z ^ 2), height, dt)
 	local was = st.view or 0
-	if was == 0 and not st.viewIn then
+	if was == 0 and not hidden then
 		return
 	end
 	local step = CanopyRules.UnitFade * dt
-	st.view = was + math.clamp((st.viewIn and 1 or 0) - was, -step, step)
+	st.view = was + math.clamp((hidden and 1 or 0) - was, -step, step)
 	for _, p in ipairs(st.skins) do
 		p.LocalTransparencyModifier = math.max(st.view, ghost)
 	end
