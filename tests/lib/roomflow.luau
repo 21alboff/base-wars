@@ -725,8 +725,51 @@ SCENARIOS["нажал Q до матча: способность всё равн�
 	check("идёт выбор", until_(function() return playing() and workspace:GetAttribute("ClassPickUntil") ~= nil end, 60))
 	check("в матче способность на выбор", a:GetAttribute("Skill_Q") == nil)
 	require("Skills").pick(a, "Q", "B")
+	advance(60)
+	check("выбор живёт весь матч", playing() and a:GetAttribute("Skill_Q") == "B")
 	check("бой доигран", finishMatch())
-	check("выбор прожил до конца матча", a:GetAttribute("Skill_Q") == "B")
+	check("после матча способность снята", a:GetAttribute("Skill_Q") == nil)
+end
+
+-- Вне матча умений нет, а щит, облик и копии кончаются вместе с матчем (отчёт dot 380)
+SCENARIOS["способности только в матче"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Skills = require("Skills")
+	local function send(...)
+		for _, f in ipairs(remotes.Parent:FindFirstChild("HeroRemotes").Skill.OnServerEvent.handlers) do
+			task.spawn(f, a, ...)
+		end
+		advance(0.3)
+	end
+	local at = Vector3.new(0, 0, -5)
+	local function ready()
+		a:SetAttribute("HeroClass", "mage")
+		a:SetAttribute("HeroLevel", 10)
+	end
+	ready()
+	send("pick", "Q", "B")
+	send("use", "Q", at)
+	check("в лобби способность не выбрать и не применить", a:GetAttribute("Skill_Q") == nil and a:GetAttribute("CD_Q") == nil)
+	a:SetAttribute("InTrials", true)
+	send("use", "Q", at)
+	check("на Арене тоже", a:GetAttribute("Skill_Q") == nil and Skills.absorb(a, 30) == 30)
+	a:SetAttribute("InTrials", nil)
+	for _, ult in ipairs({ { "A", "ClonesUntil" }, { "B", "FormUntil" } }) do
+		a:SetAttribute("MatchSide", 1)
+		ready()
+		send("pick", "Q", "B")
+		send("use", "Q", at)
+		check("в матче щит держит удар", Skills.absorb(a, 1) < 1)
+		send("pick", "R", ult[1])
+		send("use", "R", at)
+		check("ультимейт работает: " .. ult[2], a:GetAttribute(ult[2]) ~= nil)
+		a:SetAttribute("MatchSide", nil)
+		advance(0.3)
+		check("матч кончился: щита, " .. ult[2] .. " и способностей нет", Skills.absorb(a, 30) == 30 and a:GetAttribute(ult[2]) == nil
+			and a:GetAttribute("Skill_Q") == nil and a:GetAttribute("Skill_R") == nil)
+	end
 end
 
 -- «Ещё раз» после матча с ботом
@@ -1257,6 +1300,7 @@ end
 SCENARIOS["способности не достают с крыши"] = function()
 	startServer("lobby")
 	local a = enter(1)
+	a:SetAttribute("MatchSide", 1) -- способности принимают только в матче
 	advance(5)
 	local Creeps, Skills = require("Creeps"), require("Skills")
 	local wolf = nil
@@ -1332,6 +1376,7 @@ end
 SCENARIOS["скелеты погибшего хозяина не бьют сквозь ворота"] = function()
 	startServer("lobby")
 	local a = enter(1)
+	a:SetAttribute("MatchSide", 1) -- способности принимают только в матче
 	advance(5)
 	local Creeps, Sight = require("Creeps"), require("Sight")
 	local wolf = nil
@@ -1521,6 +1566,7 @@ end
 SCENARIOS["призыв копий"] = function()
 	startServer("lobby")
 	local a = enter(1)
+	a:SetAttribute("MatchSide", 1) -- способности принимают только в матче
 	advance(5)
 	local Creeps, Skills = require("Creeps"), require("Skills")
 	local R = Config.HeroClasses.mage.R.A
@@ -1630,6 +1676,7 @@ end
 SCENARIOS["анигмус"] = function()
 	startServer("lobby")
 	local a = enter(1)
+	a:SetAttribute("MatchSide", 1) -- способности принимают только в матче
 	advance(5)
 	local Creeps, Skills, Heroes = require("Creeps"), require("Skills"), require("Heroes")
 	local R = Config.HeroClasses.mage.R.B
@@ -1736,7 +1783,6 @@ SCENARIOS["анигмус"] = function()
 	use("Q")(hero)
 	check("волна толкает каждого солдата от мага", (pushed["слева"] or 0) < 0 and (pushed["справа"] or 0) > 0 and (pushed["далеко справа"] or 0) > 0)
 	Heroes.setSoldiers(troops)
-	a:SetAttribute("MatchSide", nil)
 	wait_(0.3)
 	local boom = loss(use("R"), 0.9)
 	check("Коллапс взрывается и кончает облик", boom > nova * 0.9 and not Skills.inForm(a) and a:GetAttribute("FormUntil") == nil and a:GetAttribute("HasteUntil") == nil)

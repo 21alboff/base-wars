@@ -946,11 +946,12 @@ Cast.rogue = {
 		return true
 	end,
 	mark = function(player, sk, rank, v, root, aim)
-		local best, bestHp = nil, -1
+		-- сначала мобы: по солдату метка не лечит и мечу не помогает, она уходила впустую на гиганта рядом (отчёт dot 377)
+		local best, bestHp, bestBeast = nil, -1, false
 		for _, model in ipairs(near(player, root.Position, sk.radius)) do
-			local c = getT(model)
-			if c.hum.Health > bestHp then
-				best, bestHp = model, c.hum.Health
+			local hp, beast = getT(model).hum.Health, Creeps.get(model) ~= nil
+			if (beast and not bestBeast) or (beast == bestBeast and hp > bestHp) then
+				best, bestHp, bestBeast = model, hp, beast
 			end
 		end
 		if not best then

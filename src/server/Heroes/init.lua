@@ -938,6 +938,11 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 	if type(slot) ~= "string" then
 		return
 	end
+	-- Способности и карточки живут только в матче: в лобби, на своей базе и на Арене кнопок нет, а клавиша и геймпад
+	-- запрос слали, и щит мага съедал удар босса (отчёт dot 380)
+	if player:GetAttribute("MatchSide") == nil then
+		return
+	end
 	-- итог матча решён: развитие героя больше не меняется, поздний запрос отклоняем (отчёт dot 247).
 	-- Первое применение тоже закрепляет вариант, поэтому без выбранного варианта не пускаем и его.
 	if workspace:GetAttribute("MatchOver") and player:GetAttribute("MatchSide") ~= nil
@@ -1526,6 +1531,13 @@ local function onPlayer(player)
 		player:SetAttribute("HeroClass", Config.HeroClasses.order[1]) -- пока не выбрал — маг
 	end
 	applyClass(player)
+	-- матч кончился или игрок из него вышел: щит, облик Анигмуса, копии, скелеты и карточки остаются в нём
+	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
+		if player:GetAttribute("MatchSide") == nil then
+			Skills.reset(player)
+			applyItems(player)
+		end
+	end)
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
 	end)
