@@ -383,7 +383,7 @@ local function hasSlot(slot)
 end
 local slotShape -- места кнопок в ряду, ниже
 
--- «Анигмус»: пока маг в облике, на кнопках Q, F и R способности сгустка
+-- «Арумагус»: пока маг в облике, на кнопках Q, F и R способности сгустка
 local function formNow()
 	local untilT = player:GetAttribute("FormUntil")
 	return untilT and untilT > workspace:GetServerTimeNow() and HC.mage.R.B.form or nil
