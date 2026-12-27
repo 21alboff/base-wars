@@ -46,6 +46,7 @@ MODULES = {
     "ArcBar": "src/client/ArcBar.lua",
     "LevelOrb": "src/client/LevelOrb.lua",
     "HintTip": "src/client/HintTip.lua",
+    "ShopList": "src/shared/ShopList.lua",
     "UpgradeWindow": "src/client/UpgradeWindow.lua",
     "NewsQueue": "src/client/NewsQueue.lua",
     "GoblinLife": "src/client/GoblinLife.client.lua",

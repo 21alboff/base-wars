@@ -234,10 +234,6 @@ local treasuryFill = make("Frame", { Name = "Now", Size = UDim2.fromScale(0, 1),
 treasuryFill:SetAttribute("ThemeRole", "deco")
 make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, treasuryFill)
 local treasuryText = armyNumber("TreasuryValue", 12, 78, 46, 128, 16, Color3.fromRGB(214, 218, 224))
--- подсказка про сдачу золота: над панелью и только когда она к месту (стоит у казны с золотом или жмёт G не там)
-local hintText = label(armyPanel, "", UDim2.fromOffset(ARMY_W + 60, 20), UDim2.fromOffset(12, -26))
-hintText.Name, hintText.TextSize, hintText.TextWrapped = "DepositHint", 13, false
-hintText.TextStrokeTransparency = 0.4
 
 -- Что даст следующий уровень: открыть окно прокачки заранее, пока копится золото
 local nextButton = nil
@@ -301,7 +297,7 @@ HintTip.attach(armyPanel, function()
 	if not a then
 		return nil
 	end
-	return "Армия, уровень " .. a.level, string.format("Золото в кармане: %d. Отнесите его в казну у алтаря на своей базе.\n%s", player:GetAttribute("Pocket") or 0,
+	return "Армия, уровень " .. a.level, string.format("Золото в кармане: %d. Вернитесь на базу: золото само уйдёт в казну.\n%s", player:GetAttribute("Pocket") or 0,
 		a.nextPrice and string.format("В казне %d из %d. Нажмите, чтобы увидеть, что даст %d уровень.", a.treasury, a.nextPrice, a.level + 1) or "Это высший уровень армии.")
 end, { mouse = true })
 local choiceWindow = ArmyChoice.new(gui, {
@@ -479,20 +475,9 @@ local function refreshArmy()
 end
 
 local function refreshPocket()
-	local pocket = player:GetAttribute("Pocket") or 0
-	local where = player:GetAttribute("Depositing")
-	armyPocket.Text = tostring(pocket)
-	if where == "away" then
-		hintText.Text = "Золото сдают у казны на своей базе"
-	elseif where == nil and pocket > 0 and player:GetAttribute("AtTreasury") and not isTouch() then
-		hintText.Text = "Зажмите G — золото в казну"
-	else
-		hintText.Text = ""
-	end
+	armyPocket.Text = tostring(player:GetAttribute("Pocket") or 0)
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
-player:GetAttributeChangedSignal("Depositing"):Connect(refreshPocket)
-player:GetAttributeChangedSignal("AtTreasury"):Connect(refreshPocket)
 refreshPocket()
 
 -- Клавиши 1, 2 и 3 выбирают решение, пока открыт выбор; T — посмотреть следующий уровень заранее

@@ -1121,7 +1121,7 @@ local function adviseBehind(m)
 			end
 			-- общая строка хода: иначе весь бой висело бы «Передышка». Совет у каждого свой: по его карману
 			-- и уровню героя (отчёт dot 242), виден, пока общую строку не сменило другое событие
-			local common = "Ход " .. m.turn .. " начался. Бейте зверей в лагерях и несите золото в казну."
+			local common = "Ход " .. m.turn .. " начался. Бейте зверей в лагерях, с золотом возвращайтесь на базу."
 			m.messages[side] = common
 			local n = m.news[side][#m.news[side]].n
 			local pockets = 0
@@ -1165,8 +1165,8 @@ local function playMatch(m)
 	m.messages = battleMessages(m)
 	m.advice = {} -- [игрок] = { instead, n, text }: личный совет вместо общей строки instead (её номер в m.news — n)
 	for side = 1, 2 do
-		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
-		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря."
+		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Золото уходит в казну само
+		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Бейте зверей в лагерях, с золотом возвращайтесь на базу."
 	end
 	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0
@@ -1198,7 +1198,7 @@ local function playMatch(m)
 					if gold > 0 then
 						Heroes.addPocket(p, gold)
 					end
-					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — несите в казну", xp, gold))
+					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — отнесите на базу", xp, gold))
 				end
 			end
 			BotHero.addXp(taker, xp)
@@ -1403,7 +1403,7 @@ local function playMatch(m)
 			end
 			BotHero.sendHome(side)
 		end
-		setMessage(m, "Передышка перед ходом " .. (turn + 1) .. ". Сдайте золото в казну и выберите новых бойцов.")
+		setMessage(m, "Передышка перед ходом " .. (turn + 1) .. ". Золото само уходит в казну, выберите новых бойцов.")
 		sendState(m)
 		runFor(m, Config.Army.pause)
 	end
@@ -2740,8 +2740,8 @@ Heroes.onPocket = function(player, amount)
 	local st = m.armies[side]
 	local price = Army.nextPrice(st)
 	local sum = st.treasury + Heroes.pocket(player)
-	if price and not st.choice and sum >= price and sum - amount < price then
-		Heroes.notify(player, string.format("Хватает на %d уровень армии: несите золото в казну", st.level + 1))
+	if price and not st.choice and sum >= price and sum - amount < price and not player:GetAttribute("AtBase") then
+		Heroes.notify(player, string.format("Хватает на %d уровень армии: возвращайтесь на базу", st.level + 1))
 	end
 end
 

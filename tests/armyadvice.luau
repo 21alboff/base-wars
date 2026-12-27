@@ -92,7 +92,7 @@ do
 	local both = say({ pocket = 5, matePocket = 4 })
 	check(string.find(both, "вам вдвоём ещё 5 золота", 1, true) ~= nil and utf8.len(both) <= 95, tostring(both))
 	check(string.find(say({ pocket = 5 }), "До 4 уровня армии ещё 9 золота сверх кармана", 1, true) ~= nil, tostring(say({ pocket = 5 })))
-	check(string.find(say({ pocket = 14 }), "сдайте его в казну", 1, true) ~= nil and not string.find(say({ pocket = 14 }), "лагерь", 1, true), "золота в кармане хватает — в лагерь не зовём")
+	check(string.find(say({ pocket = 14 }), "несите его на базу", 1, true) ~= nil and not string.find(say({ pocket = 14 }), "лагерь", 1, true), "золота в кармане хватает — в лагерь не зовём")
 	check(string.find(say({ heroLevel = 1, nextPrice = 90 }), "Кабаны", 1, true) ~= nil, "новичка к троллю не зовём")
 	-- на телефоне у сообщения боя две строки примерно по 50 букв: с переносом по словам берём запас
 	for _, lv in pairs(Config.Creeps.levels) do

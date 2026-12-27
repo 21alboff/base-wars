@@ -728,14 +728,14 @@ task.spawn(function()
 	end)
 end)
 
--- Сдача в казну: карман тает, пока зажата «В казну» у своего сундука (атрибут Depositing = "near").
+-- Сдача в казну: карман тает сам, пока герой на своей базе (атрибут Depositing).
 -- Сданное копится и звенит пачкой раз в 0,45 с: мало — пара монет, много — горсть, громче с суммой
 local lastPocket = player:GetAttribute("Pocket") or 0
 local depositAcc = 0
 local depositFlush = false
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local now = player:GetAttribute("Pocket") or 0
-	if now < lastPocket and player:GetAttribute("Depositing") == "near" then
+	if now < lastPocket and player:GetAttribute("Depositing") then
 		depositAcc += lastPocket - now
 		if not depositFlush then
 			depositFlush = true
@@ -757,20 +757,9 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	lastPocket = now
 end)
 
--- Крышка сундука: открылась, когда начал сдавать у казны, закрылась, когда перестал.
--- «В казну» не у своего сундука — короткий тихий отказ (подсказку пишет HeroCombat)
-local lastWhere = player:GetAttribute("Depositing")
+-- Крышка сундука: открылась, когда золото пошло в казну, закрылась, когда кончилось
 player:GetAttributeChangedSignal("Depositing"):Connect(function()
-	local where = player:GetAttribute("Depositing")
-	if where == "near" and lastWhere ~= "near" then
-		play("TreasuryOpen", nil, { steady = true, life = 3 })
-	elseif lastWhere == "near" and where ~= "near" then
-		play("TreasuryClose", nil, { steady = true, life = 3 })
-	end
-	if where == "away" and lastWhere ~= "away" then
-		play("DepositAway", nil, { steady = true, life = 2 })
-	end
-	lastWhere = where
+	play(player:GetAttribute("Depositing") and "TreasuryOpen" or "TreasuryClose", nil, { steady = true, life = 3 })
 end)
 
 -- Зелье: флаконов стало меньше
