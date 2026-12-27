@@ -12,11 +12,32 @@ ArmyAdvice.SCALES = {
 	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
 	armor = { name = "Прочность", does = "Гасит усиленный урон" },
 }
--- Новость о бойцах, которых раньше в волнах не было. Чем ниже в списке, тем заметнее: из нескольких называем одну
+-- Бойцы, о первом выходе которых говорит новость: самые заметные впереди. Ключ — класс и облик (Army.look)
 local ARRIVALS = {
-	{ "Archer2", "В бой идут тяжёлые стрелки." }, { "Spear2", "В бой идёт тяжёлая пехота." }, { "Siege1", "В бой едут осадные орудия." },
-	{ "Cavalry2", "В бой идёт тяжёлая конница." }, { "Cavalry1", "В бой идёт конница." }, { "Cavalry3", "В бой идут гиганты!" },
+	{ "Cavalry3", "гиганты" }, { "Cavalry1", "конница" }, { "Cavalry2", "тяжёлая конница" }, { "Siege1", "осадные орудия" },
+	{ "Spear2", "тяжёлая пехота" }, { "Archer2", "тяжёлые стрелки" },
 }
+
+-- Кто из новых бойцов стороны side впервые вышел с волной: «гиганты и осадные орудия» или nil. units — бойцы на поле, seen —
+-- кто уже выходил, пополняется здесь. Смотрим на поле, а не на уровень армии: волна выходит до 40 секунд позже уровня,
+-- а на занятой линии новому бойцу может не хватить места (отчёт dot 374).
+function ArmyAdvice.arrived(units, side, seen)
+	local now, names = {}, {}
+	for _, u in ipairs(units) do
+		if u.side == side and u.wave then
+			now[u.class .. (u.look or 1)] = true
+		end
+	end
+	for _, a in ipairs(ARRIVALS) do
+		if now[a[1]] and not seen[a[1]] then
+			seen[a[1]] = true
+			table.insert(names, a[2])
+		end
+	end
+	local last = table.remove(names)
+	return last and (#names > 0 and table.concat(names, ", ") .. " и " or "") .. last or nil
+end
+
 local UNITS = { Archer = "лучница", Spear = "копейщик", Cavalry = "всадник", Siege = "орудие" }
 
 -- Выбранные варианты одной строкой: «2121» — уровни 2, 3, 4, 5. Таблица с номерами от 2 по сети
@@ -92,24 +113,6 @@ function ArmyAdvice.new(Config, Army)
 			st.picks[i + 1] = tonumber(string.sub(packed, i, i))
 		end
 		return st
-	end
-
-	-- Кто впервые вышел в волнах с уровня from (по умолчанию прошлый) до нынешнего: готовая строка или nil
-	function M.arrival(st, from)
-		local function kinds(level)
-			local seen = {}
-			for _, u in ipairs(Army.wave({ level = level, picks = st.picks }, 1)) do
-				seen[u.class .. u.look] = true
-			end
-			return seen
-		end
-		local was, now, text = kinds(from or st.level - 1), kinds(st.level), nil
-		for _, a in ipairs(ARRIVALS) do
-			if now[a[1]] and not was[a[1]] then
-				text = a[2]
-			end
-		end
-		return text
 	end
 
 	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
