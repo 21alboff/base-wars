@@ -3527,7 +3527,7 @@ if SCENARIO == "lobby" then
 		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
 			s.army.level, s.enemyArmyLevel, tostring(s.message)),
 			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
-				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+				and string.find(s.message, "лагерь «", 1, true) ~= nil)
 		check("в новостях боя тот же личный совет", #s.news > 0 and s.news[#s.news].text == s.message)
 	end)
 	at(250, function()
@@ -9227,9 +9227,19 @@ if SCENARIO == "ui" then
 			if not shown(choice) or shown(strip) then
 				bad("никто не выбрал: окно выбора должно быть открыто")
 			end
+			-- кто решит при споре, сказано до первого голоса; на телефоне и что за молчащего решит напарник
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			local clockText = choice:FindFirstChild("Clock")
+			if not string.find(choice:FindFirstChild("Focus").Text, "Спор решит напарник", 1, true)
+				or not shown(choice:FindFirstChild("Foot")) and not string.find(clockText.Text, "решит напарник", 1, true) then
+				bad("до первого голоса не сказано, кто решает: «" .. clockText.Text .. "»")
+			end
+			if require("UiFit").textLines(clockText.Text, clockText.Size.X.Offset, clockText.TextSize) > 1 then
+				bad("не в одну строку «" .. clockText.Text .. "»")
+			end
 			duo(nil, 2, 13, 20)
 			if not shown(choice) or shown(strip) or text("Scale", 2) ~= "Выбор напарника"
-				or not string.find(choice:FindFirstChild("Focus").Text, "При споре решит напарник: вы сдали 13 золота, напарник 20", 1, true) then
+				or not string.find(choice:FindFirstChild("Focus").Text, "Спор решит напарник: с прошлого уровня вы сдали 13, напарник 20", 1, true) then
 				bad("выбор напарника не виден в окне")
 			end
 			for _, given in ipairs({ { 13, 20 }, { 120.5, 13 }, { 20, 20 } }) do
@@ -9489,7 +9499,7 @@ if SCENARIO == "ui" then
 					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
 					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
-					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
+					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте лагеря и несите золото в казну у алтаря.")
 				end
 				local advice = Advice.new(Cfg, require("Army").new(Cfg))
 				for lv, level in pairs(Cfg.Army.levels) do

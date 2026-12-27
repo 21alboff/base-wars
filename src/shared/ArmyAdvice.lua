@@ -10,7 +10,7 @@ ArmyAdvice.ORDER = { "damage", "building", "armor" }
 ArmyAdvice.SCALES = {
 	damage = { name = "Урон по врагам", does = "Сильнее бьём бойцов" },
 	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
-	armor = { name = "Прочность", does = "Гасит урон бойцов врага" },
+	armor = { name = "Прочность", does = "Гасит усиленный урон" },
 }
 -- Новость о бойцах, которых раньше в волнах не было. Чем ниже в списке, тем заметнее: из нескольких называем одну
 local ARRIVALS = {
@@ -38,11 +38,11 @@ end
 -- сдали игрок и напарник с прошлого решения. Возвращает короткую строку и строку с числами.
 function ArmyAdvice.contest(mine, mate)
 	if mine == mate then
-		return "При споре берём левую", "При споре берём карточку левее: вклад в казну равный"
+		return "Спор: та, что левее", "При споре берём ту, что левее: с прошлого уровня вы сдали поровну"
 	end
 	local me = mine > mate
-	return me and "Спор решаете вы" or "Спор решит напарник",
-		string.format("При споре %s: вы сдали %s золота, напарник %s", me and "решаете вы" or "решит напарник", ArmyAdvice.gold(mine), ArmyAdvice.gold(mate))
+	local short = me and "Спор решаете вы" or "Спор решит напарник"
+	return short, string.format("%s: с прошлого уровня вы сдали %s, напарник %s", short, ArmyAdvice.gold(mine), ArmyAdvice.gold(mate))
 end
 
 -- Совет отстающей стороне в начале хода (отчёт dot 234): сколько золота до уровня армии и какой кэмп его даёт.
@@ -76,7 +76,7 @@ function ArmyAdvice.behind(o)
 	end
 	local text = string.format(mate > 0 and "Враг впереди. До %d уровня армии вам вдвоём ещё %d золота"
 		or pocket > 0 and "Враг впереди. До %d уровня армии ещё %d золота сверх кармана" or "Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
-	return best and string.format("%s, кэмп «%s» даёт %d.", text, best.name, best.gold) or (text .. ".")
+	return best and string.format("%s, лагерь «%s»: +%d.", text, best.name, best.gold) or (text .. ".")
 end
 
 -- Army — Army.new(Config)

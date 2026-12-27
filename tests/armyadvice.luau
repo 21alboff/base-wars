@@ -56,8 +56,8 @@ check(A.arrival(A.stateOf(9, "11111111")) == nil, "нового нет: молч
 
 -- 2 на 2: чьё решение возьмут при споре
 local short, long = ArmyAdvice.contest(20, 13.5)
-check(short == "Спор решаете вы" and long == "При споре решаете вы: вы сдали 20 золота, напарник 13,5", long)
-check(ArmyAdvice.contest(1, 2) == "Спор решит напарник" and ArmyAdvice.contest(0, 0) == "При споре берём левую", "напарник сдал больше или поровну")
+check(short == "Спор решаете вы" and long == "Спор решаете вы: с прошлого уровня вы сдали 20, напарник 13,5", long)
+check(ArmyAdvice.contest(1, 2) == "Спор решит напарник" and ArmyAdvice.contest(0, 0) == "Спор: та, что левее", "напарник сдал больше или поровну")
 check(#A.view(Army.maxLevel() + 1, mine, foe).options == 0, "выше потолка карточек нет")
 
 -- Совет отстающему в начале хода
@@ -70,8 +70,8 @@ do
 		end
 		return ArmyAdvice.behind(base)
 	end
-	check(say({}) == "Враг впереди. До 4 уровня армии 14 золота, кэмп «Волчья стая» даёт 14.", tostring(say({})))
-	check(string.find(say({ treasury = 5 }), "19 золота, кэмп «Кабаны»", 1, true) ~= nil, "волков мало — зовём к кабанам")
+	check(say({}) == "Враг впереди. До 4 уровня армии 14 золота, лагерь «Волчья стая»: +14.", tostring(say({})))
+	check(string.find(say({ treasury = 5 }), "19 золота, лагерь «Кабаны»", 1, true) ~= nil, "волков мало — зовём к кабанам")
 	check(string.find(say({ nextPrice = 90 }), "«Кабаны»", 1, true) ~= nil, "не хватает никого — самый щедрый по силам, а не тролль")
 	check(say({ enemyLevel = 3 }) == nil, "равная армия и постройки — совета нет")
 	check(say({ enemyLevel = 3, hp = 0.6 }) ~= nil, "отстал по постройкам")
@@ -83,7 +83,7 @@ do
 	local both = say({ pocket = 5, matePocket = 4 })
 	check(string.find(both, "вам вдвоём ещё 5 золота", 1, true) ~= nil and utf8.len(both) <= 95, tostring(both))
 	check(string.find(say({ pocket = 5 }), "До 4 уровня армии ещё 9 золота сверх кармана", 1, true) ~= nil, tostring(say({ pocket = 5 })))
-	check(string.find(say({ pocket = 14 }), "сдайте его в казну", 1, true) ~= nil and not string.find(say({ pocket = 14 }), "кэмп", 1, true), "золота в кармане хватает — в лагерь не зовём")
+	check(string.find(say({ pocket = 14 }), "сдайте его в казну", 1, true) ~= nil and not string.find(say({ pocket = 14 }), "лагерь", 1, true), "золота в кармане хватает — в лагерь не зовём")
 	check(string.find(say({ heroLevel = 1, nextPrice = 90 }), "Кабаны", 1, true) ~= nil, "новичка к троллю не зовём")
 	-- на телефоне у сообщения боя две строки примерно по 50 букв: с переносом по словам берём запас
 	for _, lv in pairs(Config.Creeps.levels) do

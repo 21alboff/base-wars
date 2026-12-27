@@ -270,7 +270,7 @@ local function placeWait()
 	if waitInfo then
 		local y, x, w = UiFit.slotPlace(gui, "vote")
 		waitInfo.left = math.ceil(choiceLeft)
-		choiceWindow.wait(waitInfo, w or 560, x ~= nil)
+		choiceWindow.wait(waitInfo, w or 620, x ~= nil)
 		choiceWindow.strip.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 		choiceWindow.strip.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
 	end
@@ -322,8 +322,8 @@ refreshChoice = function()
 		level = level,
 		ask = Config.Army.levels[level].ask,
 		scales = view.scales, options = view.options,
-		-- напарник уже выбрал или ждём его: важнее, чьё решение возьмут
-		focus = mate and (mate.vote or c.myVote) and long or view.focus,
+		-- с напарником важнее, чьё решение возьмут, и знать это надо до выбора (отчёт dot 368); очки врага видны на шкалах
+		focus = long or view.focus,
 		mateVote = mate and mate.vote,
 		side = state.side,
 		myVote = c and c.myVote,
@@ -411,7 +411,7 @@ local function refreshArmy()
 		treasuryText.Text = string.format("Казна %d / %d до %d уровня", a.treasury, a.nextPrice, a.level + 1)
 	else
 		treasuryFill.Size = UDim2.fromScale(1, 1)
-		treasuryText.Text = string.format("Казна %d · армия на потолке", a.treasury)
+		treasuryText.Text = string.format("Казна %d · армия: максимум", a.treasury)
 	end
 end
 
@@ -433,7 +433,7 @@ local function refreshPocket()
 		hintText.Text = (isTouch() and "У сундука казны на базе зажмите «В казну»" or "У сундука казны на базе зажмите G")
 			.. ", чтобы сдать золото. В другом месте сдать нельзя."
 	else
-		hintText.Text = "Золото, опыт и реликвии дают кэмпы (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
+		hintText.Text = "Золото, опыт и реликвии дают лагеря (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
 	end
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
@@ -1501,11 +1501,12 @@ RunService.Heartbeat:Connect(function(dt)
 		placeWait()
 	end
 	if choicePanel.Visible and not previewOpen then
-		-- на телефоне подвала у окна нет: что выберется само, говорит строка срока (пока никто из своих не решил)
+		-- на телефоне подвала у окна нет: что выберется само, говорит строка срока (пока игрок не решил)
 		local c = state.army and state.army.choice
-		local undecided = compact and c and not c.myVote and not (c.mate and c.mate.vote)
+		local undecided = compact and c and not c.myVote and not c.mate
 		local own = undecided and AUTO_CARD[Army.weakest(Advice.stateOf(state.army.level, state.army.pickLine), c.level)]
-		choiceWindow.setClock(string.format(own and "Через %d с берём " .. own or "Осталось %d с", math.ceil(choiceLeft)))
+		local mates = compact and c and c.mate and not c.myVote -- в паре за молчащего решает голос напарника
+		choiceWindow.setClock(string.format(mates and "%d с, и решит напарник" or own and "Через %d с берём " .. own or "Осталось %d с", math.ceil(choiceLeft)))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0

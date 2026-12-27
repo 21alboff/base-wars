@@ -61,8 +61,8 @@ else
 end
 if WAIT then
 	local card = compact and UiFitReal.phoneTop(gui).card
-	win.wait({ icon = v.options[3].icon, name = v.options[3].name, left = 12, short = short, long = long }, card and card.w or 560, compact)
-	win.strip.Position = card and UDim2.fromOffset(card.x, card.y) or UDim2.new(0.5, -280, 0, 80)
+	win.wait({ icon = v.options[3].icon, name = v.options[3].name, left = 12, short = short, long = long }, card and card.w or 620, compact)
+	win.strip.Position = card and UDim2.fromOffset(card.x, card.y) or UDim2.new(0.5, -310, 0, 80)
 end
 win.panel.Visible, win.strip.Visible = not WAIT, WAIT
 """ % (level, str(preview).lower(), vote or "nil", mate or "nil", str(wait).lower(), CASES[case]),
