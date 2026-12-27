@@ -278,6 +278,64 @@ cast["mage.W.C.shot"] = function(c)
 	Fx.fountain({ center = c.to, r = 2.6, count = 5, width = 0.35, colors = { p.edge, p.accent }, life = 0.45, delay = 0.12, thin = true })
 end
 
+-- Призыв копий: из мага вырываются три ленты, каждая ложится туда, где встанет копия, и там бьёт столб света.
+-- c.places — места копий { вправо, назад } (Config.HeroClasses.mage.R.A.places)
+cast["mage.R.A"] = function(c)
+	local p = PAL.mage
+	local center = Fx.ground(c.follow())
+	flash(c.follow(), p, 5)
+	column(center, 16, 2.6, p.accent, 0, 0.7)
+	Fx.ring({ center = center, r = 1, r1 = 12, width = 1, color = p.main, life = 0.7 })
+	Fx.ring({ center = center, r = 1, r1 = 8, width = 0.5, color = p.edge, life = 0.6, delay = 0.08 })
+	Fx.swirl({ cf = Fx.plane(center, 9), r = 9, color = p.accent, life = 1.1, speed = 200, alpha = 0.8 })
+	Fx.after(0, function()
+		Fx.light(up(center, 4), p.main, 34, 0.9)
+	end)
+	for i, place in ipairs(c.places or {}) do
+		local a = c.cf.Position
+		local b = (c.cf * CFrame.new(place[1], 0, place[2])).Position
+		local mid = a:Lerp(b, 0.5) + UP * 5
+		local color = i % 2 == 0 and p.edge or p.accent
+		Fx.ribbon({ p0 = a, p1 = a:Lerp(mid, 0.7), p2 = b:Lerp(mid, 0.7), p3 = b, width = 0.9, color = color, life = 0.6, draw = 0.5 })
+		local foot = Fx.ground(b)
+		column(foot, 11, 1.8, color, 0.18, 0.6)
+		Fx.ring({ center = foot, r = 0.5, r1 = 3.6, width = 0.6, color = color, life = 0.5, delay = 0.2 })
+		scatter(up(foot, 1.5), 2, 7, p, 0.25, 8)
+	end
+end
+
+-- Копия уходит: тело тает, на его месте сноп лепестков. c.center — где она стояла
+cast["mage.R.A.end"] = function(c)
+	local p = PAL.mage
+	flash(up(c.center, 1), p, 2.6)
+	Fx.fountain({ center = c.center, r = 3, count = 5, width = 0.4, colors = { p.accent, p.edge }, life = 0.5, thin = true })
+	scatter(c.center, 2, 12, p, 0, 9)
+end
+
+-- Способности копий: те же, что у мага, но проще и бледнее. Их сразу три, а главным на экране остаётся сам герой
+cast["mage.W.A.clone"] = function(c)
+	local p = PAL.mage
+	Fx.swirl({ cf = Fx.plane(c.center, c.r * 0.9), r = c.r * 0.9, color = p.edge, life = 1.1, speed = -260, alpha = 0.55 })
+	Fx.ring({ center = c.center, r = c.r * 0.2, r1 = c.r, width = 0.5, color = p.edge, life = 0.5 })
+	column(c.center, c.r * 1.3, 1.4, p.edge, 0.04, 0.5)
+	flash(up(c.center, 1), p, c.r * 0.35)
+	if c.from then
+		local a, b = up(c.from, 2), up(c.center, 1)
+		Fx.ribbon({ p0 = a, p1 = a:Lerp(b, 0.25) + UP * 7, p2 = a:Lerp(b, 0.75) + UP * 6, p3 = b, width = 0.5, color = p.edge, life = 0.32, draw = 0.5 })
+	end
+end
+cast["mage.W.B.clone"] = function(c)
+	local p = PAL.mage
+	local a, b = c.from, c.to
+	if (b - a).Magnitude < 1 then
+		return
+	end
+	Fx.blade({ a = a, b = b, width = 2, color = p.edge, core = p.core, life = 0.6, draw = 0.1, tail = 0.6 })
+	Fx.blade({ a = a:Lerp(b, 0.04), b = a:Lerp(b, 0.96), width = 0.7, color = p.accent, life = 0.6, draw = 0.12, tail = 0.6, thin = true })
+	flash(a, p, 1.6)
+	flash(b, p, 2.2, 0.08)
+end
+
 -- ЛИХОДЕЙ. Рывок клинка: разрез по всему пути, тушь и золото рядом, в конце вихрь
 cast["rogue.Q.A"] = function(c)
 	local p = PAL.rogue

@@ -1,6 +1,6 @@
 -- LocalScript "HornUI" -> StarterPlayerScripts.Client
 -- Рог последнего рубежа: способность стороны, у которой пали внешние башни всех трёх линий.
--- Круглая иконка появляется, когда сервер ставит атрибут HornOpen. Нажатие (или R) сразу усиливает все три линии,
+-- Круглая иконка появляется, когда сервер ставит атрибут HornOpen. Нажатие (или V: на R ультимейт) сразу усиливает все три линии,
 -- выбирать ничего не нужно. Рядом иконка зелья (компьютер). Условие и откат проверяет сервер (BattleServer), числа — Config.LaneDefense.horn.
 
 local Players = game:GetService("Players")
@@ -69,7 +69,7 @@ local function roundIcon(name, picture, key, title)
 	}, b)
 	return b, ring, CooldownDial.new(b, 15), keyLabel, titleLabel
 end
-local button, stroke, dial, keyText, nameText = roundIcon("Horn", "horn", "R", "Рог")
+local button, stroke, dial, keyText, nameText = roundIcon("Horn", "horn", "V", "Рог")
 -- Зелье на компьютере (просьба ilias): рядом с Рогом, только пока оно есть. На сенсорном экране своя кнопка (HeroCombat)
 local potion, potionRing, potionDial, _, potionText = roundIcon("Potion", "potion", "H", "Зелье")
 potionRing.Color = Color3.fromRGB(230, 80, 90)
@@ -121,7 +121,7 @@ button.Activated:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and (input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.DPadUp) then
+	if not processed and (input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.DPadUp) then
 		blow()
 	end
 end)

@@ -333,7 +333,7 @@ local function applyPose(a, pose, blade, w, carry, legs)
 end
 
 local BODY = { -- способности, у которых эффект идёт от тела героя, а не от детали сервера
-	["mage.Q.B"] = "mage.Q.B", ["mage.W.C"] = "mage.W.C", ["rogue.W.A"] = "rogue.W.A", ["rogue.W.B"] = "rogue.W.B",
+	["mage.Q.B"] = "mage.Q.B", ["mage.W.C"] = "mage.W.C", ["mage.R.A"] = "mage.R.A", ["rogue.W.A"] = "rogue.W.A", ["rogue.W.B"] = "rogue.W.B",
 	["necro.W.A"] = "necro.W.A.self", ["necro.W.B"] = "necro.W.B.self",
 }
 local function castFx(a)
@@ -351,7 +351,7 @@ local function castFx(a)
 	local shield = tag == "mage.Q.B" and owner or nil
 	local broken = shield and shield:GetAttribute("ShieldBroken") -- сервер прибавляет единицу, когда щит пробит
 	Show.play(tag, {
-		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs,
+		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs, places = cfg.places,
 		frame = function()
 			return flatFrame(a.root)
 		end,
@@ -717,7 +717,7 @@ local function watchPlayer(p)
 		end)
 	end
 	p.AttributeChanged:Connect(function(name)
-		local kind, slot = string.match(name, "^(%u%l*%u?)_([QW])$")
+		local kind, slot = string.match(name, "^(%u%l*%u?)_([QWR])$")
 		if kind ~= "CD" and kind ~= "Stock" then
 			return
 		end

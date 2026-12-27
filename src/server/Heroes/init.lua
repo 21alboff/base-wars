@@ -1261,6 +1261,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local hitCount = 0
 	local struck = false -- взмах уже ранил существо
+	local echo = {} -- кого и с какой силой задел посох: их же бьют копии мага
 	local boltTo, forks = nil, {} -- куда летит заряд и куда идут его ответвления: остальные задетые посохом
 
 	local seen = {}
@@ -1319,6 +1320,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or ((crit or lucky) and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt, not struck)
 							struck = true
+							table.insert(echo, { model = target, amount = amount })
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
 							end
@@ -1331,6 +1333,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							local dealt = soldiers.damage(target, amount, player, dir, finisher)
 							if dealt > 0 then
 								broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), crit and "crit" or kind)
+								table.insert(echo, { model = target, amount = damage })
 							end
 						end
 					else
@@ -1363,6 +1366,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				StaffEvent:FireClient(other, player, root.Position, to, finisher, forks)
 			end
 		end
+		Skills.echoStrike(player, echo, finisher)
 	end
 
 	-- Особые свойства мечей: стальной рубит всех рядом третьим ударом, легендарный пускает им же волну
@@ -1986,6 +1990,9 @@ Skills.init({
 	end,
 	swordHit = Heroes.swordHit,
 	heal = Heroes.heal,
+	bolt = function(from, to, big, forks) -- заряд посоха без хозяина: копия мага, его видят все
+		StaffEvent:FireAllClients(nil, from, to, big, forks)
+	end,
 })
 
 return Heroes

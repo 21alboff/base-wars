@@ -241,7 +241,7 @@ local function repaint(d)
 			part.Color = c
 			part.Material = m
 		end
-		part.Transparency = spec.paint.glass and 0.72 or 0
+		part.Transparency = spec.paint.glass and 0.72 or d.model:GetAttribute("Ghost") or 0 -- у копии мага посох полупрозрачный
 	end
 	if d.light then
 		d.light.Color = d.source.Orb and d.source.Orb.Color or d.light.Color
@@ -255,7 +255,7 @@ end
 
 -- Свет и искры посоха: видны вместе с ним, а в лёгкой графике погашены, как остальной свет
 local function glow(d)
-	local lit = d.shown and LiteMode.get("Lights", true) ~= false
+	local lit = d.shown and LiteMode.get("Lights", true) ~= false and d.model:GetAttribute("Ghost") == nil
 	if d.sparkle then
 		d.sparkle.Enabled = lit
 	end
@@ -535,6 +535,21 @@ for _, p in ipairs(Players:GetPlayers()) do
 	watchPlayer(p)
 end
 Players.PlayerAdded:Connect(watchPlayer)
+
+-- копии мага (CloneShow): тела лежат в своей папке, посох у них такой же, как у хозяина
+task.spawn(function()
+	local clones = workspace:WaitForChild("SkillClones")
+	local function watch(body)
+		local owner = Players:GetPlayerByUserId(body:GetAttribute("CloneOf") or 0)
+		if owner then
+			watchCharacter(body, owner)
+		end
+	end
+	for _, body in ipairs(clones:GetChildren()) do
+		watch(body)
+	end
+	clones.ChildAdded:Connect(watch)
+end)
 
 -- герои-боты стоят прямо в workspace, оружие вшито в их фигуру
 local function checkBot(m)
