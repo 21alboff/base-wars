@@ -802,7 +802,7 @@ local function openTarget(key)
 	opened = key
 	local first = key == "Q" and t.fresh
 	window.open(t.options, {
-		title = (t.fresh and PICK_TITLE[key] .. (#t.options > 1 and ": выберите одну до конца матча" or "") or "Усиление на уровне " .. level()) .. (first and skillTimer() or ""),
+		title = (t.fresh and PICK_TITLE[key] .. (#t.options > 1 and ": выберите одну до конца матча" or "") or "Усиление на уровне " .. level() .. (pendingCount > 1 and " (ещё " .. pendingCount - 1 .. ")" or "")) .. (first and skillTimer() or ""),
 		confirm = first and "Выбрать" or "Прокачать",
 		must = first,
 	})
@@ -931,7 +931,7 @@ local function aboutLevel()
 	local _, _, _, cur, need = XpShow.bar()
 	local lines = { cur and string.format("До уровня %d: %d опыта. Опыт дают звери в лагерях.", level() + 1, need - cur) or "Это наивысший уровень." }
 	if pendingCount > 0 then
-		table.insert(lines, 1, "Есть что прокачать: нажмите.")
+		table.insert(lines, 1, "Ждут прокачки: " .. pendingCount .. ". Нажмите.")
 	end
 	local passive, _, v = slotInfo("E")
 	if iconMode and passive then

@@ -1,7 +1,7 @@
 -- ModuleScript "LevelOrb" -> StarterPlayerScripts.Client
 -- Круг уровня героя (выбор ilias 27.12.2026, вариант «Дуга»): тёмный полупрозрачный круг, вокруг него тонкая дуга опыта
--- с разрывом внизу, в центре уровень. В разрыве белая метка «стрелка вверх и число»: столько прокачек ждёт. Есть что
--- прокачать — круг мягко светится и ждёт нажатия. Рисует и создаёт SkillsUI. Опыт считает XpShow: сюда же летят
+-- с разрывом внизу, в центре уровень. Есть что прокачать — круг мигает и ждёт нажатия
+-- (белая метка с числом прокачек была непонятна ilias, её нет: число в описании и в окне прокачки). Рисует и создаёт SkillsUI. Опыт считает XpShow: сюда же летят
 -- шарики за убитых существ (LevelUpFX, на конец дуги — M.tip). Такой же круг, только золотой, у уровня армии на телефоне
 -- (DraftUI). Пора повышать — круг мигает сам, отдельной плашки с приглашением нет (просьба ilias).
 
@@ -67,17 +67,6 @@ function LevelOrb.new(gui, Theme, o)
 	local number = label("Number", { Size = UDim2.fromScale(1, 0.6) })
 	-- опыт дробью: только под курсором, на экране он виден по дуге
 	local xp = label("Xp", { Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromScale(0.5, 0.76), TextSize = 12, Visible = false })
-	-- сколько усилений накопилось: опыт идёт дальше, даже если прокачку отложили
-	local badge = round(make("Frame", { Name = "Count", BackgroundColor3 = WHITE, Position = UDim2.new(0.5, 0, 1, -7), Visible = false, ZIndex = Z + 4 }, orb))
-	for i, bar in ipairs({ { 0, 1, 2, 9, 0 }, { -2, -1.5, 2, 6, 45 }, { 2, -1.5, 2, 6, -45 } }) do -- стрелка вверх из трёх чёрточек
-		make("Frame", { Name = "Arrow" .. i, BackgroundColor3 = DARK, Position = UDim2.new(0, 12 + bar[1], 0.5, bar[2]), Size = UDim2.fromOffset(bar[3], bar[4]), Rotation = bar[5], ZIndex = Z + 5 }, badge)
-	end
-	local badgeText = make("TextLabel", { Name = "Points", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.5, 0), Font = Enum.Font.GothamBlack, TextColor3 = DARK,
-		TextSize = 13, TextStrokeTransparency = 1, Text = "", ZIndex = Z + 5 }, badge)
-	if Theme.Fonts and Theme.Fonts.Bold then
-		badgeText.FontFace = Theme.Fonts.Bold
-	end
-
 	local hovered = false
 	orb.MouseEnter:Connect(function()
 		hovered = true
@@ -89,7 +78,6 @@ function LevelOrb.new(gui, Theme, o)
 	function M.size(d)
 		orb.Size = UDim2.fromOffset(d, d)
 		number.TextSize = math.floor(d * 0.46)
-		badge.Position = UDim2.new(0.5, 0, 1, d < 60 and -1 or -7) -- на маленьком круге метка ниже, чтобы не лечь на цифру
 		arc.size(d, math.max(3, math.floor(d * 0.04 + 0.5)))
 	end
 
@@ -118,11 +106,7 @@ function LevelOrb.new(gui, Theme, o)
 	function M.write(level, cur, need, count)
 		number.Text = tostring(level)
 		xp.Text = cur and string.format("%d/%d", cur, need) or "макс."
-		badgeText.Text = tostring(count)
-		local w = count > 9 and 18 or 10
-		badgeText.Size = UDim2.fromOffset(w, 16)
-		badge.Size = UDim2.fromOffset(24 + w, 19)
-		badge.Visible = count > 0
+		orb:SetAttribute("Ready", count > 0 or nil)
 	end
 
 	return M
