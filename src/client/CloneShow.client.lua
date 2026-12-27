@@ -23,7 +23,8 @@ local LAG = 0.07 -- каждая следующая копия повторяе�
 local FOLLOW = 13 -- как быстро копия догоняет своё место: чем больше, тем плотнее бежит рядом
 local SPOT_EVERY = 0.1 -- стены и пол под копиями проверяем десять раз в секунду
 local FADE = 0.35
-local DISTANCE = 260 -- дальше от камеры копий не видно, их не двигаем
+local DISTANCE = 260 -- дальше от камеры копий не рисуем
+local BACK = 245 -- ближе этого рисуем снова: запас, чтобы на самой границе они не мигали
 
 local folder = Instance.new("Folder")
 folder.Name = "SkillClones"
@@ -120,7 +121,8 @@ local function copyBody(owner, character, parts, color)
 	return body, own
 end
 
-local function stop(player)
+-- quiet — хозяин ушёл далеко: копии убираем без вспышки, срок ещё идёт
+local function stop(player, quiet)
 	local s = shows[player]
 	if not s then
 		return
@@ -128,7 +130,7 @@ local function stop(player)
 	shows[player] = nil
 	local cam = workspace.CurrentCamera
 	for _, b in ipairs(s.bodies) do
-		if b.cf and cam and (cam.CFrame.Position - b.cf.Position).Magnitude < DISTANCE then
+		if not quiet and b.cf and cam and (cam.CFrame.Position - b.cf.Position).Magnitude < DISTANCE then
 			Show.play("mage.R.A.end", { center = Fx.ground(b.cf.Position) })
 		end
 		b.model:Destroy()
@@ -144,6 +146,10 @@ local function begin(player)
 	-- у вошедшего посреди ультимейта тело чужого героя приезжает по частям: без головы ещё рано
 	if type(untilT) ~= "number" or untilT <= workspace:GetServerTimeNow() or not root or not hum or hum.Health <= 0 or not character:FindFirstChild("Head") then
 		return
+	end
+	local cam = workspace.CurrentCamera
+	if cam and (cam.CFrame.Position - root.Position).Magnitude > BACK then
+		return -- далеко: пробуем снова раз в полсекунды (внизу)
 	end
 	local c = Config.HeroClasses.mage.color
 	local s = { character = character, root = root, hum = hum, parts = partsOf(character), history = {}, bodies = {}, untilT = untilT, start = os.clock(), spotAt = 0 }
@@ -201,6 +207,7 @@ RunService:BindToRenderStep("CloneShow", Enum.RenderPriority.Last.Value - 1, fun
 			continue
 		end
 		if cam and (cam.CFrame.Position - s.root.Position).Magnitude > DISTANCE then
+			stop(player, true)
 			continue
 		end
 		local frame = s.root.CFrame
