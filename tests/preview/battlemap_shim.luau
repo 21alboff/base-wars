@@ -265,10 +265,21 @@ function Inst:GetAttribute(k)
 	return self._attrs[k]
 end
 function Inst:SetAttribute(k, v)
+	local changed = self._attrs[k] ~= v
 	self._attrs[k] = v
+	local signal = (rawget(self, "_attrSignals") or {})[k]
+	if changed and signal then
+		signal:Fire()
+	end
 end
-function Inst:GetAttributeChangedSignal(_)
-	return Signal()
+function Inst:GetAttributeChangedSignal(k)
+	local all = rawget(self, "_attrSignals")
+	if not all then
+		all = {}
+		rawset(self, "_attrSignals", all)
+	end
+	all[k] = all[k] or Signal()
+	return all[k]
 end
 function Inst:IsA(c)
 	return self.ClassName == c
