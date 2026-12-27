@@ -21,6 +21,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Advice = require(Shared:WaitForChild("ArmyAdvice")).new(Config, require(Shared:WaitForChild("Army")).new(Config))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
@@ -573,11 +574,13 @@ local function optionName(level, pick)
 	return opt and opt.name
 end
 
-local function celebrateArmy(level, pickName)
+local function celebrateArmy(level, pickName, arrival)
 	flashScreen(Color3.fromRGB(255, 214, 110), 0.45)
 	local perLevel = Config.Army and Config.Army.perLevel
 	local parts = {}
-	if perLevel then
+	if arrival then
+		table.insert(parts, (string.gsub(arrival, "[%.!]$", "")))
+	elseif perLevel then
 		table.insert(parts, string.format("+%d%% силы", math.floor(perLevel * 100 + 0.5)))
 	end
 	if pickName then
@@ -634,7 +637,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 			if not pick and lastVote and lastVote.level == a.level then
 				pick = lastVote.index
 			end
-			celebrateArmy(a.level, optionName(a.level, pick))
+			local arrival = type(a.pickLine) == "string" and Advice.arrival(Advice.stateOf(a.level, a.pickLine), myLevel) or nil
+			celebrateArmy(a.level, optionName(a.level, pick), arrival)
 		end
 		myLevel = a.level
 	end

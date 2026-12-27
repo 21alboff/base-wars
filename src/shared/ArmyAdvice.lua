@@ -12,6 +12,11 @@ ArmyAdvice.SCALES = {
 	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
 	armor = { name = "Прочность", does = "Гасит урон бойцов врага" },
 }
+-- Новость о бойцах, которых раньше в волнах не было. Чем ниже в списке, тем заметнее: из нескольких называем одну
+local ARRIVALS = {
+	{ "Archer2", "В бой идут тяжёлые стрелки." }, { "Spear2", "В бой идёт тяжёлая пехота." }, { "Siege1", "В бой едут осадные орудия." },
+	{ "Cavalry2", "В бой идёт тяжёлая конница." }, { "Cavalry1", "В бой идёт конница." }, { "Cavalry3", "В бой идут гиганты!" },
+}
 local UNITS = { Archer = "лучница", Spear = "копейщик", Cavalry = "всадник", Siege = "орудие" }
 
 -- Выбранные варианты одной строкой: «2121» — уровни 2, 3, 4, 5. Таблица с номерами от 2 по сети
@@ -87,6 +92,24 @@ function ArmyAdvice.new(Config, Army)
 			st.picks[i + 1] = tonumber(string.sub(packed, i, i))
 		end
 		return st
+	end
+
+	-- Кто впервые вышел в волнах с уровня from (по умолчанию прошлый) до нынешнего: готовая строка или nil
+	function M.arrival(st, from)
+		local function kinds(level)
+			local seen = {}
+			for _, u in ipairs(Army.wave({ level = level, picks = st.picks }, 1)) do
+				seen[u.class .. u.look] = true
+			end
+			return seen
+		end
+		local was, now, text = kinds(from or st.level - 1), kinds(st.level), nil
+		for _, a in ipairs(ARRIVALS) do
+			if now[a[1]] and not was[a[1]] then
+				text = a[2]
+			end
+		end
+		return text
 	end
 
 	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
