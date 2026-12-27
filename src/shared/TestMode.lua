@@ -38,7 +38,8 @@ function TestMode.refill(data, now)
 	t.reached = #TrialRules.Levels -- все залы открыты
 end
 
--- Копия для проверки. fresh = true: прогресс с нуля (и квест замка с начала), иначе такой же, как настоящий.
+-- Копия для проверки. fresh = true: прогресс с нуля (и квест замка с начала). Иначе такой же, как настоящий, но оружие Арены
+-- наивысшего уровня: владелец проходит всех боссов подряд (просьба ilias, 27.12). Слабым героем их проверяют «с нуля».
 function TestMode.copy(real, fresh, now)
 	local data = Schema.deepCopy(real)
 	if fresh then
@@ -47,6 +48,8 @@ function TestMode.copy(real, fresh, now)
 		for _, key in ipairs({ "settings", "tutorial", "meta", "lastRace" }) do
 			data[key] = Schema.deepCopy(real[key])
 		end
+	else
+		data.trials.weapon, data.trials.weaponWork = TrialRules.MaxWeapon, 0
 	end
 	TestMode.refill(data, now)
 	return data
