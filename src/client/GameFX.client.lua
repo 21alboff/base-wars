@@ -606,15 +606,8 @@ end
 
 local function celebrateArmy(level, pickName)
 	flashScreen(Color3.fromRGB(255, 214, 110), 0.45)
-	local perLevel = Config.Army and Config.Army.perLevel
-	local parts = {}
-	if perLevel then
-		table.insert(parts, string.format("+%d%% силы", math.floor(perLevel * 100 + 0.5)))
-	end
-	if pickName then
-		table.insert(parts, "решение: " .. pickName)
-	end
-	banner("АРМИЯ · " .. level .. " УРОВЕНЬ", table.concat(parts, " · "), GOLD, 2.2, true)
+	-- без процента силы: проценты ilias отверг, а новых бойцов называет новость, когда они выйдут
+	banner("АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and "Решение: " .. pickName, GOLD, 2.2, true)
 	playPing()
 	local chest = treasuryChest()
 	if chest then
