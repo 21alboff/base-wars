@@ -561,6 +561,62 @@ cast["rogue.Q.B"] = function(c)
 	end
 end
 
+-- Танец теней: герой пропадает в чёрном дыму, по земле расходится тень с зелёным краем. c.center, c.r, c.dur
+cast["rogue.R.A"] = function(c)
+	local p = PAL.rogue
+	flash(up(c.center, 2), p, 3.6)
+	Fx.swirl({ cf = Fx.plane(c.center, c.r), r = c.r, color = p.dark, life = c.dur, speed = 200, alpha = 0.85 })
+	Fx.ring({ center = c.center, r = 1, r1 = c.r, width = 1.1, color = p.main, core = p.core, life = 0.5 })
+	Fx.ring({ center = c.center, r = c.r, r1 = c.r, width = 0.5, color = p.edge, life = c.dur, hold = true, thin = true })
+	Fx.fountain({ center = up(c.center, 0.6), r = 5, count = 9, width = 1.4, high = 1, colors = { p.dark, rgb(40, 44, 52) }, dark = true, life = 0.8 })
+	for i = 1, Fx.n(6) do
+		Fx.smoke(up(around(c.center, i * 1.05, 1.6), 1.6), rgb(52, 60, 60), 3, 5, 5)
+	end
+	scatter(c.center, 3, 14, p, 0.05, 15)
+end
+
+-- Удар танца: чёрная тень несётся от прошлого места к новому, на жертве рвётся рисованный серп.
+-- c.from, c.to — откуда и куда мелькнул герой, c.at — жертва, c.n — номер удара
+cast["rogue.R.A.hit"] = function(c)
+	local p = PAL.rogue
+	local d = c.to - c.from
+	if d.Magnitude > 1 then
+		Fx.blade({ a = c.from, b = c.to, width = 2.6, color = p.dark, dark = true, life = 0.42, draw = 0.12, tail = 0.7 })
+		Fx.blade({ a = up(c.from, 0.7), b = up(c.to, 0.7), width = 0.6, color = p.edge, life = 0.5, draw = 0.12, tail = 0.7, thin = true })
+		Fx.blade({ a = up(c.from, -0.9), b = up(c.to, -0.9), width = 0.4, color = p.accent, life = 0.55, delay = 0.03, draw = 0.12, tail = 0.7, thin = true })
+	end
+	Fx.smoke(up(c.from, -0.6), rgb(52, 60, 60), 3, 3.6, 3)
+	local cf = CFrame.lookAt(c.to, Vector3.new(c.at.X, c.to.Y, c.at.Z))
+	local tilt = ({ 28, -32, 8, -14 })[(c.n - 1) % 4 + 1]
+	local way = c.n % 2 == 0 and -1 or 1
+	Fx.slash({ cf = cf, r = 2.6, r1 = 4, y = 0.1, from = 80 * way, to = -80 * way, tilt = tilt, width = 2.3, color = p.slash, core = p.core, dust = p.dust, colors = p.chips, chip = 0.35, life = 0.4, grow = 0.07, spots = 4 })
+	Fx.sparks(c.at, c.n % 2 == 0 and p.accent or p.edge, 12, 18)
+	Fx.leaves({ center = c.at, pal = p, count = 5, spread = 1.2, speed = 9, rise = 1 })
+end
+
+-- Конец танца: на каждом задетом разом раскрываются две раны крестом. c.points — где враги, c.center — где герой вышел
+cast["rogue.R.A.end"] = function(c)
+	local p = PAL.rogue
+	Fx.ring({ center = c.center, r = 1, r1 = 6, width = 0.9, color = p.edge, core = p.core, life = 0.55 })
+	Fx.fountain({ center = up(c.center, 0.5), r = 4, count = 7, width = 1.2, high = 0.8, colors = { p.dark, rgb(40, 44, 52) }, dark = true, life = 0.7 })
+	for i, at in ipairs(c.points) do
+		local late = 0.22 + 0.03 * i
+		for side = -1, 1, 2 do
+			local v = Vector3.new(2.6 * side, 2.4, 0.8)
+			Fx.slash({ a = at - v, b = at + v, width = 1.9, color = side > 0 and p.slash or p.accent, core = p.core, dust = p.dust, colors = p.chips, chip = 0.35, life = 0.6, delay = late, grow = 0.07 })
+		end
+		flash(at, p, 3, late)
+		Fx.ring({ center = Fx.ground(at), r = 0.6, r1 = 4, width = 0.7, color = p.main, life = 0.5, delay = late })
+		scatter(Fx.ground(at), 1.5, 8, p, late, 12)
+		Fx.after(late, function()
+			Fx.sparks(at, p.accent, 16, 22)
+		end)
+	end
+	Fx.after(0.25, function()
+		Fx.light(up(c.center, 3), p.main, 34, 0.5)
+	end)
+end
+
 -- Отравленный клинок: яд спиралью поднимается по телу к лезвию, затем взмах с каплями
 cast["rogue.W.A"] = function(c)
 	local p = PAL.rogue

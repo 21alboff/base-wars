@@ -30,10 +30,10 @@ const PARTS={Hips:'LowerTorso',Spine:'LowerTorso',Spine01:'UpperTorso',Spine02:'
 const NEXT={LeftArm:'LeftForeArm',LeftForeArm:'LeftHand',RightArm:'RightForeArm',RightForeArm:'RightHand',LeftUpLeg:'LeftLeg',LeftLeg:'LeftFoot',RightUpLeg:'RightLeg',RightLeg:'RightFoot'};
 const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI),V=(...a)=>new T.Vector3(...a),down=V(0,-1,0);
 const canvasMat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,...o});
-const HEROES={};
-function ghost(o){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(0x4a6cff);M.emissiveIntensity=.55;M.emissiveMap=null;o.castShadow=false}
-// mage1..3 — полупрозрачные копии мага (строки CL)
-for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
+const HEROES={},SHADE=0x0f7a3c; // тени Лиходея темнее копий мага
+function ghost(o,c=0x4a6cff){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(c);M.emissiveIntensity=.55;if(c==SHADE)M.color.set(0x0c1a14);M.emissiveMap=null;o.castShadow=false}
+// mage1..3 — полупрозрачные копии мага (строки CL), rogue1..4 — тени Лиходея: стоят, где он был CL[4] кадров назад
+for(const key of ['mage','rogue','necro','mage1','mage2','mage3','rogue1','rogue2','rogue3','rogue4']){
  const c=key.replace(/[0-9]/,'');const g=(await load('/hero/'+c+'.glb')).scene;let m;g.updateMatrixWorld(true);g.traverse(o=>{if(o.isSkinnedMesh)m=o});
  m.removeFromParent();S.add(m);Object.assign(m,{frustumCulled:false,castShadow:true,receiveShadow:true,matrixAutoUpdate:false,matrixWorldAutoUpdate:false,bindMode:'detached'});
  m.matrix.identity();m.matrixWorld.identity();m.bindMatrix.identity();m.bindMatrixInverse.identity();m.material.metalness=0;m.material.roughness=.85;m.visible=false;
@@ -56,7 +56,7 @@ for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
   put(new T.IcosahedronGeometry(.13,1),canvasMat(0x66e0ff,{emissive:0x33bbff,emissiveIntensity:1.2}),'Head',mv(0,.9,-.74))}
  if(c=='necro'){for(const s of['LeftArm','RightArm']){put(new T.SphereGeometry(.46,16,10,0,6.3,0,1.7),canvasMat(0x3a3548,{metalness:.5,roughness:.4}),s,mv(0,-.02,0));put(new T.ConeGeometry(.1,.42,8),canvasMat(0xe2dac4),s,mv(0,.6,0))}
   put(new T.PlaneGeometry(1.7,3.1,6,8).translate(0,-1.55,0),canvasMat(0x3a1f55,{side:T.DoubleSide}),'Spine02',mv(0,.45,.52,-.12))}
- if(key!=c)for(const o of [m,...HEROES[key].gear.map(q=>q.o)])ghost(o);
+ if(key!=c)for(const o of [m,...HEROES[key].gear.map(q=>q.o)])ghost(o,c=='rogue'?SHADE:undefined);
 }
 const mat3=a=>{const M=new T.Matrix4().makeBasis(V(...a.slice(3,6)),V(...a.slice(6,9)),V(...a.slice(9,12)));return new T.Quaternion().setFromRotationMatrix(M)};
 const WP={};
@@ -67,12 +67,13 @@ const orbGlow=new T.Mesh(new T.IcosahedronGeometry(.46,2),canvasMat(0x9fe8ff,{em
 const sword=new T.Group();sword.matrixAutoUpdate=false;S.add(sword);
 let clones=[],past=[],hidden=false;const TOOLS={};
 for(let i=1;i<4;i++){const G=new T.Group(),orb=orbGlow.clone();for(const n in WP)if(n=='Staff'){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o));G.add(q)}G.matrixAutoUpdate=false;S.add(G,orb);TOOLS['mage'+i]=[G,orb]}
+for(let i=1;i<5;i++){const G=new T.Group(),orb=new T.Group();for(const n in WP)if(n.startsWith('Dagger')){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o,SHADE));G.add(q)}G.matrixAutoUpdate=orb.matrixAutoUpdate=false;S.add(G,orb);TOOLS['rogue'+i]=[G,orb]}
 let armed='';
 function arm(cls){if(armed==cls)return;armed=cls;sword.clear();for(const n in WP)if(n.startsWith({mage:'Staff',rogue:'Dagger',necro:'Longsword'}[cls])){const{g,sh}=WP[n];g.position.set(...sh.center);g.scale.set(...sh.size);sword.add(g)}orbGlow.visible=cls=='mage'}
-function hero(cls,b){arm(cls);past.push(b);if(past.length>4)past.shift();if(!clones.length)past=[b];
- for(const c in HEROES){const i=+c.at(-1)||0,on=i?cls=='mage'&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
+function hero(cls,b){arm(cls);past.push(b);if(past.length>60)past.shift();if(cls=='rogue'){clones=clones.slice(-4)}else if(!clones.length)past=[b];
+ for(const c in HEROES){const i=+c.at(-1)||0,on=i?c.startsWith(cls)&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
  sword.visible=!hidden;orbGlow.visible=cls=='mage'&&!hidden;pose(cls,cls,b,sword,orbGlow);
- clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-2-i)],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
+ clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-(w[4]?1+ +w[4]:2+i))],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
   for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=.55*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=.55*w[3]});pose(key,cls,b2,...TOOLS[key])})}
 function pose(key,cls,b,sword,orbGlow){const h=HEROES[key];
  const rot={},pos={},half=mat3(b.LowerTorso).slerp(mat3(b.UpperTorso),.5);
@@ -133,7 +134,7 @@ tab.on("pageerror", (e) => console.log("ошибка:", e.message));
 await tab.goto("http://127.0.0.1:" + server.address().port + "/");
 await tab.waitForFunction("window.ready", null, { timeout: 60000 });
 // у мага высокий посох и шляпа, у затмения солнце над головой: отходим и смотрим выше. Копии видны только сзади и сверху
-const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
+const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n === "rogue.R.A" ? [1.1, 0, -0.2, 6] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
 const every = +(process.env.EVERY || 1);
 for (const c of clips) {
   const cls = c.name.startsWith("strike.") ? c.name.slice(7) : c.name.split(".")[0];

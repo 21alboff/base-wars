@@ -3,7 +3,7 @@
 -- Кроме строк attackfilm печатает: A волк, TONE вспышка, краска и видимость волка, S подпись.
 local Beast, Creep = require("BeastPose"), require("CreepShow")
 local Demos = require("SkillDemos").use(P)
-local OUT = 12 -- кадров в секунду в готовом показе; считаем вдвое чаще
+local OUT = FILM_FPS -- кадров в секунду в готовом показе (12 у показов игры, skillfilm.py --fps для видео); считаем вдвое чаще
 local SK, STAND = Beast.skeleton(false), 2.2
 local UP3 = V3(0, 3, 0)
 
@@ -182,6 +182,27 @@ local CUES = {
 	end } },
 	["necro.E.C"] = {},
 }
+do -- Танец теней: тень летит от прошлого места к новому
+	local D = Demos.DANCE
+	local cues = { cast(D.go + 0.2, "rogue.R.A", { center = G(D.start), r = 7, dur = 1.2 }) }
+	local last = V3(D.start, 3, 0)
+	for i = 1, #D.order do
+		local x, z, f = D.at(i)
+		local from, to = last, V3(x, 3, z)
+		last = to
+		table.insert(cues, { D.time(i), function()
+			Show.play("rogue.R.A.hit", { from = from, to = to, at = V3(f[1], 2.2, f[2]), n = i })
+		end })
+	end
+	table.insert(cues, { D.time(#D.order) + D.beat, function()
+		local points = {}
+		for i, f in ipairs(D.foes) do
+			points[i] = V3(f[1], 2.2, f[2])
+		end
+		Show.play("rogue.R.A.end", { center = G(9.6), points = points })
+	end })
+	CUES["rogue.R.A"] = cues
+end
 -- копии бьют и стреляют вслед за магом, каждая со своего места
 local function cloneAt(i)
 	local c = now().clones[i]
@@ -345,7 +366,7 @@ for _, name in ipairs(all) do
 			print("HIDE 1") -- героя не видно: он сгусток энергии
 		end
 		for _, c in ipairs(s.clones or {}) do
-			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a))
+			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a) .. (c.ago and " " .. math.floor(c.ago * OUT + 0.5) or ""))
 		end
 		for i, w in ipairs(s.foes) do
 			wolf(i, pack[i], w, 1 / OUT / 2)

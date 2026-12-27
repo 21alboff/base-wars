@@ -578,6 +578,53 @@ S["rogue.Q.A"] = { time = 3.4, wide = 26, play = function(t, s)
 	say(s, t, b + 0.14, 5.6, 3.6, 0, "урон", WHITE)
 end }
 
+-- Танец теней: восемь мельканий между врагами, на каждом месте остаётся тень (s.clones: a — видимость, ago — сколько
+-- секунд назад герой стоял там). DANCE.at(i) — где герой бьёт i-й раз и кого
+local DANCE = { start = -7.6, go = 0.4, beat = 0.26, foes = { { -3.6, -3 }, { -0.6, 4.4 }, { 3.6, -4.6 }, { 6.6, 2.4 }, { 1, -0.4 } }, order = { 1, 2, 3, 4, 5, 2, 3, 4 }, turn = { 200, 40, 320, 100, 250, 150, 20, 210 } }
+SkillDemos.DANCE = DANCE
+function DANCE.time(i)
+	return DANCE.go + 0.3 + (i - 1) * DANCE.beat
+end
+function DANCE.at(i)
+	local f, a = DANCE.foes[DANCE.order[i]], math.rad(DANCE.turn[i])
+	return f[1] + cos(a) * 2.7, f[2] + sin(a) * 2.7, f
+end
+S["rogue.R.A"] = { time = 4.4, wide = 22.5, play = function(t, s)
+	local p, n = PAL.rogue, #DANCE.order
+	local finish = DANCE.time(n) + DANCE.beat
+	s.hero.x = DANCE.start
+	cast(s, t, DANCE.go, "rogue", "R", "A")
+	s.clones = {}
+	for i = 1, n do
+		local at = DANCE.time(i)
+		if t >= at and t < at + DANCE.beat then
+			local x, z, f = DANCE.at(i)
+			s.hero.x, s.hero.z, s.hero.yaw = x, z, math.atan2(z - f[2], f[1] - x)
+			local pose = Poses.strikeOf("rogue", (i - 1) % 3 + 1)
+			s.hero.pose, s.hero.blade = Poses.sample(pose, 0.05 + (t - at) * 0.85)
+		end
+		local ago = t - (at + 0.12)
+		if t >= at + DANCE.beat and ago < 0.95 then
+			table.insert(s.clones, { x = 0, z = 0, ago = ago, a = 1 - part(ago, 0.2, 0.95) })
+		end
+	end
+	if t >= finish then
+		s.hero.x = 9.6
+		act(s, t, finish, Poses.get("rogue", "R", "B"))
+	end
+	for i, c in ipairs(DANCE.foes) do
+		local f = foe(s, c[1], c[2])
+		for k, who in ipairs(DANCE.order) do
+			if who == i then
+				hurt(f, t, DANCE.time(k) + 0.08, 0.15)
+			end
+		end
+		hurt(f, t, finish + 0.27, 0.3)
+		die(f, t, finish + 0.32)
+	end
+	say(s, t, finish + 0.27, 1.6, 5.4, 0, "8 ударов", GOLD, 1.2)
+end }
+
 S["rogue.Q.B"] = { time = 4, wide = 20, play = function(t, s)
 	local p, go = PAL.rogue, 0.4
 	s.hero.x = -2
