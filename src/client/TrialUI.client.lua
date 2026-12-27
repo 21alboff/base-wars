@@ -347,15 +347,17 @@ local function showPad()
 		return
 	end
 	padTitle.Text = string.format("Арка %s · %s", ArenaMap.roman(pad.hall), TrialRules.Levels[pad.hall].name)
-	local names, me, weak = {}, false, nil
+	local names, me, weak, over = {}, false, nil, nil -- over: босс выше уровнем
 	for i, m in ipairs(pad.members) do
 		names[i] = i == 1 and #pad.members > 1 and m.name .. " (старший)" or m.name
 		me = me or m.id == player.UserId
+		over = m.id == player.UserId and ArenaRules.hurtText(m.weapon, pad.hall) or over
 		weak = (not weak or m.damage < weak.damage) and m or weak
 	end
 	padWho.Text = #names > 0 and string.format("%d из %d: %s", #names, pad.size, table.concat(names, ", ")) or ""
 	padPower.Text = #names > 1 and string.format("Здоровье босса ×%s · сила %d, как у %s", (string.gsub(tostring(math.round(ArenaRules.bossScale(#names).hp * 10) / 10), "%.", ",")), weak.damage, weak.name) -- длинное имя обрежется последним
-		or "Босс крепнет с группой, сила по слабейшему"
+		or over or "Босс крепнет с группой, сила по слабейшему"
+	padPower.TextColor3 = over and #names <= 1 and Color3.fromRGB(255, 120, 100) or Color3.fromRGB(200, 188, 166)
 	local boss = me and pad.members[1].id == player.UserId
 	for n, b in ipairs(padSizes) do
 		b.Visible = boss

@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
+local ArenaRules = require(Shared:WaitForChild("ArenaRules"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local WallView = require(script.Parent:WaitForChild("ArenaWallView")) -- у стены часть города уже спрятана
 local LightDirector = require(script.Parent:WaitForChild("LightDirector"))
@@ -51,6 +52,10 @@ local function dressCell(cell)
 			lines ..= string.format("\nЛучшее время %d:%02d", math.floor(best / 60), math.floor(best % 60))
 		else
 			lines ..= "\nСтаньте на платформу"
+		end
+		local over = open and ArenaRules.hurtText(state.weapon, hall)
+		if over then -- босс выше уровнем: предупреждаем до боя
+			lines = string.format("Нужен уровень %d, у вас %d\n%s", def.weapon, state.weapon or 1, over)
 		end
 		label.Text = lines
 		local diff = Rules.difficulty({ weapon = state.weapon or 1, reached = state.reached or 1, power2 = state.power2 }, hall)

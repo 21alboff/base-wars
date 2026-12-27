@@ -673,6 +673,8 @@ local function endFight(fight, win, reason)
 			elseif reason == "dead" then
 				-- приём спасает чаще, чем оружие (отчёт dot 268): называем его сразу
 				text = (#fight.members > 1 and "Группа пала. " or "Герой пал. ") .. Rules.Levels[fight.level].fell
+				local over = ArenaRules.hurtText(weapon, fight.level)
+				text ..= over and "\n" .. over .. ". Оружие растит манекен" or ""
 			end
 			sendState(p, { result = { win = false, text = text } })
 		end
@@ -1403,6 +1405,11 @@ end)
 ------------------------------------------------------------------
 local api = {
 	damageHero = function(victim, amount, source, fromPos, opts)
+		local fight = sessions[victim] and sessions[victim].fight
+		local hum = fight and victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+		if hum then -- босс выше героя уровнем бьёт больнее
+			amount = math.floor(ArenaRules.blow(amount, trialsOf(victim).weapon, fight.level, hum.MaxHealth) + 0.5)
+		end
 		return Heroes.damageHero(victim, amount, source, fromPos, opts)
 	end,
 }

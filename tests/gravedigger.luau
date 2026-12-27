@@ -60,6 +60,11 @@ local function fight(seconds, how, health)
 		mm.windupUntil = now + s
 		table.insert(log.moves, { move = move, at = now })
 	end
+	function tools.ahead(mm, h, s)
+		local b, p, v = mm.root.Position, h.root.Position, h.v or Vector3.zero
+		local x, z = Rules.ahead(b.X, b.Z, p.X, p.Z, v.X, v.Z, s)
+		return Vector3.new(x, p.Y, z)
+	end
 	function tools.stopWindup(mm)
 		mm.windupUntil = nil
 	end
@@ -91,7 +96,9 @@ local function fight(seconds, how, health)
 	while t < seconds do
 		t += STEP
 		__NOW += STEP
+		local was = hero.root.Position
 		how(hero, m, t, log)
+		hero.v = (hero.root.Position - was) * FLAT / STEP
 		walk(m)
 		log.far = math.max(log.far, (m.root.Position * FLAT).Magnitude)
 		local heroes = hero.gone and {} or { hero }
@@ -125,7 +132,7 @@ print(string.format("стоит на месте: приёмов %d, попада
 -- 2. Уходит, как велит подсказка: шаг вбок от лопаты, из круга и от веера. Урона нет
 local function clever(hero, m)
 	local p = hero.root.Position
-	if m.windupUntil and m.windupUntil - __NOW < 0.7 then -- думает полсекунды и дольше, потом шаг
+	if m.windupUntil and m.locked and m.windupUntil - __NOW < R.LOCK[m.move] - 0.3 then -- зона замерла, 0,3 с на раздумье, потом шаг
 		if m.move == "pit" then
 			local d = (p - m.pitAt) * FLAT
 			p = d.Magnitude < R.PIT_R + 1 and p + (d.Magnitude > 0.1 and d.Unit or Vector3.xAxis) * 16 * STEP or p
@@ -150,6 +157,22 @@ local function clever(hero, m)
 	hero.root.Position = p
 end
 local good = fight(90, clever)
+-- 2а. Кто просто бегает, не глядя на зоны, тот попадается: раньше хватало кружить (отзыв ilias 27.12)
+for name, how in pairs({
+	["кружит"] = function(hero, m, t)
+		local a = t * 16 / 8
+		hero.root.Position = m.root.Position * FLAT + Vector3.new(math.cos(a) * 8, 3, math.sin(a) * 8)
+	end,
+	["бежит прямо"] = function(hero, _, t)
+		local x = (t * 14) % 100
+		hero.root.Position = Vector3.new(x < 50 and x - 25 or 75 - x, 3, -8)
+	end,
+}) do
+	local run = fight(90, how)
+	local got = #run.hits + run.falls
+	print(string.format("%s: приёмов %d, достали %d", name, #run.moves, got))
+	check(got >= #run.moves * (name == "кружит" and 0.6 or 0.35), name .. ": слишком легко увернуться")
+end
 local wide = count(good.hits, "throw") -- вплотную от веера за 0,7 с не уйти: туда успевает только тот, кто шагнул сразу
 check(count(good.hits, "slap") == 0 and good.falls == 0, string.format("умелый герой получил: лопата %d, яма %d", count(good.hits, "slap"), good.falls))
 check(wide <= count(good.moves, "throw"), "веер попал дважды")
@@ -178,9 +201,10 @@ for _, name in ipairs({ "PitUntil", "SlowUntil", "SlowMult" }) do
 	check(log.hero.player:GetAttribute(name) == nil, name .. " остался после боя")
 end
 
--- 3б. Уйти шагом (16 стадов/с) после раздумья 0,65 с и задержки сети 0,2 с: из скольких мест зоны успевает герой
+-- 3б. Уйти шагом (16 стадов/с) после раздумья 0,25 с и задержки сети 0,1 с от мига, когда зона замерла: из скольких мест
+-- успевает герой. Круг скелета стоит с начала замаха
 local function escapes(windup, inside, points)
-	local free, reach = 0, 16 * (windup - 0.65 - 0.2)
+	local free, reach = 0, 16 * windup
 	for _, p in ipairs(points) do
 		for i = 0, 35 do
 			local a = math.rad(i * 10)
@@ -204,11 +228,11 @@ for i = -3, 3 do
 		end
 	end
 end
-local fan = escapes(SPEC.windups.throw, R.inThrow, fanAt)
-local bite = escapes(BONES.windup, function(x, z)
+local fan = escapes(R.LOCK.throw - 0.35, R.inThrow, fanAt)
+local bite = escapes(BONES.windup - 0.85, function(x, z)
 	return math.sqrt(x * x + z * z) <= R.BITE_R + R.TOUCH
 end, biteAt)
-print(string.format("уйти шагом при задержке 0,2 с: веер %.0f%%, скелет %.0f%% мест", fan * 100, bite * 100))
+print(string.format("уйти шагом: веер %.0f%%, скелет %.0f%% мест", fan * 100, bite * 100))
 check(fan >= 0.95 and bite >= 0.6, "от удара не уйти шагом")
 
 -- 4. Герой пропал или могильщик пал: ни меток, ни ям, ни скелетов

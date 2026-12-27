@@ -5046,7 +5046,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					boards[cell:GetAttribute("Hall")] = cell.Board.Sign.Text.Text
 				end
 			end
-			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "платформу") ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
+			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "Босс бьёт вас в 3,4 раза больнее", 1, true) ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
@@ -5199,7 +5199,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local theme = audio:FindFirstChild("Music_" .. Bosses.Own[hall].music)
 				local gate = T.music and T.walk[1] or T.length - entry.fight
 				local want = gate > 0 and entry.loop.Max - gate or entry.from - gate
-				check(string.format("музыка босса идёт с начала показа: %.2f, надо %.2f", theme.TimePosition, want), math.abs(theme.TimePosition - want) < 0.3)
+				check(string.format("музыка босса идёт с начала показа: %.2f, надо %.2f", theme.TimePosition, want), theme.TimePosition > want - 0.3 and theme.TimePosition < want + 1) -- опоздавший клиент вступает позже по часам
 				for _, s in ipairs(audio:GetChildren()) do
 					check("вместе с темой босса не играет " .. s.Name, string.sub(s.Name, 1, 6) ~= "Music_" or s == theme or not s.IsPlaying)
 				end
