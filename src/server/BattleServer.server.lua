@@ -2649,7 +2649,7 @@ Heroes.setSoldiers({
 			return 0
 		end
 		local dealt = Sim.hurt(m, e, amount)
-		if push == "each" then -- волна во все стороны («Анигмус»): каждого толкает своим направлением
+		if push == "each" then -- волна во все стороны («Арумагус»): каждого толкает своим направлением
 			if dir and e.hp > 0 then
 				Sim.pushUnit(m, e, dir.X, dir.Z, LDC.push.dist)
 			end

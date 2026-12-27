@@ -9998,7 +9998,7 @@ if SCENARIO == "ui" then
 				end
 			end
 			apart(hud)
-			-- «Анигмус»: пока маг в облике, на кнопках способности сгустка, потом снова его собственные
+			-- «Арумагус»: пока маг в облике, на кнопках способности сгустка, потом снова его собственные
 			local form = require("Config").HeroClasses.mage.R.B.form
 			local own = {}
 			for _, slot in ipairs({ "Q", "W", "R" }) do

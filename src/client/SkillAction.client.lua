@@ -421,7 +421,7 @@ local function startStrike(a, index, late)
 	local class = classOf(a) or "mage"
 	local base = Poses.strikeOf(class, index)
 	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") then
-		return -- «Анигмус»: тела нет, вместо взмаха луч (FormShow)
+		return -- «Арумагус»: тела нет, вместо взмаха луч (FormShow)
 	end
 	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
 		return

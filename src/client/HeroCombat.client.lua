@@ -750,7 +750,7 @@ local function lightAttack()
 				pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
 			end
 			if (player:GetAttribute("FormUntil") or 0) > workspace:GetServerTimeNow() then
-				player:SetAttribute("BeamLocal", os.clock() + H.light.time + 0.15) -- «Анигмус»: вместо заряда луч (FormShow)
+				player:SetAttribute("BeamLocal", os.clock() + H.light.time + 0.15) -- «Арумагус»: вместо заряда луч (FormShow)
 				feel("CombatFeel", "Kick", 0, 0.5, -0.6)
 			else
 				shootStaff(targets, index)
