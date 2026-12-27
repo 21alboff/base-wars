@@ -1379,6 +1379,89 @@ SCENARIOS["скелеты погибшего хозяина не бьют скв
 	check("хозяин погиб: сквозь ворота не бьют", strikes() == 0)
 end
 
+SCENARIOS["вещи гоблина: плащ ветра и кинжал теней"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Creeps, Heroes = require("Creeps"), require("Heroes")
+	local wolf = nil
+	for _, m in ipairs(Creeps.inRadius(Vector3.zero, 1e4)) do
+		if not Creeps.get(m).spec.stoneSkin then
+			wolf = m
+			break
+		end
+	end
+	local c = Creeps.get(wolf)
+	local home = c.root.CFrame
+	a:SetAttribute("HeroClass", "rogue")
+	local hum, root = a.Character:FindFirstChildOfClass("Humanoid"), a.Character.PrimaryPart
+	hum.MaxHealth, hum.Health = 1e6, 1e6
+	local lastAmount = nil
+	local Damage = Creeps.damage
+	Creeps.damage = function(model, amount, ...)
+		if model == wolf then
+			lastAmount = amount
+		end
+		c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
+		return Damage(model, amount, ...)
+	end
+	local attack = remotes.Parent:FindFirstChild("HeroRemotes").Attack.OnServerEvent
+	local function hit(target, sprint)
+		lastAmount = nil
+		c.root.CFrame = CFrame.new(root.Position + Vector3.new(0, 0, -4)) -- волк появляется только под удар
+		for _, f in ipairs(attack.handlers) do
+			task.spawn(f, a, "light", { target }, { sprint = sprint, look = { 0, -1 } })
+		end
+		c.root.CFrame = home
+		return lastAmount
+	end
+	-- бег по прямой быстрее шага: сервер должен сам увидеть разбег
+	local function move(seconds, speed)
+		for _ = 1, math.floor(seconds * 10 + 0.5) do
+			root.CFrame += Vector3.new(speed * 0.1, 0, 0)
+			c.root.CFrame = home
+			advance(0.1)
+			fire(game:GetService("RunService").Heartbeat, 0.1)
+		end
+	end
+	root.CFrame = CFrame.new(home.Position + Vector3.new(3000, 0, 0)) -- вдали от стаи: её укус оглушает героя
+	local fast = hum.WalkSpeed * (a:GetAttribute("SpeedMult") or 1) * Config.Hero.sprint.speed
+	move(3, 0)
+	local plain = hit(wolf, false)
+	check("обычный удар прошёл", plain ~= nil)
+	a:SetAttribute("Item_windCloak", true)
+	for i = 1, 2 do
+		move(8, 0)
+		move(2, fast)
+		check("разбег засчитан " .. i, Heroes.sprintConfirmed(a))
+		local got = hit(wolf, true)
+		check("плащ усиливает разбег " .. i, got ~= nil and math.abs(got / plain - 1.5) < 0.01)
+	end
+	a:SetAttribute("Item_windCloak", nil)
+	move(8, 0)
+	-- солдат: первый удар кинжалом теней двойной, второй обычный
+	a:SetAttribute("Item_shadowDagger", true)
+	local soldier = Instance.new("Model")
+	soldier:SetAttribute("Soldier", true)
+	soldier:SetAttribute("Side", 2)
+	soldier.Parent = workspace
+	local taken = {}
+	Heroes.setSoldiers({
+		near = function() return {} end,
+		get = function(m) return m == soldier and { root = { Position = root.Position + Vector3.new(0, 0, -4) } } or nil end,
+		damage = function(_, amount)
+			table.insert(taken, amount)
+			return amount
+		end,
+	})
+	a:SetAttribute("MatchSide", 1)
+	hit(soldier, false)
+	move(3, 0)
+	hit(soldier, false)
+	check("оба удара по солдату прошли", #taken == 2)
+	check("первый удар по солдату двойной", #taken == 2 and math.abs(taken[1] / taken[2] - 2) < 0.01)
+end
+
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
 	startServer("lobby")
 	local a, b, c = enter(1), enter(2), enter(3)
