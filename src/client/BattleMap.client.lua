@@ -6,15 +6,16 @@
 --     свои квадратом, вражеские ромбом, поэтому стороны различимы и без цвета.
 --   * Большая карта: то же поле почти во весь экран, бойцы точками, у места боя каждой линии — доли сил
 --     в процентах (ArmyPower.percent, вместе 100). Открывается:
---     касание карты или полосы (телефон), клик или клавиша M.
+--     касание мини-карты, клик или клавиша M.
 -- Данные приходят с сервера раз в секунду (событие Intel), рисуем только тогда: на слабом устройстве
 -- это ~1 перестановка точек в секунду, а не каждый кадр. Своя база всегда слева: у стороны 2 карта
 -- повёрнута на 180°, как она видна от своих ворот.
 --
 -- Где стоит (сверено с остальным интерфейсом, телефон 640×360 в ландшафте):
---   телефон  — мини-карта в левом верхнем углу 138×72, под ней полоса (UiFit.phoneTop);
---   планшет  — полоса под шапкой по центру, мини-карта (8,120) 240×126;
---   компьютер — панель в правом нижнем углу 300 шириной: полоса и карта. Графика силы армий под картой нет: ilias попросил убрать.
+--   телефон  — мини-карта в левом верхнем углу 138×72 (UiFit.phoneTop);
+--   планшет  — мини-карта (8,120) 240×126;
+--   компьютер — мини-карта в правом нижнем углу, 300×157.
+-- Полосы «сила бойцов» и графика силы армий на экране боя нет: ilias попросил убрать. Полоса осталась в шапке большой карты.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -482,13 +483,12 @@ local function drawStrip(st)
 end
 
 ------------------------------------------------------------------
--- Каркас: полоса и мини-карта (телефон, планшет) или панель справа внизу (компьютер)
+-- Каркас: мини-карта и большая карта
 ------------------------------------------------------------------
-local strip = newStrip(gui, "PowerStrip")
 local miniFrame = make("Frame", { Name = "MiniMap", Active = false, BorderSizePixel = 0 }, gui)
 local mini = newMapView(miniFrame, {})
--- на компьютере клик по мини-карте тоже открывает большую карту
-local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Visible = false }, miniFrame)
+-- касание или клик по мини-карте открывает большую карту
+local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 }, miniFrame)
 
 -- Большая карта
 local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTransparency = 0.05, Active = true, BorderSizePixel = 0 }, bigGui)
@@ -538,9 +538,6 @@ player:GetAttributeChangedSignal("ArmyCards"):Connect(function()
 		setBig(false)
 	end
 end)
-strip.button.Activated:Connect(function()
-	setBig(not bigOpen)
-end)
 miniClick.Activated:Connect(function()
 	setBig(not bigOpen)
 end)
@@ -565,61 +562,20 @@ local function setUnit(view, unit)
 	end
 end
 
+-- место мини-карты — UiFit.miniMap; под ней ряд с магазином (ShopUI)
+local function placeMini()
+	local map = UiFit.miniMap(gui, player:GetAttribute("Gunner") ~= nil)
+	miniFrame.AnchorPoint = Vector2.zero
+	miniFrame.Position = UDim2.fromOffset(map.x, map.y)
+	miniFrame.Size = UDim2.fromOffset(map.w, map.h)
+end
+
 local function layout()
 	local a = UiFit.area(gui)
 	local compact = UiFit.compact(gui)
 	local touch = UiFit.isTouch()
 	layoutMode = compact and "phone" or (touch and "tablet" or "desktop")
-	-- на телефоне карта выше зоны джойстика: касание открывает большую карту (полоса силы под ней тоньше пальца)
-	miniClick.Visible = layoutMode ~= "tablet"
-	if layoutMode == "phone" then
-		-- верхняя полоса телефона (UiFit.phoneTop): карта в левом верхнем углу, выше зоны джойстика;
-		-- полоса силы под панелью армии, правее значка пассивного, до столбика умений
-		local top = UiFit.phoneTop(gui)
-		strip.button.AnchorPoint = Vector2.zero
-		strip.button.Position = UDim2.fromOffset(top.strip.x, top.strip.y)
-		strip.button.Size = UDim2.fromOffset(top.strip.w, top.strip.h)
-		-- на узкой полосе без слов посередине: кто сильнее, видно по цвету и риске
-		local narrow = top.strip.w < 300
-		-- тонкая полоса (одна строка сверху): мелкие числа
-		for _, t in ipairs({ strip.left, strip.right, strip.mid }) do
-			t.TextSize = top.strip.h < 20 and 10 or 13
-		end
-		strip.mid.Visible = not narrow
-		strip.bar.Position, strip.bar.Size = UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2)
-		local words = top.strip.h >= 14 -- тонкая черта: только цвет, числа — на большой карте
-		strip.left.Visible, strip.right.Visible = words, words
-		strip.left.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
-		strip.right.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
-		strip.right.Position = narrow and UDim2.fromScale(0.5, 0) or UDim2.fromScale(0.66, 0)
-		miniFrame.AnchorPoint = Vector2.zero
-		miniFrame.Position = UDim2.fromOffset(top.minimap.x, top.minimap.y)
-		miniFrame.Size = UDim2.fromOffset(top.minimap.w, math.floor(top.minimap.w / ASPECT + 0.5))
-	else
-		strip.bar.Position, strip.bar.Size = UDim2.fromOffset(4, 4), UDim2.new(1, -8, 1, -8)
-		strip.mid.Visible, strip.left.Visible, strip.right.Visible = true, true, true
-		strip.left.Size, strip.right.Size = UDim2.new(0.34, -6, 1, 0), UDim2.new(0.34, -6, 1, 0)
-		strip.right.Position = UDim2.fromScale(0.66, 0)
-	end
-	if layoutMode == "tablet" then
-		strip.button.AnchorPoint = Vector2.new(0.5, 0)
-		strip.button.Position = UDim2.new(0.5, 0, 0, 116)
-		-- между мини-картой слева (до x 248) и таким же полем справа: на 1024 полоса в 620 ложилась на карту
-		strip.button.Size = UDim2.fromOffset(math.min(620, a.X - 2 * 258), 30)
-		miniFrame.AnchorPoint = Vector2.zero
-		miniFrame.Position = UDim2.fromOffset(8, 120)
-		miniFrame.Size = UDim2.fromOffset(240, math.floor(240 / ASPECT + 0.5))
-	elseif layoutMode == "desktop" then
-		-- правый нижний угол: сверху вниз полоса 28, карта 300×157
-		local W = 300
-		local mapH = math.floor(W / ASPECT + 0.5)
-		miniFrame.AnchorPoint = Vector2.new(1, 1)
-		miniFrame.Position = UDim2.new(1, -10, 1, -10)
-		miniFrame.Size = UDim2.fromOffset(W, mapH)
-		strip.button.AnchorPoint = Vector2.new(1, 1)
-		strip.button.Position = UDim2.new(1, -10, 1, -10 - mapH - 6)
-		strip.button.Size = UDim2.fromOffset(W, 28)
-	end
+	placeMini()
 	setUnit(mini, layoutMode == "phone" and 1 or layoutMode == "tablet" and 1.5 or 1.75)
 	-- большая карта: в шапке название и полоса сил, ниже карта во всю ширину, под ней одна строка пояснения
 	local W, H = a.X - 16, a.Y - 16
@@ -646,17 +602,7 @@ end
 local function refreshVisible()
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
 	gui.Enabled = inMatch and not away
-	local gunner = player:GetAttribute("Gunner") ~= nil
-	-- планшет: у пушки под шапкой по центру стоят надпись и «Встать» (LaneDefenseUI), полоса уступает им место.
-	-- Мини-карта остаётся: стрелок видит другие линии, а касание открывает большую карту (джойстик ему не нужен)
-	local tablet = layoutMode == "tablet"
-	strip.button.Visible = not (gunner and tablet)
-	miniClick.Visible = gunner or not tablet
-	if tablet then
-		-- на узком планшете надпись пушки (360 по центру) дошла бы до карты: карта встаёт под «Встать»
-		local below = gunner and UiFit.area(gui).X / 2 - 180 < 8 + 240 + 8
-		miniFrame.Position = UDim2.fromOffset(8, below and 208 or 120)
-	end
+	placeMini() -- у пушки на планшете карта ниже: под шапкой стоят надпись и «Встать» (LaneDefenseUI)
 	if not gui.Enabled then
 		setBig(false)
 	end
@@ -722,7 +668,6 @@ IntelEvent.OnClientEvent:Connect(function(b, forMatch)
 	if not gui.Enabled then
 		return
 	end
-	drawStrip(strip)
 	if miniFrame.Visible then
 		drawDynamic(mini)
 	end
@@ -742,4 +687,3 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-drawStrip(strip)

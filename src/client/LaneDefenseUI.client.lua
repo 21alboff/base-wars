@@ -132,11 +132,13 @@ end
 UiFit.onResize(gui, function()
 	if UiFit.compact(gui) then
 		label.Size = UDim2.fromOffset(240, 44)
-		label.Position = UDim2.fromOffset(8, 128)
+		local scores = UiFit.phoneTop(gui).scores -- под очками армий
+		local y = math.max(128, scores.y + scores.h + 4)
+		label.Position = UDim2.fromOffset(8, y)
 		label.TextSize = 13
 		label.TextWrapped = true
 		standButton.Size = UDim2.fromOffset(140, 48)
-		standButton.Position = UDim2.fromOffset(8, 178)
+		standButton.Position = UDim2.fromOffset(8, y + 48)
 	else
 		label.Size = UDim2.fromOffset(360, 30)
 		label.Position = UDim2.new(0.5, -180, 0, 128)
