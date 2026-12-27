@@ -18,6 +18,7 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
+local armyNews = ArmyAdvice.new(Config, Army)
 local GateLift = require(Shared:WaitForChild("GateLift"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
@@ -848,17 +849,19 @@ local function processArmy(m)
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
 			m.scales = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) } -- очки действуют сразу на всю армию
 			local points = m.scales[side][opt.scale]
+			local arrival = armyNews.arrival(st) -- «В бой идут гиганты!»: игрок в лесу и сам может не заметить (отчёт dot 360)
+			arrival = arrival and " " .. arrival or ""
 			if m.players[side] and dispute then
 				-- напарники выбрали разное: сказать, почему взяли это решение
 				m.messages[side] = text .. (dispute.who
 					and string.format(" Голоса разошлись, решает больший вклад: %s, %s против %s.", dispute.who.DisplayName, ArmyAdvice.gold(dispute.given), ArmyAdvice.gold(dispute.other))
 					or " Голоса разошлись, вклад равный: взяли карточку левее.")
 			elseif m.players[side] then
-				m.messages[side] = string.format("%s %s: теперь %d.", text, ArmyAdvice.SCALES[opt.scale].name, points)
+				m.messages[side] = string.format("%s %s: теперь %d.%s", text, ArmyAdvice.SCALES[opt.scale].name, points, arrival)
 			end
 			local enemy = 3 - side
 			if m.players[enemy] then
-				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.", st.level, ArmyAdvice.SCALES[opt.scale].name, points)
+				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.%s", st.level, ArmyAdvice.SCALES[opt.scale].name, points, arrival)
 			end
 		end
 	end

@@ -3420,6 +3420,8 @@ if SCENARIO == "lobby" then
 		end
 	end)
 	at(75, function()
+		local said = last("State", A, function(d) return string.find(d.message or "", "Осадный натиск. Урон по зданиям: теперь 1. В бой едут осадные орудия.", 1, true) ~= nil end)
+		check("новость об уровне называет новых бойцов", said ~= nil)
 		check("решение Ани посчитано за ней", last("State", A).votes == 1)
 		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
 	end)
@@ -9459,10 +9461,19 @@ if SCENARIO == "ui" then
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
 				end
-				for _, level in pairs(Cfg.Army.levels) do
-					for _, opt in pairs(level.options or {}) do
-						table.insert(long, string.format("Армия получила 10 уровень: %s. %s: теперь 10.", opt.name, Advice.SCALES[opt.scale].name))
-						table.insert(long, string.format("Армия врага: 10 уровень. %s: теперь 10.", Advice.SCALES[opt.scale].name))
+				local advice = Advice.new(Cfg, require("Army").new(Cfg))
+				for lv, level in pairs(Cfg.Army.levels) do
+					for i, opt in pairs(level.options or {}) do
+						-- что впервые выходит в бой: при всех прошлых решениях одного вида берём самую длинную строку
+						local arrival = ""
+						for k = 1, 3 do
+							local text = advice.arrival(advice.stateOf(lv, string.rep(tostring(k), lv - 2) .. i))
+							if text and #text >= #arrival then
+								arrival = " " .. text
+							end
+						end
+						table.insert(long, string.format("Армия получила %d уровень: %s. %s: теперь 8.%s", lv, opt.name, Advice.SCALES[opt.scale].name, arrival))
+						table.insert(long, string.format("Армия врага: %d уровень. %s: теперь 8.%s", lv, Advice.SCALES[opt.scale].name, arrival))
 					end
 				end
 				local header = find("BattleUI", "Header")
