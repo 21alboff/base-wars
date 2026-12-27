@@ -10601,6 +10601,16 @@ if SCENARIO == "ui" then
 					bad("полоса про карман поверх окна способностей")
 				end
 				window.Visible, window.AbsoluteSize = was, size
+				if touch then -- нажат шар: «Выберите, что прокачать» на том же месте
+					local tip = find("SkillsUI", "OrbTip")
+					local tipWas = tip.Visible
+					tip.Visible = true
+					rs.RenderStepped:__fire(1 / 30)
+					if shown(tip) and shown(banner) then
+						bad("полоса про карман поверх подсказки шара")
+					end
+					tip.Visible = tipWas
+				end
 				rs.RenderStepped:__fire(1 / 30)
 				says("уровень армии", "treasury")
 			end
