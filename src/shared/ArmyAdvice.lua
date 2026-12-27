@@ -76,7 +76,7 @@ function ArmyAdvice.behind(o)
 	end
 	local text = string.format(mate > 0 and "Враг впереди. До %d уровня армии вам вдвоём ещё %d золота"
 		or pocket > 0 and "Враг впереди. До %d уровня армии ещё %d золота сверх кармана" or "Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
-	return best and string.format("%s, кэмп «%s» даёт %d.", text, best.name, best.gold) or (text .. ".")
+	return best and string.format("%s, лагерь «%s»: +%d.", text, best.name, best.gold) or (text .. ".")
 end
 
 -- Army — Army.new(Config)

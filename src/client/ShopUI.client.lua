@@ -351,6 +351,9 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		close()
 		return
 	end
+	if workspace:GetAttribute("MatchOver") then
+		return -- итог решён: лавка уже закрыта (отчёт dot 366)
+	end
 	-- открыт выбор способности: сначала он, лавка легла бы поверх карточек (отчёт dot 303)
 	local modal = gui.Parent and gui.Parent:FindFirstChild("SkillsModal")
 	local pick = modal and modal:FindFirstChild("Upgrade")
@@ -373,8 +376,8 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 	local reward = gui.Parent and gui.Parent:FindFirstChild("MatchReward")
-	if reward and reward.Enabled then
-		close() -- итог матча уже на экране, лавка его не закрывает
+	if reward and reward.Enabled or workspace:GetAttribute("MatchOver") then
+		close() -- итог матча уже на экране или идёт празднование, лавка его не закрывает
 		return
 	end
 	local character = player.Character

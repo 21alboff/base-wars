@@ -1047,10 +1047,19 @@ SCENARIOS["«Выйти из матча» после падения Цитаде
 	fall = true
 	until_(function() return match.resultRecorded end, 10) -- идёт празднование
 	check("ещё празднуют", match.phase ~= "ended")
+	local HeroesMod, dismissed = require("Heroes"), nil
+	local dismiss = HeroesMod.dismissSummons
+	HeroesMod.dismissSummons = function(p)
+		dismissed = p
+		dismiss(p)
+	end
 	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
 		task.spawn(f, a, "leave", match.id)
 	end
-	check("вышедший видит победу", last("State", a).message == "Победа!")
+	local seen = last("State", a)
+	check("скелеты вышедшего убраны", dismissed == a)
+	check("вышедший видит победу", seen.message == "Победа!")
+	check("и слышит: в сообщении итог и номер матча", seen.result == "win" and seen.matchId == match.id)
 	check("и карточку наград", cards[a] == 1)
 	check("в лобби не увезли раньше, чем он прочитал", movesOf(a) == 0)
 	advance(10)

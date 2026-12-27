@@ -3433,6 +3433,11 @@ if SCENARIO == "lobby" then
 		ArmyChoice:__fire(A, 2, id, 3)
 		check("голос за другой уровень армии не принят", (last("State", A).army.choice or {}).myVote == nil)
 		clock += 1
+		workspace:SetAttribute("MatchOver", true)
+		ArmyChoice:__fire(A, 2, id, 2)
+		workspace:SetAttribute("MatchOver", nil)
+		clock += 1
+		check("голос после итога матча не принят", (last("State", A).army.choice or {}).myVote == nil)
 		check("непринятые голоса решением не считаются", last("State", A).votes == 0)
 		ArmyChoice:__fire(A, 2, id, 2)
 	end)
@@ -3527,7 +3532,7 @@ if SCENARIO == "lobby" then
 		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
 			s.army.level, s.enemyArmyLevel, tostring(s.message)),
 			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
-				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+				and string.find(s.message, "лагерь «", 1, true) ~= nil)
 		check("в новостях боя тот же личный совет", #s.news > 0 and s.news[#s.news].text == s.message)
 	end)
 	at(250, function()
@@ -8237,7 +8242,7 @@ if SCENARIO == "ui" then
 		end
 		find("Stats", "Close").Activated:__fire()
 		-- карточка наград после матча и окно коллекции: целиком на экране, кнопки под палец
-		profileRemotes.MatchReward.OnClientEvent:__fire({ result = "draw", seals = 330,
+		profileRemotes.MatchReward.OnClientEvent:__fire({ result = "draw", drawText = "Ничья: оба замка пали", seals = 330,
 			match = { result = "draw", gold = 12400, camps = 14, towers = 4, armyLevel = 12, seconds = 3725, records = { gold = true } },
 			lines = { { text = "За ничью", amount = 90 }, { text = "Учебный матч", amount = 120 },
 				{ text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
@@ -8245,6 +8250,11 @@ if SCENARIO == "ui" then
 			summary = { balance = 250, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } })
 		local card = find("MatchReward", "Card")
 		inside(card, "карточка наград матча")
+		for _, d in ipairs(card:GetDescendants()) do
+			if d:IsA("TextLabel") and string.find(d.Text, "Ничья:", 1, true) then
+				textFits(d, "заголовок карточки при ничьей")
+			end
+		end
 		for _, name in ipairs({ "Взять", "Коллекция", "Дальше", "Статистика" }) do
 			inside(find("MatchReward", name), "кнопка карточки " .. name)
 			finger(find("MatchReward", name), "кнопка карточки " .. name, 44)
@@ -8991,6 +9001,12 @@ if SCENARIO == "ui" then
 			if not shown(foot) and not string.find(clock.Text, "среднюю", 1, true) then
 				bad("выбор армии: сама возьмётся средняя карточка, а сказано «" .. clock.Text .. "»")
 			end
+			local open = shown(title)
+			workspace:SetAttribute("MatchOver", true)
+			if not open or shown(title) then
+				bad("карточки усиления закрывают празднование")
+			end
+			workspace:SetAttribute("MatchOver", nil)
 			for _, t in ipairs({ clock, title }) do
 				if require("UiFit").textLines(t.Text, t.Size.X.Offset, t.TextSize) > 1 then
 					bad("выбор армии: не в одну строку «" .. t.Text .. "»")
@@ -9489,7 +9505,7 @@ if SCENARIO == "ui" then
 					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
 					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
-					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
+					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря.")
 				end
 				local advice = Advice.new(Cfg, require("Army").new(Cfg))
 				for lv, level in pairs(Cfg.Army.levels) do
@@ -10977,7 +10993,17 @@ if SCENARIO == "ui" then
 			for n, v in pairs(keep) do
 				localPlayer:SetAttribute(n, v)
 			end
+			-- итог матча решён: лавка поверх празднования не открывается
+			local army = localPlayer:GetAttribute("ArmyChoosing")
+			workspace:SetAttribute("MatchOver", true)
 			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			if shown(shop) then
+				bad("лавка открылась поверх празднования")
+			end
+			localPlayer:SetAttribute("ArmyChoosing", true) -- чтобы окно способности не заняло место лавки
+			workspace:SetAttribute("MatchOver", nil)
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			localPlayer:SetAttribute("ArmyChoosing", army)
 		end
 		inside(find("ShopUI", "Close"), "закрытие лавки")
 		finger(find("ShopUI", "Close"), "закрытие лавки", 44)

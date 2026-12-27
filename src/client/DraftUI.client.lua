@@ -276,8 +276,13 @@ local function placeWait()
 	end
 end
 
+-- Матч решён: идёт празднование (MatchOver) или он уже кончился. Карточки усиления его не закрывают (отчёт dot 366)
+local function matchDone()
+	return state.phase == "ended" or workspace:GetAttribute("MatchOver") == true
+end
+
 refreshChoice = function()
-	local a = state and state.phase ~= "ended" and state.army or nil
+	local a = state and not matchDone() and state.army or nil
 	local c = a and a.choice
 	if not a or c or not a.nextPrice then
 		previewOpen = false -- настоящий выбор важнее просмотра; на потолке смотреть нечего
@@ -339,12 +344,12 @@ end
 
 local function togglePreview()
 	local a = state and state.army
-	if a and a.choice and a.choice.mate and a.choice.myVote and state.phase ~= "ended" then
+	if a and a.choice and a.choice.mate and a.choice.myVote and not matchDone() then
 		unfolded = waitInfo and a.choice.level or nil -- 2 на 2: развернуть полоску ожидания или свернуть обратно
 		refreshChoice()
 		return
 	end
-	if not a or a.choice or not a.nextPrice or state.phase == "ended" then
+	if not a or a.choice or not a.nextPrice or matchDone() then
 		return
 	end
 	previewOpen = not previewOpen
@@ -433,7 +438,7 @@ local function refreshPocket()
 		hintText.Text = (isTouch() and "У сундука казны на базе зажмите «В казну»" or "У сундука казны на базе зажмите G")
 			.. ", чтобы сдать золото. В другом месте сдать нельзя."
 	else
-		hintText.Text = "Золото, опыт и реликвии дают кэмпы (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
+		hintText.Text = "Золото, опыт и реликвии дают лагеря (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
 	end
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
@@ -1467,6 +1472,12 @@ StateEvent.OnClientEvent:Connect(function(s)
 	refreshArmy()
 	refreshChoice()
 	refreshPocket()
+end)
+
+workspace:GetAttributeChangedSignal("MatchOver"):Connect(function()
+	if workspace:GetAttribute("MatchOver") then
+		refreshChoice() -- метку снимают уже после «матч окончен»: новый матч пришлёт своё состояние
+	end
 end)
 
 local botOffered = false

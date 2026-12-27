@@ -1083,6 +1083,16 @@ function Skills.onCreepKilled(killer, model, position)
 	end
 end
 
+-- Скелеты игрока исчезают: сброс героя или выход из матча
+function Skills.dismiss(player)
+	for model, sm in pairs(summons) do
+		if sm.owner == player then
+			model:Destroy()
+			summons[model] = nil
+		end
+	end
+end
+
 -- Начало и конец матча: всё с чистого листа. keepFirst — первая способность (Q), взятая в этом же матче, остаётся: выбор
 -- живёт до конца матча. Из лобби и прошлого матча она не переносится: окна выбора там нет, а нажатие Q в лобби или на
 -- Арене молча закрепляло первый вариант, и окно в матче уже не открывалось. Поэтому её нет и в описании комнаты (Modes).
@@ -1102,12 +1112,7 @@ function Skills.reset(player, keepFirst)
 	player:SetAttribute("HasteUntil", nil)
 	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)
-	for model, sm in pairs(summons) do
-		if sm.owner == player then
-			model:Destroy()
-			summons[model] = nil
-		end
-	end
+	Skills.dismiss(player)
 end
 
 Players.PlayerRemoving:Connect(function(player)

@@ -70,8 +70,8 @@ do
 		end
 		return ArmyAdvice.behind(base)
 	end
-	check(say({}) == "Враг впереди. До 4 уровня армии 14 золота, кэмп «Волчья стая» даёт 14.", tostring(say({})))
-	check(string.find(say({ treasury = 5 }), "19 золота, кэмп «Кабаны»", 1, true) ~= nil, "волков мало — зовём к кабанам")
+	check(say({}) == "Враг впереди. До 4 уровня армии 14 золота, лагерь «Волчья стая»: +14.", tostring(say({})))
+	check(string.find(say({ treasury = 5 }), "19 золота, лагерь «Кабаны»", 1, true) ~= nil, "волков мало — зовём к кабанам")
 	check(string.find(say({ nextPrice = 90 }), "«Кабаны»", 1, true) ~= nil, "не хватает никого — самый щедрый по силам, а не тролль")
 	check(say({ enemyLevel = 3 }) == nil, "равная армия и постройки — совета нет")
 	check(say({ enemyLevel = 3, hp = 0.6 }) ~= nil, "отстал по постройкам")

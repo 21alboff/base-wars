@@ -1056,6 +1056,16 @@ local function matchHeroes(m)
 	return list
 end
 
+-- Почему ничья: одно слово «Ничья» игроку ничего не объясняло (отчёт dot 366)
+local function drawText(m)
+	for _, b in ipairs(m.buildings) do
+		if b.btype == "Citadel" and b.hp > 0 then
+			return "Ничья: силы равны"
+		end
+	end
+	return "Ничья: оба замка пали"
+end
+
 -- Итог решённого матча (m.winner) — в профиль игрока: статистика и награды. Возвращает итог для карточки.
 local function recordResult(m, p)
 	local side = teamSide(m, p)
@@ -1075,12 +1085,13 @@ local function recordResult(m, p)
 	local out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info)
 	if out then
 		out.matchId = m.id -- карточка прошлого матча не откроется поверх нового (метка MatchId у игрока)
+		out.drawText = m.winner == 0 and drawText(m) or nil -- заголовок карточки
 	end
 	return out
 end
 
 local function resultText(m, side)
-	return (m.winner == 0 and "Ничья.") or (m.winner == side and "Победа!") or "Поражение."
+	return (m.winner == 0 and drawText(m) .. ".") or (m.winner == side and "Победа!") or "Поражение."
 end
 
 -- Начало хода: отстающей стороне одна строка, сколько золота до усиления и какой кэмп его даёт
@@ -1102,7 +1113,7 @@ local function adviseBehind(m)
 			end
 			-- общая строка хода: иначе весь бой висело бы «Передышка». Совет у каждого свой: по его карману
 			-- и уровню героя (отчёт dot 242), виден, пока общую строку не сменило другое событие
-			local common = "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
+			local common = "Ход " .. m.turn .. " начался. Бейте зверей в лагерях и несите золото в казну."
 			m.messages[side] = common
 			local n = m.news[side][#m.news[side]].n
 			local pockets = 0
@@ -1147,7 +1158,7 @@ local function playMatch(m)
 	m.advice = {} -- [игрок] = { instead, n, text }: личный совет вместо общей строки instead (её номер в m.news — n)
 	for side = 1, 2 do
 		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
-		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."
+		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря."
 	end
 	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0
@@ -2066,6 +2077,7 @@ local function dropFromMatch(m, player, stillOnline)
 		player:SetAttribute("MatchSlot", nil)
 		player:SetAttribute("HornOpen", nil)
 		player:SetAttribute("CD_Horn", nil)
+		Heroes.dismissSummons(player)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true
@@ -2082,7 +2094,10 @@ local function dropFromMatch(m, player, stillOnline)
 	end
 	if stillOnline and player then
 		-- матч уже решён: вышедший видит свой итог и карточку наград, а не только «вы вышли» (отчёт dot 165)
-		StateEvent:FireClient(player, { phase = "ended", message = decided and resultText(m, side) or "Вы вышли из матча." })
+		-- Номер и итог матча нужны звуку победы, а в уроке ещё и предложению идти дальше (отчёт dot 366)
+		local result = decided and ((m.winner == 0 and "draw") or (m.winner == side and "win") or "lose") or nil
+		StateEvent:FireClient(player, { phase = "ended", message = decided and resultText(m, side) or "Вы вышли из матча.",
+			matchId = result and m.id, result = result, lesson = result and m.botDifficulty == "tutorial" or nil })
 		local out = decided and m.rewards and m.rewards[player]
 		if out then
 			m.rewards[player] = nil -- второй раз после празднования не показываем
@@ -2553,8 +2568,8 @@ end)
 local lastChoiceAt = {}
 ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId, level)
 	local m = currentMatch
-	if not m or not m.armies or matchId ~= m.id then
-		return
+	if not m or not m.armies or matchId ~= m.id or m.winner or workspace:GetAttribute("MatchOver") then
+		return -- матч решён: выбор уже ничего не меняет (отчёт dot 366)
 	end
 	local side = sideOf(m, player)
 	if not side then
