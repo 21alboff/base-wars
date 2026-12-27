@@ -789,6 +789,9 @@ function Heroes.drinkPotion(player)
 	if n <= 0 or not hum or not root or hum.Health >= hum.MaxHealth then
 		return
 	end
+	if player:GetAttribute("Held") then
+		return -- схвачен: руки заняты, а на геймпаде X и вырывается, и пил бы зелье (отчёт dot 388)
+	end
 	-- между зельями пауза: два флакона подряд почти полностью лечили
 	local st = stateOf(player)
 	local wait = (st.potionReadyAt or 0) - os.clock()

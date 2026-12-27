@@ -252,6 +252,7 @@ local RESOURCE = {
 	souls = { name = "Души", short = "души", color = Color3.fromRGB(190, 110, 200), shade = Color3.fromRGB(70, 30, 90) },
 }
 
+local manaSlim = false -- тонкая полоса сенсорного экрана
 local function refreshMana()
 	local mana, max = manaNow()
 	manaFill.Size = UDim2.fromScale(math.clamp(mana / math.max(max, 1), 0, 1), 1)
@@ -259,7 +260,13 @@ local function refreshMana()
 	manaFrame.Visible = kind ~= nil and not lobbyHides
 	if kind then
 		manaFill.BackgroundColor3 = kind.color
-		manaText.Text = string.format("%s %d / %d", kind.name, math.floor(mana), max)
+		-- на телефоне полоса узкая: у маны только заливка, у душ короткое число, их считают поштучно
+		local souls = Levels.resource(player:GetAttribute("HeroClass")) == "souls"
+		manaText.Visible = not manaSlim or souls
+		manaText.Text = manaSlim and string.format("%d / %d", math.floor(mana), max) or string.format("%s %d / %d", kind.name, math.floor(mana), max)
+		if manaSlim then
+			manaFrame.Size = UDim2.fromOffset(manaFrame.Size.X.Offset, souls and 12 or 10)
+		end
 	end
 end
 player:GetAttributeChangedSignal("HeroClass"):Connect(refreshMana)
@@ -1503,7 +1510,7 @@ UiFit.onResize(gui, function()
 	for _, cell in ipairs(healthCells) do
 		cell.Visible = touch
 	end
-	manaText.Visible = not touch -- на телефоне полоса узкая, без надписи
+	manaSlim = touch
 	slotShape(touch)
 	UiFit.scaleTo(bar, 1)
 	if not touch then
@@ -1516,6 +1523,7 @@ UiFit.onResize(gui, function()
 		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-148)
 		healthFrame.Size = UDim2.fromOffset(BAR_W, 20)
 		healthText.TextSize = 13
+		refreshMana()
 		refreshSlots()
 		return
 	end
@@ -1539,6 +1547,7 @@ UiFit.onResize(gui, function()
 	manaFrame.AnchorPoint = Vector2.new(1, 0)
 	manaFrame.Size = UDim2.fromOffset(col.side, 10)
 	manaFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4)
+	refreshMana()
 	-- здоровье на сенсорном экране: широкая полоса внизу справа, под маной и «Ударом», от левого края
 	-- столбика умений до правого края «Удара» (правее — прыжок); на неё смотрят в бою, поэтому крупнее маны
 	local attack = UiFit.touchLayout(gui).HeroAttack
