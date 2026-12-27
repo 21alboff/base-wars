@@ -11,6 +11,8 @@ import render  # noqa: E402
 
 render.MODULES["HeroCombatClient"] = "src/client/HeroCombat.client.lua"
 render.MODULES["SkillShow"] = "src/client/SkillShow.lua"
+render.MODULES["BlazeFx"] = "src/client/BlazeFx.lua"
+render.MODULES["BlazeTex"] = "src/client/BlazeTex.lua"
 render.MODULES["StaffTip"] = "src/client/StaffTip.lua"
 DRIVER = os.path.join(render.ROOT, "tests/preview/damage.luau")
 
