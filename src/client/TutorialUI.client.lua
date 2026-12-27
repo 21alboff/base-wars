@@ -472,6 +472,7 @@ local pocketSince = os.clock() -- с какого момента золото л
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
 local strongTurn, strongLeft = nil, 0 -- урок: сколько секунд этого хода ещё звать в лагерь по силам, потом к пушке
+local forestAt = -math.huge -- когда в этом матче позвали в лес
 local tipTurn = nil -- ход, к которому относятся советы «к пушке» и «к лагерю по силам»
 local lessonMatch = nil -- номер матча, в котором идёт урок
 local tipMatch = nil -- номер матча, к которому относится tipsShown
@@ -1285,13 +1286,15 @@ local function tipFrame(now, free, busy)
 		camp = not (campCleared(1) and campCleared(2)),
 		next = player:GetAttribute("Gunner") == nil and strongCamp() or nil,
 		cannon = freeCannon() ~= nil and player:GetAttribute("Gunner") == nil
-			and not atCamp(strongCamp()), -- уже бьётся в лагере по силам: к пушке не отзываем
+			and not atCamp(strongCamp()) and not atCamp(1) and not atCamp(2), -- уже в лагере: к пушке не отзываем
+		refuse = now - math.max(lootAt, forestAt),
+		pause = state.phase == "pause",
 	}
 	if tipTurn ~= state.turn then
-		tipTurn, tipsShown.next, tipsShown.cannon = state.turn, nil, nil -- звери отдыхают каждый ход: и советы раз в ход
+		tipTurn, tipsShown.next, tipsShown.cannon, tipsShown.help = state.turn, nil, nil, nil -- звери отдыхают каждый ход: и советы раз в ход
 	end
 	if tip then
-		if not busy or tip == "horn" then
+		if tip == "horn" or not busy and not (snap.pause and T.TIP_WALK[tip]) then
 			tipLeft -= dt
 		end
 		if tipLeft <= 0 or not T.tipHolds(tip, snap) then
@@ -1300,10 +1303,13 @@ local function tipFrame(now, free, busy)
 	end
 	local new = T.tip(snap, tipsShown)
 	if new == "horn" or new and not tip and not busy then -- Рог важнее: он открывается, когда пали внешние башни
-		tip, tipLeft = new, (new == "cannon" or new == "next") and T.TIP_WALK_TIME or T.TIP_TIME
+		tip, tipLeft = new, (new == "cannon" or new == "next" or new == "help") and T.TIP_WALK_TIME or T.TIP_TIME
 		tipsShown[new] = true
+		if new == "forest" then
+			forestAt = now
+		end
 	end
-	if busy and tip ~= "horn" then
+	if busy and tip ~= "horn" or snap.pause and T.TIP_WALK[tip] then
 		return nil
 	end
 	return tip
@@ -1346,7 +1352,8 @@ RunService.RenderStepped:Connect(function()
 		stop()
 	end
 	letSkill()
-	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
+	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen()
+		or (choosing or screenTarget("choice") ~= nil) and current ~= "choice") -- и на компьютере карточка ждёт выбор армии
 	if current == "strong" and not covered and not atCamp(strongCamp()) then
 		strongLeft -= dt
 	end
@@ -1472,7 +1479,7 @@ RunService.RenderStepped:Connect(function()
 			worldName = worldName or "campEasy"
 		elseif nudge == "next" then
 			worldName = worldName or "camp" .. (strong or 3)
-		elseif nudge == "cannon" then
+		elseif nudge == "cannon" or nudge == "help" then
 			worldName = worldName or "cannon"
 		elseif nudge == "horn" then
 			screenName = screenName or "horn"

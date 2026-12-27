@@ -226,6 +226,13 @@ do
 	check(T.tip(snapOf({ lootIdle = 45 }), {}) == "forest", "совет: 45 секунд без добычи — в лес")
 	check(T.tip(snapOf({ lootIdle = 90 }), { forest = true }) == nil, "совет про лес один раз за матч")
 	check(T.tip(snapOf({ lootIdle = 90, camp = false }), {}) == nil, "лагеря зачищены — в лес не зовём")
+	local lazy = snapOf({ lootIdle = 90, refuse = 45, cannon = true })
+	check(T.tip(lazy, { forest = true }) == "help" and T.tip(lazy, { forest = true, help = true }) == nil, "в лес не пошёл — к пушке, раз в ход")
+	lazy.refuse = 44
+	check(T.tip(lazy, { forest = true }) == nil, "после совета про лес даём 45 секунд")
+	check(T.tip(snapOf({ lootIdle = 90, pause = true }), {}) == nil and T.tip(snapOf({ lootIdle = 9, camp = false, next = 3, pause = true }), {}) == nil,
+		"в передышке за ворота не зовём")
+	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, pause = true }), {}) == "small", "в казну зовём и в передышке")
 	local rest = snapOf({ lootIdle = 5, camp = false, cannon = true })
 	check(T.tip(rest, {}) == "cannon" and T.tip(rest, { cannon = true }) == nil, "звери отдыхают — к пушке, один раз за ход")
 	rest.next = 3
@@ -249,7 +256,7 @@ do
 	check(not T.tipHolds("small", snapOf({})) and not T.tipHolds("forest", snapOf({ pocket = 1 })) and not T.tipHolds("horn", snapOf({})),
 		"сделал — совет гаснет")
 end
-for _, kind in ipairs({ "ready", "heavy", "forest", "small", "next", "cannon", "horn" }) do
+for _, kind in ipairs({ "ready", "heavy", "forest", "small", "next", "cannon", "help", "horn" }) do
 	for _, touchMode in ipairs({ false, true }) do
 		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3, camp = 3, name = "Каменный голем" })
 		check(not string.find(t, "{", 1, true), "в напоминании подставлены числа")

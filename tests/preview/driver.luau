@@ -10254,6 +10254,17 @@ if SCENARIO == "ui" then
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 0)
 			step("skill", false)
+			do -- карточки выбора армии на экране: «Нажмите Q» ждёт и на компьютере
+				local panel = find("BattleUI", "ChoicePanel")
+				local was = panel.Visible
+				panel.Visible = true
+				rs.RenderStepped:__fire(1 / 30)
+				if shown(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")) then
+					bad("урок, шаг skill: карточка рядом с выбором армии")
+				end
+				panel.Visible = was
+				step("skill", false)
+			end
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
 			do -- оба лагеря побеждены: не на пустую поляну, а к пушке; звери вернулись — ведём снова
@@ -10563,7 +10574,7 @@ if SCENARIO == "ui" then
 			says("зверей в лесу", "camp1")
 			begin(0, 901)
 			pass(47)
-			if shown(banner) then
+			if shown(banner) and string.find(banner.Text, "зверей в лесу", 1, true) then -- к пушке позвать уже можно
 				bad("первый бой: вернулся в тот же матч, а совет повторился")
 			end
 			begin(0, 902)
@@ -10597,6 +10608,35 @@ if SCENARIO == "ui" then
 			pass(1)
 			says("даже если его мало", "treasury")
 			rawset(cas, "GetButton", button0)
+			-- передышка: ворота закрыты, в лес зовём с начала хода; не пошёл — через 45 секунд к пушке
+			localPlayer:SetAttribute("Pocket", 0)
+			begin(0, 903)
+			local function phase(name)
+				State:__fire({ phase = name, matchId = 903, vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+			end
+			phase("pause")
+			pass(50)
+			if shown(banner) or pointer.Enabled then
+				bad("передышка: совет зовёт за закрытые ворота")
+			end
+			phase("battle")
+			pass(1)
+			says("зверей в лесу", "camp1")
+			phase("pause")
+			pass(20)
+			if shown(banner) then
+				bad("передышка: совет про лес не спрятался")
+			end
+			phase("battle")
+			pass(1)
+			says("зверей в лесу", "camp1")
+			pass(40)
+			says("Помогите армии")
+			if not pointer.Enabled then
+				bad("первый бой: в лес не пошёл, а стрелки к пушке нет")
+			end
 			begin(3)
 			pass(60)
 			if shown(banner) then

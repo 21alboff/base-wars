@@ -190,6 +190,10 @@ M.POCKET = {
 		pc = "Ближние звери отдыхают до следующего хода. Пока помогайте армии с пушки",
 		touch = "Ближние звери отдыхают. Пока помогайте армии с пушки",
 	},
+	help = { -- в лес звали, а игрок не идёт: дело найдётся и на линии (отчёт dot 371)
+		pc = "Помогите армии на линии: поднимитесь к пушке, она у двери вашей внешней башни",
+		touch = "Помогите армии: поднимитесь к пушке у внешней башни",
+	},
 	horn = {
 		pc = "Рог готов. Нажмите R, чтобы защитить все три линии",
 		pad = "Рог готов. Нажмите крестовину вверх, чтобы защитить все три линии",
@@ -222,11 +226,12 @@ M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки 
 M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
--- Какой совет пора начать: "horn", "small", "forest", "next", "cannon" или nil. shown[вид] = true — в этом матче уже был
--- ("next" и "cannon" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
+-- Какой совет пора начать: "horn", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был
+-- ("next", "cannon" и "help" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
 -- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
 --   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
---   next (цифра живого лагеря от 3 и выше, который герою по силам), cannon (есть целая пушка); за пушкой оба пусты
+--   next (цифра живого лагеря от 3 и выше, который герою по силам), cannon (есть целая пушка); за пушкой оба пусты,
+--   refuse (секунд без добычи после совета про лес), pause (передышка: ворота закрыты, никуда не зовём)
 function M.tip(snap, shown)
 	if not snap.matches or snap.matches >= M.TIP_MATCHES then
 		return nil
@@ -240,6 +245,9 @@ function M.tip(snap, shown)
 		local small = pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
 		return small and not shown.small and "small" or nil
 	end
+	if snap.pause then
+		return nil
+	end
 	if not snap.camp then
 		if (snap.lootIdle or 0) < M.TIP_WALK_AFTER then
 			return nil
@@ -248,7 +256,10 @@ function M.tip(snap, shown)
 		end
 		return snap.cannon and not shown.cannon and "cannon" or nil
 	end
-	return (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and not shown.forest and "forest" or nil
+	if not shown.forest then
+		return (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and "forest" or nil
+	end
+	return snap.cannon and (snap.refuse or 0) >= M.TIP_FOREST_AFTER and not shown.help and "help" or nil
 end
 
 -- Совет ещё нужен: игрок его пока не выполнил
@@ -257,6 +268,8 @@ function M.tipHolds(kind, snap)
 		return snap.horn == true
 	elseif kind == "small" then
 		return (snap.pocket or 0) > 0
+	elseif kind == "help" then
+		return (snap.pocket or 0) <= 0 and snap.cannon == true
 	elseif kind == "next" then
 		return (snap.pocket or 0) <= 0 and not snap.camp and snap.next ~= nil
 	elseif kind == "cannon" then
@@ -264,6 +277,9 @@ function M.tipHolds(kind, snap)
 	end
 	return (snap.pocket or 0) <= 0 and snap.camp == true
 end
+
+-- Советы, которые зовут за ворота замка: в передышке ворота закрыты, такой совет ждёт начала хода (отчёт dot 376)
+M.TIP_WALK = { forest = true, next = true, cannon = true, help = true }
 
 function M.pocketText(kind, touch, vars, pad)
 	local s = M.POCKET[kind]
