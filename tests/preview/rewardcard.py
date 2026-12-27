@@ -114,6 +114,26 @@ local LiteModeStub = { bind = function(b, separator)
 	b.Text = "Графика" .. (separator or ": ") .. "авто (лёгкая)" -- самая длинная подпись
 	b.BackgroundColor3 = Color3.fromRGB(46, 110, 64)
 end }
+local EconomyReal = realRequire("../../src/shared/Economy")
+local TrialRulesReal = realRequire("../../src/shared/TrialRules")
+local ecModule = new("ModuleScript", "Economy")
+ecModule.Parent = sharedFolder
+local trModule = new("ModuleScript", "TrialRules")
+trModule.Parent = sharedFolder
+local isModule = new("ModuleScript", "ItemStage")
+isModule.Parent = clientFolder
+local spModule = new("ModuleScript", "SealPrice")
+spModule.Parent = clientFolder
+local SealPriceReal = nil -- настоящий, грузится ниже: ему нужна тема
+-- объёмных предметов тут нет: на их месте иконка, как в игре, пока модель не доехала
+local ItemStageStub = { new = function(parent, _, icon, props)
+	local view = new("Frame", "Stage")
+	view.BackgroundTransparency = 1
+	view.Size, view.Position = props.Size, props.Position
+	view.Parent = parent
+	ThemeReal.picture(view, "StageIcon", icon, 56, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	return { view = view, ready = false, step = function() end, dim = function() end, destroy = function() view:Destroy() end }
+end }
 local shimRequire = require
 local function require(x)
 	if x == mrModule then
@@ -128,6 +148,14 @@ local function require(x)
 		return ProfileClientStub
 	elseif x == lmModule then
 		return LiteModeStub
+	elseif x == ecModule then
+		return EconomyReal
+	elseif x == trModule then
+		return TrialRulesReal
+	elseif x == isModule then
+		return ItemStageStub
+	elseif x == spModule then
+		return SealPriceReal
 	end
 	return shimRequire(x)
 end
@@ -202,7 +230,8 @@ end
         "OneWindowReal = (function()\n" + bm.read("src/client/OneWindow.lua") + "\nend)()",
         setup,
         "do\n" + bm.read("src/client/MatchRewardUI.client.lua") + "\nend",
-        "do\n" + bm.read("src/client/CollectionUI.client.lua") + "\nend",
+        "SealPriceReal = (function()\n" + bm.read("src/client/SealPrice.lua") + "\nend)()",
+        "do\nlocal RunService = { RenderStepped = Signal() } -- предметы тут не крутятся\n" + bm.read("src/client/CollectionUI.client.lua").replace("ReplicatedStorage.Shared:", 'ReplicatedStorage:WaitForChild("Shared"):').replace('local RunService = game:GetService("RunService")\n', "") + "\nend",
         "do\n" + bm.read("src/client/StatsUI.client.lua") + "\nend",
         drive,
         dump,
