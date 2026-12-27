@@ -9660,6 +9660,26 @@ if SCENARIO == "ui" then
 					if not shown(line) or line.Text ~= second.text then
 						bad("телефон: вторая новость пропала после окна решения")
 					end
+					-- и под лавкой гоблина часы новости стоят (отчёт dot 376)
+					ahead += 20
+					local third = { n = 13, text = long[3] }
+					send({ first, second, third })
+					ahead += 2
+					send({ first, second, third })
+					localPlayer:SetAttribute("ShopOpen", true)
+					send({ first, second, third })
+					ahead += 15
+					send({ first, second, third })
+					localPlayer:SetAttribute("ShopOpen", nil)
+					send({ first, second, third })
+					if not shown(line) or line.Text ~= third.text then
+						bad("телефон: новость прошла под лавкой")
+					end
+					ahead += 3.5
+					send({ first, second, third })
+					if shown(line) then
+						bad("телефон: новость после лавки висит дольше срока")
+					end
 				end
 				for _, text in ipairs(long) do
 					ahead += 20
@@ -10915,6 +10935,20 @@ if SCENARIO == "ui" then
 				skip(2)
 				if shown(find("SkillsUI", "Up_W")) then
 					bad(cls .. ": новый уровень сам зажёг способности")
+				end
+				-- пока шар не нажать (выбор армии, лавка), приглашение ждёт и потом возвращается (отчёт dot 376)
+				for _, block in ipairs({ "ShopOpen", "ArmyChoosing" }) do
+					local tip = find("SkillsUI", "OrbTip")
+					local was = shown(tip)
+					localPlayer:SetAttribute(block, true)
+					skip(0.1)
+					skip(20)
+					local under = shown(tip)
+					localPlayer:SetAttribute(block, nil)
+					skip(0.1)
+					if not was or under or not shown(tip) then
+						bad(string.format("%s: приглашение шара сгорело (%s): %s %s %s", cls, block, tostring(was), tostring(under), tostring(shown(tip))))
+					end
 				end
 				if shown(window) then
 					bad(cls .. ": новый уровень открыл окно сам")
@@ -12307,6 +12341,22 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
 	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	-- фраза над героем стоит, пока её читают; короткие надписи прежние (отчёт dot 376)
+	do
+		local Note = require("NoteText")
+		local body = Instance.new("Part")
+		body.CFrame, body.Parent = CFrame.new(0, 5, 0), workspace
+		check(not Note.show(Vector3.new(0, 8, 0), "куплено", Color3.new(1, 1, 1), body) and body:FindFirstChild("NoteText") == nil, "короткая надпись стала фразой")
+		for _, text in ipairs({ "не хватает реликвий", "Передышка: ворота закрыты до начала хода" }) do
+			check(Note.show(Vector3.new(0, 8, 0), text, Color3.new(1, 1, 1), body) and Note.time(text) >= 2.5, "фраза гаснет раньше, чем её прочтут: " .. text)
+		end
+		local n = 0
+		for _, c in ipairs(body:GetChildren()) do
+			n += c.Name == "NoteText" and 1 or 0
+		end
+		check(n == 1, "фразы над героем легли друг на друга: " .. n)
+		body:Destroy()
+	end
 	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)
 	do
 		require("GoblinLife")

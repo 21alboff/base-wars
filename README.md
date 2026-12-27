@@ -91,6 +91,7 @@ tools/skillfilm/                   — съёмка роликов: heroes.py о
 src/client/LevelUpFX.client.lua    — шарики опыта, свечение, конфетти, надпись «УРОВЕНЬ N!» и прибавка; столб света и кольца — LevelShow.lua (проверка: render.py levelup)
 src/shared/DamageJuice.lua         — счёт сочного урона: спад полоски и белый кусок, цвет по остатку, дуга, размер и свободное место цифры (проверяет tests/damagejuice.luau)
 src/client/HealthJuice.lua         — живая полоска здоровья, одна на всех: своя (SkillsUI), существа и чужие герои (CreepBars), босс Арены (TrialBoss), армия и башни (ArmyBars)
+src/client/NoteText.lua            — длинная фраза над героем: стоит 2,5–5 с, пока её читают; короткие надписи рисует HeroCombat
 src/client/DamageNumbers.lua       — цифры урона и лечения из запаса; сколько их в толпе — Config.Graphics.DamageNumbers (проверка и ролик: tests/preview/damage.py)
 src/client/ArmyBars.client.lua     — живые полоски бойцов, башен и ворот поверх серверных
 src/client/HealShow.client.lua     — лечение своего героя: цифра «+N», отсвет и кольцо

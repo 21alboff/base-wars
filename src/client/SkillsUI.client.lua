@@ -749,9 +749,25 @@ end
 local orbTip = make("TextLabel", { Name = "OrbTip", AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(25, 25, 30), BackgroundTransparency = 0.15, Font = Enum.Font.GothamBold,
 	TextSize = 13, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 12 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, orbTip)
-local tipUntil = 0
+local tipLeft, tipClock = 0, 0 -- сколько секунд подсказке ещё быть на экране
 local function tell(text, seconds)
-	orbTip.Text, orbTip.Visible, tipUntil = text, true, os.clock() + seconds
+	orbTip.Text, orbTip.Visible, tipLeft = text, true, seconds
+end
+local function hideTip()
+	orbTip.Visible, tipLeft = false, 0
+end
+-- Пока идёт выбор армии или открыта лавка, шар не нажать: подсказка прячется и ждёт (отчёт dot 376)
+local function stepTip(now)
+	local dt = now - tipClock
+	tipClock = now
+	if tipLeft <= 0 then
+		return
+	end
+	local blocked = player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen")
+	if not blocked then
+		tipLeft -= dt
+	end
+	orbTip.Visible = not blocked and tipLeft > 0
 end
 
 local UP_SIZE = 50
@@ -781,7 +797,7 @@ local function openTarget(key)
 		confirm = first and "Выбрать" or "Прокачать",
 		must = first,
 	})
-	orbTip.Visible = false
+	hideTip()
 end
 
 local function showLit()
@@ -821,7 +837,7 @@ local function setLit(on)
 			end
 		end
 	else
-		orbTip.Visible = false
+		hideTip()
 	end
 	showLit()
 end
@@ -991,9 +1007,7 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
-	if orbTip.Visible and now > tipUntil then
-		orbTip.Visible = false
-	end
+	stepTip(now)
 	if not lit then
 		return
 	end
@@ -1541,6 +1555,7 @@ local function showLevel()
 	levelFrame.Visible = fighting()
 	if not levelFrame.Visible then
 		reminded, sentAt, again = 0, -math.huge, false
+		hideTip()
 		setLit(false)
 	end
 end

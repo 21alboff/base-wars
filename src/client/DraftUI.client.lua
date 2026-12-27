@@ -892,7 +892,8 @@ local messageUntil, messageShown = -math.huge, false
 local newsPaused, pausedAt = 0, nil
 local function newsClock()
 	local now = os.clock()
-	local hidden = compact and choicePanel.Visible
+	-- лавка гоблина закрывает сообщения и на телефоне, и на компьютере (отчёт dot 376)
+	local hidden = compact and choicePanel.Visible or player:GetAttribute("ShopOpen") == true
 	if hidden and not pausedAt then
 		pausedAt = now
 	elseif not hidden and pausedAt then
