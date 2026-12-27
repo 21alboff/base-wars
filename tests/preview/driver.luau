@@ -9590,7 +9590,7 @@ if SCENARIO == "ui" then
 			rawset(hornEvent, "FireServer", keepFire)
 		end
 		-- все иконки способностей круглые
-		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_R"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
+		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_R"), find("SkillsUI", "Slot_E") }) do
 			local c = b:FindFirstChildOfClass("UICorner")
 			if not c or c.CornerRadius.Scale < 0.5 or b.Size.X.Offset ~= b.Size.Y.Offset then
 				bad("иконка способности не круглая: " .. b.Name)
@@ -9724,7 +9724,7 @@ if SCENARIO == "ui" then
 					local f = ghost(x, y - 15, w, 30)
 					inside(f, "«+N в казну»")
 					for _, p in ipairs({ { b, "кнопка магазина" }, { chip, "число реликвий" }, mapParts[1], { find("BattleUI", "ArmyPanel"), "панель армии" }, { find("BattleUI", "ScoreRow"), "очки армий" },
-						{ find("SkillsUI", "Level"), "шар уровня" }, { find("SkillsUI", "Health"), "полоса здоровья" }, { find("SkillsUI", "PassiveBuff"), "значок пассивного" }, { find("SkillsUI", "Slot_Q"), "умение Q" } }) do
+						{ find("SkillsUI", "Level"), "шар уровня" }, { find("SkillsUI", "Health"), "полоса здоровья" }, { find("SkillsUI", "Slot_Q"), "умение Q" } }) do
 						apart({ { f, "«+N в казну»" }, p })
 					end
 					f:Destroy()
@@ -10159,48 +10159,25 @@ if SCENARIO == "ui" then
 			if shown(find("SkillsUI", "Slot_E")) then
 				bad("пассивное умение осталось в ряду с Q и W")
 			end
-			-- пассивное — значок бафа у мини-карты, когда герой не за пушкой
 			localPlayer:SetAttribute("Gunner", nil)
-			local buff = find("SkillsUI", "PassiveBuff")
-			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
 			local minimap = mapParts[1][1]
-			local hud2 = { { buff, "значок пассивного" }, mapParts[1] }
+			local hud2 = { mapParts[1] }
 			for _, p in ipairs(hud) do
 				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
 					table.insert(hud2, p)
 				end
 			end
-			inside(buff, "значок пассивного")
-			do -- полоса урока и напоминание про казну стоят рядом со значком, а не на нём (отчёт dot 167)
-				local top = require("UiFit").phoneTop(pg.BattleUI)
-				local b, c = top.buff, top.card
-				if compact and b.x < c.x + c.w and c.x < b.x + b.size and b.y < c.y + 48 and c.y < b.y + b.size then
-					bad("полоса урока налезает на значок пассивного")
-				end
-			end
 			inside(minimap, "мини-карта")
 			apart(hud2)
-			local bx, by = rect(buff)
-			local mx, my, mw, mh = rect(minimap)
-			if touch and not compact and (bx < mx + mw or bx - (mx + mw) > 8 or by > my + mh) then
-				bad("значок пассивного не у мини-карты")
-			end
-			-- телефон: всё, на что смотрят, выше зоны джойстика (левые 40% ширины ниже трети высоты);
-			-- значок пассивного на телефоне в верхней полосе у столбика умений, а не у мини-карты
+			-- телефон: карта, на которую смотрят, выше зоны джойстика (левые 40% ширины ниже трети высоты)
 			if compact then
-				local zx, zy = sz[1] * 0.4, sz[2] / 3
-				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" } }) do
-					local x, y, w, h = rect(p[1])
-					local ox = math.max(0, math.min(x + w, zx) - x)
-					local oy = math.max(0, y + h - math.max(y, zy))
-					if ox * oy > 0.25 * w * h then -- краешек у границы зоны не мешает
-						bad(p[2] .. " в зоне джойстика")
-					end
+				local x, y, w, h = rect(minimap)
+				local ox = math.max(0, math.min(x + w, sz[1] * 0.4) - x)
+				local oy = math.max(0, y + h - math.max(y, sz[2] / 3))
+				if ox * oy > 0.25 * w * h then
+					bad("мини-карта в зоне джойстика")
 				end
 			end
-			buff:FindFirstChild("PassiveTip").Visible = true
-			inside(buff:FindFirstChild("PassiveTip"), "подсказка пассивного")
-			buff:FindFirstChild("PassiveTip").Visible = false
 			-- телефон: касание по плашке хода раскрывает её вместе с «Выйти из матча»
 			if compact then
 				local header = find("BattleUI", "Header")
@@ -10233,11 +10210,7 @@ if SCENARIO == "ui" then
 				tap.Activated:__fire()
 			end
 			localPlayer:SetAttribute("Gunner", 2)
-			buff.Visible = false
 		else
-			if shown(find("SkillsUI", "PassiveBuff")) then
-				bad("значок пассивного на компьютере")
-			end
 			localPlayer:SetAttribute("Gunner", nil)
 			for _, p in ipairs(mapParts) do
 				inside(p[1], p[2])
@@ -10430,7 +10403,7 @@ if SCENARIO == "ui" then
 			for _, l in ipairs(kids[1] and kids[1]:GetChildren() or {}) do
 				said ..= l.ClassName == "TextLabel" and l.Text .. "|" or ""
 			end
-			if #kids ~= 1 or not string.find(said, Fit.compact(pg.GameFX) and "Армия: 9 уровень · Последний рубеж" or "9 УРОВЕНЬ", 1, true)
+			if #kids ~= 1 or not string.find(said, Fit.compact(pg.GameFX) and "Армия: 9 уровень" or "9 УРОВЕНЬ", 1, true)
 				or not string.find(said, Fit.compact(pg.GameFX) and "Последний рубеж" or "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
 				bad("два уровня армии подряд: надписей " .. #kids .. ", " .. said)
 			end
@@ -11553,7 +11526,7 @@ if SCENARIO == "ui" then
 					bad(cls .. ": новый уровень открыл окно сам")
 				end
 				local lit = find("SkillsUI", "Up_W")
-				local passive = touch and find("SkillsUI", "Up_Passive") or find("SkillsUI", "Up_E")
+				local passive = touch and find("SkillsUI", "UpHero1") or find("SkillsUI", "Up_E")
 				if shown(lit) then
 					bad("способности светятся до нажатия на шар")
 				end
@@ -11577,18 +11550,6 @@ if SCENARIO == "ui" then
 					press(part("Cancel"))
 					if shown(window) or not shown(lit) then
 						bad(cls .. ": «Отменить» не вернуло к подсвеченным способностям")
-					end
-				end
-				-- за пушкой значок пассивной спрятан: её круг светится над шаром, встал — вернулся
-				if touch then
-					localPlayer:SetAttribute("Gunner", 1)
-					local moved = find("SkillsUI", "UpHero1")
-					if not shown(moved) then
-						bad(cls .. ": за пушкой подсветка пассивной пропала")
-					end
-					localPlayer:SetAttribute("Gunner", nil)
-					if shown(moved) or not shown(passive) then
-						bad(cls .. ": встал из-за пушки, а подсветка пассивной не вернулась на значок")
 					end
 				end
 				-- новый ход сворачивает окно в шар, выбор не теряется

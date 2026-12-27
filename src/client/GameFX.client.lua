@@ -22,6 +22,7 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
@@ -495,16 +496,32 @@ local function flashScreen(color, from)
 	TweenService:Create(screenFlash, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 end
 
--- Левый край столбика умений телефона на этом экране: надпись встаёт левее
-local function skillsLeft()
-	local skills = playerGui:FindFirstChild("SkillsUI")
-	local slot = skills and skills:FindFirstChild("Slot_Q", true)
-	return slot and slot.AbsoluteSize.X > 0 and slot.AbsolutePosition.X + (skills.IgnoreGuiInset and 0 or GuiService:GetGuiInset().X) or nil
+-- Телефон: плашка под очками армий, в стиле ряда магазина: картинка решения, уровень и само решение
+local function phonePlate(holder, title, sub, color, icon)
+	holder.BackgroundColor3, holder.BackgroundTransparency, holder.BorderSizePixel = Color3.fromRGB(11, 15, 18), 0.4, 0
+	holder:SetAttribute("ThemeRole", "deco")
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = holder
+	local pic = Theme.picture(holder, "Icon", icon, 28, UDim2.new(0, 5, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
+	local out = { holder, pic }
+	for i, text in ipairs({ title, sub }) do
+		local l = Instance.new("TextLabel")
+		l.Name = i == 1 and "Title" or "Decision"
+		l.BackgroundTransparency = 1
+		l.Font, l.TextSize, l.Text = Enum.Font.GothamBold, i == 1 and 13 or 11, text
+		l.TextColor3 = i == 1 and color or Color3.fromRGB(236, 238, 240)
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.Position, l.Size = UDim2.fromOffset(38, not sub and 0 or i == 1 and 3 or 18), UDim2.new(1, -42, 0, not sub and 36 or i == 1 and 16 or 14)
+		l.Parent = holder
+		table.insert(out, l)
+	end
+	return out
 end
 
 -- Надпись по центру сверху: вылетает крупной, держится и тает. Она одна: новая убирает прежнюю (два уровня подряд)
 local dropBanner = nil
-local function banner(title, sub, color, hold, big)
+local function banner(title, sub, color, hold, big, icon)
 	if dropBanner then
 		dropBanner()
 	end
@@ -512,32 +529,32 @@ local function banner(title, sub, color, hold, big)
 	holder.BackgroundTransparency = 1
 	holder.Name = big and "ArmyUp" or "EnemyArmy"
 	holder.AnchorPoint = Vector2.new(0.5, 0) -- вылетает крупной и растёт вниз, не на верхнюю плашку
-	local x, top, w, h, from = UiFit.bannerPlace(gui, big, skillsLeft())
+	local x, top, w, h, from = UiFit.bannerPlace(gui, big)
 	holder.Position, holder.Size = UDim2.fromOffset(x, top), UDim2.fromOffset(w, h)
 	holder.Parent = gui
 	local scale = Instance.new("UIScale")
 	scale.Scale = from
 	scale.Parent = holder
-	-- на телефоне всё одной мелкой строкой, без вылета
-	local small = UiFit.compact(gui)
-	if small and big and sub then
-		title, sub = title .. " · " .. sub, nil
-	end
-	big = big and not small
-	local t = textLabel(title, UDim2.new(1, 0, big and 0.62 or 1, 0), color)
-	t.Position = UDim2.fromScale(0.5, big and 0.31 or 0.5)
-	t.Parent = holder
-	local s = nil
-	if sub and big then
-		s = textLabel(sub, UDim2.new(0.9, 0, 0.34, 0), Color3.fromRGB(255, 250, 235))
-		s.Font = Enum.Font.GothamBold
-		s.Position = UDim2.fromScale(0.5, 0.8)
-		s.Parent = holder
+	local parts = nil -- что тает в конце
+	if UiFit.compact(gui) then
+		parts = phonePlate(holder, title, sub, color, icon)
+	else
+		local t = textLabel(title, UDim2.new(1, 0, big and 0.62 or 1, 0), color)
+		t.Position = UDim2.fromScale(0.5, big and 0.31 or 0.5)
+		t.Parent = holder
+		parts = { t }
+		if sub and big then
+			local s = textLabel(sub, UDim2.new(0.9, 0, 0.34, 0), Color3.fromRGB(255, 250, 235))
+			s.Font = Enum.Font.GothamBold
+			s.Position = UDim2.fromScale(0.5, 0.8)
+			s.Parent = holder
+			parts[2] = s
+		end
 	end
 	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	-- в тот же миг приходит новость, и плашка хода под неё подрастает: надпись уступает место, а обратно не прыгает
 	local follow = RunService.RenderStepped:Connect(function()
-		local _, now = UiFit.bannerPlace(gui, big, skillsLeft())
+		local _, now = UiFit.bannerPlace(gui, big)
 		if holder.Parent and now > top then
 			top = now
 			holder.Position = UDim2.fromOffset(x, top)
@@ -555,8 +572,9 @@ local function banner(title, sub, color, hold, big)
 		-- dropBanner остаётся: новая надпись убирает и ту, что ещё тает (отчёт dot 387); у снятой надписи он безвреден
 		follow:Disconnect()
 		local info = TweenInfo.new(0.5)
-		for _, l in ipairs({ t, s }) do
-			TweenService:Create(l, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		for _, l in ipairs(parts) do
+			local goal = l:IsA("TextLabel") and { TextTransparency = 1, TextStrokeTransparency = 1 } or l:IsA("ImageLabel") and { ImageTransparency = 1 } or { BackgroundTransparency = 1 }
+			TweenService:Create(l, info, goal):Play()
 		end
 		Debris:AddItem(holder, 0.6)
 	end)
@@ -609,14 +627,14 @@ end
 local function optionName(level, pick)
 	local lv = Config.Army and Config.Army.levels and Config.Army.levels[level]
 	local opt = lv and lv.options and pick and lv.options[pick]
-	return opt and opt.name
+	return opt and opt.name, opt and opt.icon
 end
 
-local function celebrateArmy(level, pickName)
+local function celebrateArmy(level, pickName, pickIcon)
 	local small = UiFit.compact(gui)
 	flashScreen(Color3.fromRGB(255, 214, 110), small and 0.8 or 0.45)
 	-- без процента силы: проценты ilias отверг, а новых бойцов называет новость, когда они выйдут
-	banner(small and "Армия: " .. level .. " уровень" or "АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and (small and pickName or "Решение: " .. pickName), GOLD, 2.2, true)
+	banner(small and "Армия: " .. level .. " уровень" or "АРМИЯ · " .. level .. " УРОВЕНЬ", pickName and (small and pickName or "Решение: " .. pickName), GOLD, small and 4 or 2.2, true, pickIcon or "army")
 	playPing()
 	local chest = treasuryChest()
 	if chest then
@@ -636,7 +654,8 @@ end
 
 local function warnEnemyArmy(level)
 	flashScreen(Color3.fromRGB(200, 40, 30), 0.8)
-	banner("Армия врага: " .. level .. " уровень", nil, Color3.fromRGB(255, 110, 90), 1.8, false)
+	local small = UiFit.compact(gui)
+	banner(small and "Армия врага" or "Армия врага: " .. level .. " уровень", small and level .. " уровень" or nil, Color3.fromRGB(255, 110, 90), small and 3 or 1.8, false, "army")
 end
 
 local matchId, myLevel, enemyLevel = nil, nil, nil
@@ -670,7 +689,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	local a = s.army
 	if a and type(a.level) == "number" then
 		if myLevel and a.level > myLevel then
-			ownUntil = os.clock() + 2.6
+			ownUntil = os.clock() + (UiFit.compact(gui) and 4.4 or 2.6)
 			-- решение берём из строки выборов: таблица picks доходит не всегда, а свой голос в споре мог проиграть (отчёт dot 374)
 			local pick = type(a.pickLine) == "string" and tonumber(string.sub(a.pickLine, a.level - 1, a.level - 1)) or nil
 			celebrateArmy(a.level, optionName(a.level, pick))

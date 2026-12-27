@@ -500,14 +500,13 @@ local function placeRow()
 		openText.Position, openText.Size = UDim2.fromOffset(44, 0), UDim2.new(1, -48, 1, 0)
 	end
 	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
-	local side = phone and 18 or 30
-	local half = phone and 0.5 or 1 -- на телефоне две строки: реликвии и золото
+	local side = phone and 16 or 30 -- на телефоне две строки: реликвии и золото, у черты по 5 пикселей воздуха
 	goldIcon.Visible, goldCount.Visible, purseLine.Visible = phone, phone, phone
-	goldIcon.Position, goldIcon.Size = UDim2.new(0, 3, 0.73, 0), UDim2.fromOffset(18, 18)
-	goldCount.Position, goldCount.Size = UDim2.new(0, 21, 0.5, 0), UDim2.new(1, -23, 0.46, 0)
-	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 3 or 8, phone and 0.27 or 0.5, 0), UDim2.fromOffset(side, side)
-	local left = relicIcon.Position.X.Offset + side
-	relicCount.Position, relicCount.Size = UDim2.new(0, left, phone and 0.04 or 0, 0), UDim2.new(1, -left - 2, half, 0)
+	goldIcon.Position, goldIcon.Size = UDim2.new(0, 6, 1, -12), UDim2.fromOffset(side, side)
+	goldCount.Position, goldCount.Size = UDim2.new(0, 23, 1, -20), UDim2.new(1, -25, 0, 16)
+	relicIcon.Position, relicIcon.Size = phone and UDim2.fromOffset(6, 12) or UDim2.new(0, 8, 0.5, 0), UDim2.fromOffset(side, side)
+	local left = relicIcon.Position.X.Offset + side + (phone and 1 or 0)
+	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, phone and 4 or 0), phone and UDim2.new(1, -left - 2, 0, 16) or UDim2.new(1, -left - 2, 1, 0)
 	relicCount.TextSize = phone and 13 or 18
 	for i, s in ipairs(itemSlots) do
 		s.button.Visible = slots ~= nil

@@ -326,7 +326,7 @@ local function phoneStrip()
 	local c = UiFitCard.phoneTop(gui).card
 	-- на планшете верхняя плашка боя широкая: полоса под ней, а не на ней
 	local y = UiFitCard.compact(gui) and c.y or UiFitCard.headerBottom + 6
-	-- и правее мини-карты со значком пассивного (до 284): под новостью в две строки она доставала до карты
+	-- и правее мини-карты: под новостью в две строки она доставала до карты
 	local x = UiFitCard.compact(gui) and c.x or 292
 	return x + inset.X, y + inset.Y, c.w
 end
