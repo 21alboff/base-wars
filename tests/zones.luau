@@ -15,7 +15,7 @@ local function resume(co, ...)
 		end)
 	end
 end
-task = { spawn = function(f, ...) resume(coroutine.create(f), ...) end, defer = function(f, ...) later(0, f, ...) end, delay = later,
+task = { spawn = function(f, ...) resume(coroutine.create(f), ...) end, defer = function(f, ...) later(0, function(...) resume(coroutine.create(f), ...) end, ...) end, delay = later,
 	wait = function(t) return coroutine.yield(t or 0) end }
 TweenInfo = { new = function() return {} end }
 NumberSequence = { new = function(...) return { ... } end }
@@ -294,6 +294,25 @@ remove(pool)
 step(0.1)
 check(Fx.count() == 0, "лужа убрана, а вихрь остался")
 clean("лужа")
+
+-- 6а. Круг появился далеко от камеры: рисуем его, когда игрок подошёл; убранный до того не рисуем
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 600), CameraType = Enum.CameraType.Custom }
+local far, gone = circle(0, 0, 3.5, green, HAZARDS, "Hazard"), circle(20, 0, 3.5, green, HAZARDS, "Hazard")
+show(HAZARDS, far)
+show(HAZARDS, gone)
+step(3)
+check(far.LocalTransparencyModifier ~= 1, "далёкий круг нарисован раньше времени")
+remove(gone)
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
+step(1)
+check(far.LocalTransparencyModifier == 1, "игрок подошёл, а у круга нет подробной заливки")
+local drawn = 0
+for _, h in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
+	drawn += h.Name == "Hazard" and 1 or 0
+end
+check(drawn == 1, "кругов нарисовано " .. drawn .. " вместо 1")
+remove(far)
+clean("далёкий круг")
 
 -- 7. Арена: метка внутри арены, под картой рельефа нет
 t = part(TRIALS, "Telegraph", V(0.2, 20, 20), CFrame.new(0, 40.15, 1400) * DISC, Enum.PartType.Cylinder)

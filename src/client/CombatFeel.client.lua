@@ -1085,7 +1085,7 @@ end
 
 -- Опасности кэмпа (ветка режимов, workspace.CampHazards): лужи тьмы и безопасные круги обвала
 -- получают чёткий край и частицы, пока лежат; летающие сферы — огненный след и искры
-local function hazardCircle(part)
+local function hazardCircle(part, age)
 	local color = part.Color
 	local safe = color.G > color.R and color.G > color.B
 	local radius = strikeRadius(part, safe)
@@ -1095,7 +1095,7 @@ local function hazardCircle(part)
 	local edgeColor = color:Lerp(Color3.new(1, 1, 1), 0.1) -- белее нельзя: Neon и так светится, зелёный край выглядел белым
 	-- пока лужа не жжёт, край почти белый и дыма нет; с началом урона край темнеет и поднимается дым.
 	-- Деталь дошла до нас с задержкой сети, вычитаем её: показать урон раньше можно, позже нельзя.
-	local calm = safe and 0 or math.max(0, GRACE - player:GetNetworkPing())
+	local calm = safe and 0 or math.max(0, GRACE - age - player:GetNetworkPing())
 	local edge = outlineCircle(part.CFrame, radius, holder, calm > 0 and color:Lerp(Color3.new(1, 1, 1), 0.8) or edgeColor)
 	if onMap(part.Position.X, part.Position.Z) then
 		-- плоский круг сервера на склоне уходит под землю: заливаем по рельефу, как красную зону
@@ -1218,8 +1218,16 @@ local function onHazard(part)
 			return
 		end
 		-- сфера живёт весь бой, к ней могут подойти издалека, поэтому украшаем её на любом расстоянии
-		if part.Name == "Hazard" and nearCamera(part.Position) and part.Shape == Enum.PartType.Cylinder then
-			hazardCircle(part)
+		if part.Name == "Hazard" and part.Shape == Enum.PartType.Cylinder then
+			-- круг мог появиться далеко: пока он лежит, ждём, не подойдёт ли игрок
+			local born = os.clock()
+			while not nearCamera(part.Position) do
+				task.wait(0.5)
+				if not part.Parent then
+					return
+				end
+			end
+			hazardCircle(part, os.clock() - born) -- age: сколько лужа уже лежит, столько и прошло от её отсрочки
 		elseif part.Name == "HazardTile" then
 			for _, m in ipairs(marks) do
 				if m.kind == "circle" and coversTile(m, part) then
