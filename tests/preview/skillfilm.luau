@@ -413,7 +413,7 @@ for _, name in ipairs(all) do
 		__NOW = base + f / OUT / 2
 		local keep = f >= 0 and f % 2 == 0
 		print = keep and real or function() end
-		for i, q in ipairs(CUES[name]) do
+		for i, q in ipairs(CUES[name] or {}) do
 			if f >= 0 and not done[i] and clock >= q[1] then
 				done[i] = true
 				q[2]()

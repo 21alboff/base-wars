@@ -30,6 +30,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     code = attackfilm.script("Creep_Wolf", "skillfilm.luau")
     demos = open(os.path.join(attackfilm.ROOT, "tools/skillfilm/SkillDemos.lua"), encoding="utf8").read()
+    if os.environ.get("SCENE"):  # своя сцена, которой нет в игре
+        demos = demos.replace("\nreturn SkillDemos", "\n" + open(os.environ["SCENE"], encoding="utf8").read() + "\nreturn SkillDemos")
     cut = code.index('local LOOK = "')
     code = code[:cut] + '__MODULES["SkillDemos"] = function()\n%s\nend\nlocal ONLY, ASPECT, FILM_FPS = "%s", %f, %d\n' % (demos, only, w / h, fps) + code[cut:]
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8") as f:
@@ -52,8 +54,9 @@ def main():
     dirs = ":".join(os.path.join(models, d) for d in ("creeps", "bones", "weapons"))
     subprocess.run(["node", os.path.join(HERE, "skilldemos.mjs"), out, only, str(fps), size], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, MODELS=dirs, DUMP=stage))
     subprocess.run(["node", os.path.join(HERE, "skillfilm.mjs"), dump, models, heroes, tex, out, size], check=True)
-    os.remove(dump)
-    os.remove(stage)
+    if not os.environ.get("KEEP"):
+        os.remove(dump)
+        os.remove(stage)
 
 
 if __name__ == "__main__":

@@ -99,7 +99,7 @@ function stagePart(f){for(const p of f.parts){const L=BN[p.s];if(!L)continue;con
 let giants=[],GI=null;const LOOP=n=>/^(Walk|Idle|Run|Beam|Drain)$/.test(n);
 if(GIANT){const g=await load('/giant.glb');GI={g:g.scene,mix:new T.AnimationMixer(g.scene),a:{}};const ARU=g.animations.some(a=>a.name=='Form');GI.aru=ARU;GI.s=ARU?11/12:13/12;GI.ring=g.scene.getObjectByName('Ring');g.scene.scale.setScalar(GI.s);g.scene.rotation.y=Math.PI/2;
  g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const M=o.material;if(ARU){if(M.name=='Gold'||M.name=='Bronze'){M.metalness=.35;M.emissive.copy(M.color);M.emissiveIntensity=.18;return}if(M.name=='Rune'||M.name=='Eyes'||M.name=='Core'){M.emissiveIntensity=M.name=='Core'?1.2:2.2;return}M.metalness=0;M.roughness=.42;M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat au=smoothstep(.0,.12,diffuseColor.r-diffuseColor.b);totalEmissiveRadiance+=(1.-au)*(diffuseColor.rgb*(.4+1.5*smoothstep(.12,.6,diffuseColor.r))+vec3(.015,.005,.03));')};return}M.metalness=0;M.roughness=.8;M.side=T.DoubleSide;M.color.set(0xeef3ff);
-  M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat vi=clamp((min(diffuseColor.r,diffuseColor.b)-diffuseColor.g)*4.,0.,1.)*step(.35,diffuseColor.b);totalEmissiveRadiance+=diffuseColor.rgb*vi*.55;')}});
+  M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat vi=clamp((min(diffuseColor.r,diffuseColor.b)-diffuseColor.g)*4.,0.,1.)*step(.35,diffuseColor.b);${process.env.EFFECTS ? 'vec3 vc=vec3(' + ({ a: '1.9,.62,.12', b: '.15,1.7,.72', c: '1.1,.35,1.9' })[process.env.STYLE] + ')*diffuseColor.b;diffuseColor.rgb=mix(diffuseColor.rgb,vc*.5,vi);totalEmissiveRadiance+=vc*vi*1.1;' : 'totalEmissiveRadiance+=diffuseColor.rgb*vi*.55;'}')}});
  for(const c of g.animations){const a=GI.mix.clipAction(c);a.setLoop(LOOP(c.name)?T.LoopRepeat:T.LoopOnce);a.clampWhenFinished=true;a.play();a.setEffectiveWeight(0);GI.a[c.name]=a}
  GI.l=new T.PointLight(0xb050ff,0,16,1.6);S.add(g.scene,GI.l)}
 let ticks=0;function giant(){if(!GI)return;ticks++;GI.g.visible=giants.length>0;GI.l.intensity=0;if(!giants.length)return;for(const n in GI.a){GI.a[n].enabled=true;GI.a[n].paused=true;GI.a[n].setEffectiveWeight(0)}
@@ -109,7 +109,9 @@ let ticks=0;function giant(){if(!GI)return;ticks++;GI.g.visible=giants.length>0;
 const flat=document.createElement('canvas');flat.width=W;flat.height=H;const g2=flat.getContext('2d');
 let labels=[];function caption(){g2.drawImage(r.domElement,0,0);const k=W/341;for(const w of labels){const p=V(...v(w[1])).project(cam),t=w.slice(5).join(' ');g2.globalAlpha=+w[4];g2.font='900 '+Math.round(16*k*w[2])+'px Montserrat,"DejaVu Sans",sans-serif';g2.textAlign='center';g2.textBaseline='middle';g2.lineJoin='round';g2.lineWidth=4*k;g2.strokeStyle='#14121c';const m=g2.measureText(t).width/2+5*k,x=Math.min(W-m,Math.max(m,(p.x+1)/2*W)),y=Math.max(14*k,(1-p.y)/2*H);g2.strokeText(t,x,y);g2.fillStyle='rgb('+w[3]+')';g2.fillText(t,x,y)}g2.globalAlpha=1;return flat.toDataURL('image/jpeg',.93)}
 window.shoot=(p,a,k,zoom,lift,side=0,up=0,dx=0)=>{p=[p[0]+dx,p[1],p[2]];a=[a[0]+dx,a[1],a[2]];a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
+${process.env.EFFECTS ? "const STYLE='" + process.env.STYLE + "';" + readFileSync(process.env.EFFECTS, "utf8") : ""}
 window.ready=true;`);
+if (process.env.EFFECTS) swap("hero(cls);giant();stagePart(extra);", "hero(cls);giant();stagePart(extra);if(extra.t!==undefined)eff(extra.t);");
 swap("hero(cls);", "hero(cls,body);");
 const shapes = {};
 for (const m of readFileSync(join(root, "src/shared/WeaponShapes.lua"), "utf8").matchAll(/\["(\w+)"\] = \{ size = \{([^}]+)\}, center = \{([^}]+)\}/g)) shapes[m[1]] = { size: m[2].split(",").map(Number), center: m[3].split(",").map(Number) };
@@ -118,7 +120,7 @@ for (const f of JSON.parse(readFileSync(dump + ".json", "utf8"))) (stage[f.id] ?
 const bones = [...new Set(Object.values(stage).flat().flatMap((f) => f.parts.map((p) => p.s)).filter((n) => n.startsWith("Necro_")))];
 page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)},GIANT=${/^GIANT /m.test(readFileSync(dump, "utf8"))};`) + "</script>";
 
-const files = (u) => u === "/giant.glb" ? process.env.GIANT : u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
+const files = (u) => u.startsWith("/vfx/") ? join(process.env.VFX_TEX, u.slice(5)) : u === "/giant.glb" ? process.env.GIANT : u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
   : u.startsWith("/fx/") ? join(models, u) : u.startsWith("/map/") ? join(models, u) : u.startsWith("/hero/") ? join(heroes, u.slice(6))
   : u.startsWith("/model/") ? ["bones", "weapons", "creeps"].map((d) => join(models, d, u.slice(7), "model.glb")).find(existsSync) || "" : join(tex, u.slice(5));
 const server = createServer((q, s) => {
@@ -151,9 +153,9 @@ for (const c of clips) {
   await tab.evaluate((h) => window.herd(h), c.frames[0].filter((l) => l.startsWith("A ")).map((l) => l.split(" ").slice(1, 3)));
   mkdirSync(join(out, c.name), { recursive: true });
   const t0 = Date.now();
-  for (let i = 0; i < c.frames.length; i += every) {
-    const f = stage[c.name][Math.min(i, stage[c.name].length - 1)];
-    const url = await tab.evaluate(([f, k, e, p, a, at, ...lens]) => { shoot(p, a, at, ...lens); return draw(f, k, e); }, [c.frames[i], cls, { parts: f.parts.filter((p) => p.s.startsWith("Necro_")) }, ...c.view, i / c.frames.length, ...frame(c.name)]);
+  for (let i = +(process.env.FROM || 0); i < Math.min(c.frames.length, +(process.env.TO || 1e9)); i += every) {
+    const st = stage[c.name] ?? [{ parts: [] }], f = st[Math.min(i, st.length - 1)];
+    const url = await tab.evaluate(([f, k, e, p, a, at, ...lens]) => { if (e.t !== undefined) eye(e.t); else shoot(p, a, at, ...lens); return draw(f, k, e); }, [c.frames[i], cls, { parts: f.parts.filter((p) => p.s.startsWith("Necro_")), t: process.env.EFFECTS ? i / +process.env.FPS : undefined }, ...c.view, i / c.frames.length, ...frame(c.name)]);
     writeFileSync(join(out, c.name, String(i).padStart(3, "0") + ".jpg"), Buffer.from(url.split(",")[1], "base64"));
   }
   console.log(c.name, c.frames.length, "кадров,", ((Date.now() - t0) / 1000).toFixed(0), "с");
