@@ -417,9 +417,18 @@ local run = nil -- { level, name, endsAt, tip, limit, intro }
 local inside = false
 -- Пока камера ведёт выход босса (атрибут BossIntro ставит TrialBoss), окна Арены спрятаны
 local function applyShown()
-	gui.Enabled = inside and not player:GetAttribute("BossIntro")
+	gui.Enabled = inside and not player:GetAttribute("BossIntro") and not player:GetAttribute("MatchSide") -- в матче окон Арены нет
 end
 player:GetAttributeChangedSignal("BossIntro"):Connect(applyShown)
+player:GetAttributeChangedSignal("MatchSide"):Connect(applyShown)
+-- Вошёл или вышел, а сводка сервера так и не пришла: просим ещё раз, иначе нет панели и кнопки выхода (отчёт dot 359)
+player:GetAttributeChangedSignal("InTrials"):Connect(function()
+	task.delay(1.5, function()
+		if inside ~= (player:GetAttribute("InTrials") == true) then
+			RequestEvent:FireServer("state")
+		end
+	end)
+end)
 local resultToken = nil
 local tipToken = nil
 

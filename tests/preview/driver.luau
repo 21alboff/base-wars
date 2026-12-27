@@ -5424,6 +5424,22 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				A:SetAttribute("MatchSide", 1)
 				deliver()
 				check("матч во время показа: окно героя вернулось, открытое игроком закрыто", pg.HeroCombat.Enabled and not pg.Stats.Enabled)
+				check("в матче окон Арены нет", not pg.TrialUI.Enabled)
+				local asked, req = 0, RS:FindFirstChild("TrialRemotes").Request
+				rawset(req, "FireServer", function(_, what)
+					asked += what == "state" and 1 or 0
+				end)
+				State.OnClientEvent:__fire({ inside = false })
+				A:SetAttribute("InTrials", nil)
+				clock += 2
+				runDue()
+				local calm = asked
+				A:SetAttribute("InTrials", true) -- вошёл, а сводка потерялась: окно просит её снова
+				clock += 2
+				runDue()
+				A:SetAttribute("InTrials", nil)
+				check(string.format("сводка не дошла: просим ещё раз (%d, без нужды %d)", asked, calm), calm == 0 and asked == 1)
+				rawset(req, "FireServer", nil)
 				check("матч во время показа: камера свободна", workspace.CurrentCamera.CameraType == Enum.CameraType.Custom and A:GetAttribute("BossIntro") == nil)
 			end
 		end
