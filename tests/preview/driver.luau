@@ -10706,7 +10706,14 @@ if SCENARIO == "ui" then
 				pass(40)
 				step("strong", "camp3")
 				hrp.Position = Vector3.new(cx, 3, cz) -- стоит у пустых волков, до голема 42 стада
-				pass(30)
+				say("pause") -- ворота закрыты: стрелки в лес нет, срок шага стоит
+				step("strong", false)
+				pass(40)
+				step("strong", false)
+				say("battle")
+				pass(20)
+				step("strong", "camp3")
+				pass(10)
 				step("regrow")
 				atCannon("урок, голем по силам, но не пошёл")
 				localPlayer:SetAttribute("Gunner", 1)
