@@ -488,9 +488,9 @@ local function useSlot(slot, input)
 		return -- пассивное, работает само
 	end
 	local _, r = slotInfo(slot)
-	local waiting = workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil
+	local waiting = player:GetAttribute("ArenaWait") or workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil
 	if r <= 0 or (waiting and player:GetAttribute("MatchSide") ~= nil) then
-		return -- заставка и фаза выбора класса: способности ждут начала боя
+		return -- поле боя строится, заставка и фаза выбора класса: способности ждут начала боя
 	end
 	SkillEvent:FireServer("use", slot, aimPoint(input))
 end
