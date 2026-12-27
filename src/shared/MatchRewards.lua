@@ -257,6 +257,22 @@ function MatchRewards.nextPaid(data)
 	return nil
 end
 
+-- На какой карточке инвентаря лежит следующая платная награда: { slot, id, … } из Collection и сама награда.
+-- race — раса игрока, как её берёт сервер в claim: от неё зависит, чьё знамя достанется
+function MatchRewards.nextCard(data, race)
+	local item = MatchRewards.nextPaid(data)
+	if not item then
+		return nil
+	end
+	local banner = item.kind == "banners" and bannerRace(data, race)
+	for _, c in ipairs(MatchRewards.Collection) do
+		if banner and c.slot == "banner" and c.id == banner or c.track == item.id then
+			return c, item
+		end
+	end
+	return nil
+end
+
 -- Ближайшая бесплатная награда, которая ещё впереди
 function MatchRewards.nextFree(data)
 	for _, item in ipairs(MatchRewards.Track) do
