@@ -359,7 +359,7 @@ do
 	print("показ робота: " .. table.concat(order, " ") .. string.format(", прокатился на %.1f оборота", rolled / 360))
 end
 
--- Выход могильщика: под песком, пока «идёт», сценка 1:1 со временем, свет держится за кости и не вылезает раньше рук
+-- Выход могильщика: бредёт из темноты за воротами шагом клипа, сценка 1:1 со временем, фонарь разгорается в глубине хода
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
 	local style, act, T = Styles.gravedigger, Acts.Looks.gravedigger, Bosses.Own[2]
@@ -373,7 +373,7 @@ do
 	end, after = function(_, f)
 		f()
 	end, puffs = function(o)
-		check(o.at.X == o.at.X and o.at.Magnitude < 40, "пыль далеко")
+		check(o.at.X == o.at.X and o.at.Magnitude < 80, "пыль далеко")
 		drawn.puffs += 1
 	end, chunks = function(o)
 		check(o.center.X == o.center.X and o.center.Magnitude < 40, "комья далеко")
@@ -389,31 +389,41 @@ do
 	local holder = Instance.new("Model")
 	local pup = { actor = Clips.actor("gravedigger", bones), height = 5.5, holder = holder, ground = CFrame.new(), away = 0 }
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
-	local taped, high = 0, 0
+	local taped, high, last, jumps, glowed, slid = 0, 0, nil, 0, nil, 0
 	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
 		local t = T.walk[1] + f / 60
 		__NOW = t
 		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
-		check(Bosses.walk(rig, a) == 0, "могильщик не ходит от ворот")
+		local away = Bosses.walk(rig, a)
+		local speed = last and (last - away) * 60 or 0
+		check(speed > -1e-6, "пятится")
+		if speed > 7 then -- только на склейке планов
+			jumps += 1
+			check(math.abs(t - T.walk[1] - act.entry[2][1]) < 0.05, string.format("скачок не на склейке: %.2f с", t - T.walk[1]))
+		elseif a < 0.9 and f > 1 then
+			slid = math.max(slid, math.abs(speed / style.pace - 1.07))
+		end
+		last, pup.away, pup.ground = away, away, CFrame.new(0, 0, away)
 		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
-		Puppet.step(pup, style, { a = a, speed = 0, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }, function() end)
+		Puppet.step(pup, style, { a = a, speed = speed, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }, function() end)
 		if not seen[pup.shown] then
 			seen[pup.shown] = true
 			table.insert(order, pup.shown)
 		end
 		local kit, clip = pup.kit, t - T.act[1]
-		if clip > 0.05 and clip < 11.1 then
+		if clip > 0.05 and clip < 4.9 then
 			check(math.abs(pup.shownAt - clip) < 0.03, string.format("клип сбился на %.2f с: %.2f", clip, pup.shownAt))
 		end
 		if not kit then
 			check(f == 0, "нет света")
 			continue
-		elseif clip < 0 then
-			check(kit.lamp.CFrame.Y < 0 and kit.light.Brightness == 0 and kit.eyes[1].Transparency == 1, "свет до выхода")
+		elseif f <= 2 then
+			check(kit.light.Brightness < 0.1 and kit.eyes[1].Transparency > 0.9, "свет до выхода")
 		end
-		if clip > 3 then
+		glowed = glowed or kit.light.Brightness > 0.5 and away
+		if away < 49 then
 			check(kit.lamp.CFrame.Y > 0 and kit.light.Brightness > 0.5, string.format("фонарь не горит на %.2f с", clip))
-			check(kit.lamp.CFrame.Position.Magnitude < 12, "фонарь улетел")
+			check((kit.lamp.CFrame.Position - pup.ground.Position).Magnitude < 12, "фонарь улетел")
 		end
 		taped += kit.tape.Transparency == 0 and 1 / 60 or 0
 		if kit.tape.Transparency == 0 then
@@ -421,9 +431,13 @@ do
 		end
 		high = math.max(high, kit.flame.CFrame.Y)
 	end
-	check(table.concat(order, " ") == "GraveRise Idle RaiseBones", "порядок показа: " .. table.concat(order, " "))
+	check(jumps == 1 and slid < 0.02 and last == 0, string.format("шаг: склеек %d, скольжение %.2f, остаток %.1f", jumps, slid, last))
+	check(glowed and glowed > 49, "огонёк загорелся не в глубине хода")
+	local want = Bosses.timing(true, 2)
+	check(want.gate[2] <= want.walk[1], "створки ещё закрыты, а он уже идёт")
+	check(table.concat(order, " ") == "Idle Walk GraveMeasure Idle RaiseBones" or table.concat(order, " ") == "Idle Walk GraveMeasure RaiseBones", "порядок показа: " .. table.concat(order, " "))
 	check(math.abs(taped - 1.36) < 0.1 and high > 9 and high < 10.5, string.format("лента %.2f с, свеча на %.1f", taped, high))
-	check(drawn.chunks >= 12 and drawn.puffs > 20, "земля не летит")
+	check(drawn.chunks >= 6 and drawn.puffs > 20, "земля не летит")
 	check(pup.shown == style.idle, "к бою не вернулся в стойку")
 	print("показ могильщика: " .. table.concat(order, " "))
 

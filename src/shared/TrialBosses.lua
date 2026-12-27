@@ -51,7 +51,8 @@ local function score(level, music, bpm, walk, title, stop, steps, shout, loop)
 	TrialBosses.Own[level] = own
 end
 score(1, "BossWolf", 120, 6, 16, 24, {}, 26, 28) -- вестерн
-score(2, "BossGrave", 75, 1, 12, 16, {}, 18, 20) -- могильщик: похоронный марш, первая доля он ещё под песком
+score(2, "BossGrave", 75, 8.75, 12, 16, {}, 18, 20) -- могильщик: похоронный марш, под него он бредёт из ворот с фонарём
+TrialBosses.Own[2].gate = { 4.4, 6.2 } -- створки скрипят ещё под слова глашатая и встают на первом ударе колокола
 score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
 -- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f
 score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
@@ -144,15 +145,17 @@ end
 
 -- Боссы, чьи движения сняты клипами (BossClips на клиенте), а не считаются позами: тело здесь всегда стоит прямо, кости
 -- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь;
--- digs — выходит не из ворот, а из-под песка на своём месте: ворота закрыты, на арене ночь (атрибут игрока ArenaDark)
+-- night — на арене ночь от первой секунды показа до конца боя (атрибут игрока ArenaDark);
+-- creep — бредёт из глубины хода одним ровным шагом (стадов в секунду), из темноты за воротами. from — откуда, cut — доля
+-- выхода, на которой меняется план: на склейке он сразу ближе, поэтому не бежит; level — чьё время показа
 local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
 	robot = { model = "Boss_Robot" },
-	gravedigger = { model = "Boss_Gravedigger", digs = true },
+	gravedigger = { model = "Boss_Gravedigger", night = true, creep = { level = 2, pace = 6, from = 54, cut = 3.2 / 7 } },
 	city = { model = "Boss_City" },
 }
-function TrialBosses.digs(look)
-	return CLIPS[look] ~= nil and CLIPS[look].digs == true
+function TrialBosses.night(look)
+	return CLIPS[look] ~= nil and CLIPS[look].night == true
 end
 function TrialBosses.byClips(look)
 	return CLIPS[look] ~= nil
@@ -173,11 +176,23 @@ function TrialBosses.rush(a)
 	return rushed(a) / rushed(1)
 end
 
+-- Сколько стадов осталось тому, кто бредёт (creep): time — длина выхода; последние 6 сотых он встаёт
+local STOP = 0.06
+local function crept(creep, a, time)
+	if a >= 1 then
+		return 0
+	elseif a < creep.cut then
+		return creep.from - creep.pace * time * a
+	end
+	return creep.pace * time * (a < 1 - STOP and 1 - STOP * 0.6 - a or STOP * 0.4 * ((1 - a) / STOP) ^ 2.5)
+end
+
 -- Выход из ворот, доля пути a от 0 до 1: сколько стадов осталось до места, фаза и размах шага
 function TrialBosses.walk(rig, a)
 	local clips = CLIPS[rig.look]
-	if clips and clips.digs then
-		return 0, 0, 0, 0
+	if clips and clips.creep then -- шаги и пыль даёт клип
+		local own = TrialBosses.Own[clips.creep.level]
+		return crept(clips.creep, a, own.walk[2] - own.walk[1]), 0, 0, 0
 	end
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
 	if not TrialBosses.isGiant(rig.look) or clips and clips.runs then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт
