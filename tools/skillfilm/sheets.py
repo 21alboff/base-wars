@@ -6,7 +6,7 @@
 Номера хранит tools/skillfilm/films.json: лист с тем же содержимым второй раз не загружается. После загрузки нужен
 python3 tools/textures/embed_ids.py.
 """
-import glob, hashlib, json, os, sys
+import glob, hashlib, json, os, re, sys
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
@@ -65,12 +65,16 @@ def main():
             with open(rec, "w") as f:
                 json.dump(ids, f, indent=1, sort_keys=True)
             print(name, asset, state)
-    with open(os.path.join(ROOT, "src", "shared", "SkillFilms.lua"), "w", encoding="utf8") as f:
+    lua = os.path.join(ROOT, "src", "shared", "SkillFilms.lua")
+    lines = dict(re.findall(r'^\t\t\["([^"]+)"\] = (\{.*\}),$', open(lua, encoding="utf8").read(), re.M))  # переснятые заменим, остальные останутся
+    for name, (n, paths) in made.items():
+        lines[name] = "{ n = %d, ids = { %s } }" % (n, ", ".join("%d" % ids[os.path.basename(p)[:-4]]["id"] for p in paths))
+    with open(lua, "w", encoding="utf8") as f:
         f.write('-- ModuleScript "SkillFilms" -> ReplicatedStorage.Shared\n-- Показы способностей для окна прокачки: листы кадров, играет их src/client/SkillFilm.lua.\n'
                 "-- Файл пишет tools/skillfilm/sheets.py, руками не править. n — кадров в показе, ids — листы по порядку.\n"
                 "return {\n\tfps = %d, w = %d, h = %d, cols = %d, rows = %d,\n\tfilms = {\n" % (FPS, W, H, COLS, ROWS))
-        for name, (n, paths) in sorted(made.items()):
-            f.write('\t\t["%s"] = { n = %d, ids = { %s } },\n' % (name, n, ", ".join("%d" % ids[os.path.basename(p)[:-4]]["id"] for p in paths)))
+        for name, line in sorted(lines.items()):
+            f.write('\t\t["%s"] = %s,\n' % (name, line))
         f.write("\t},\n}\n")
 
 
