@@ -394,6 +394,30 @@ do
 	check(stands == 1, "Последний рубеж срабатывает до падения")
 end
 
+-- Кнопка «Укрепить башню» видна с любой стороны каждой башни, хотя земля вокруг неровная; у обеих сторон одинаково
+do
+	local Geo = require("../src/shared/MapGeo").new(Config)
+	local m = newMatch()
+	local HERO, SPARE = 3, 0.5 -- середина героя над землёй; рельеф Roblox расходится с расчётным
+	local worst = { 0, 0 }
+	for side = 1, 2 do
+		for lane = 1, 3 do
+			for i, t in ipairs(m.towers[side][lane]) do
+				local base = t.isGateTower and Config.Map.BaseHeight or Geo.heightAt(t.x, t.z)
+				local far = 0
+				for a = 0, 350, 10 do
+					local x, z = t.x + 10 * math.cos(math.rad(a)), t.z + 10 * math.sin(math.rad(a))
+					local up = base + t.size[2] / 2 - Geo.walkHeight(x, z) - HERO
+					far = math.max(far, math.sqrt(100 + up * up))
+				end
+				worst[side] = math.max(worst[side], far)
+				check(far + SPARE <= LD.fortify.reach, string.format("башня %d.%d.%d: до кнопки «Укрепить» %.1f стада", side, lane, i, far))
+			end
+		end
+	end
+	check(math.abs(worst[1] - worst[2]) < 0.1, string.format("кнопка «Укрепить»: у сторон разное расстояние, %.1f и %.1f", worst[1], worst[2]))
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else

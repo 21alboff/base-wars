@@ -367,7 +367,7 @@ function LaneDefense.setup(m, parent, d)
 					p.ActionText = "Укрепить башню"
 					p.ObjectText = "Башня"
 					p.HoldDuration = LD().fortify.hold
-					p.MaxActivationDistance = 14
+					p.MaxActivationDistance = LD().fortify.reach
 					p.RequiresLineOfSight = false
 					p:SetAttribute("Side", side)
 					p:SetAttribute("TowerId", id)
