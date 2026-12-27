@@ -3369,13 +3369,82 @@ if SCENARIO == "lobby" then
 			workspace:SetAttribute("GatesLocked", nil)
 		end
 		do
-			-- правило ilias: золото принимает только сундук казны на своей базе
-			local side = A:GetAttribute("MatchSide")
-			local t = Heroes.treasuryPosition(side)
-			local near = Heroes.depositRate(side, t + Vector3.new(3, 0, 0))
-			local ownHalf, where = Heroes.depositRate(side, Vector3.new(side == 1 and -60 or 60, t.Y, 0))
-			check("у сундука казны золото сдаётся", near > 0)
-			check("на своей половине карты вдали от казны сдать нельзя", ownHalf == 0 and where == "away")
+			-- золото уходит в казну само на своей базе, вдали от сундука тоже, а на поле нет (решение ilias 27.12.2026)
+			local hb = game:GetService("RunService").Heartbeat
+			local side, was, onDeposit, gave = A:GetAttribute("MatchSide"), root.CFrame, Heroes.onDeposit, 0
+			local Map = require("Config").Map
+			local dir = side == 1 and 1 or -1
+			Heroes.onDeposit = function(_, s, n)
+				gave += s == side and n or 0
+			end
+			A:SetAttribute("Pocket", 30)
+			root.CFrame = CFrame.new(-dir * 60, root.Position.Y, 0)
+			hb:__fire(0.5)
+			check("на своей половине карты вне базы золото остаётся в кармане", gave == 0 and A:GetAttribute("Pocket") == 30 and A:GetAttribute("Depositing") == nil)
+			root.CFrame = CFrame.new(dir * (Map.CastleX - 60), root.Position.Y, 0)
+			hb:__fire(0.5)
+			check("в чужом замке золото не сдаётся", gave == 0)
+			root.CFrame = CFrame.new(-dir * (Map.CastleX - Map.CastleApothem + 6), root.Position.Y, 0)
+			hb:__fire(0.25)
+			check("у ворот своей базы золото пошло в казну само (" .. gave .. ")", gave > 0 and A:GetAttribute("Depositing") == "near" and A:GetAttribute("AtBase") == true)
+			for _ = 1, 8 do
+				hb:__fire(0.25)
+			end
+			check("карман сдан целиком и ровно один раз (" .. gave .. ")", gave == 30 and A:GetAttribute("Pocket") == 0 and A:GetAttribute("Depositing") == nil)
+			-- погиб с золотом: половина падает, остаток дома уходит в казну
+			A:SetAttribute("Pocket", 20)
+			Heroes.dropPocket(A, Vector3.new(0, root.Position.Y, 0))
+			local left = A:GetAttribute("Pocket")
+			for _ = 1, 8 do
+				hb:__fire(0.25)
+			end
+			check("после гибели половина золота выпала, остаток сдан дома", left == 10 and gave == 40 and A:GetAttribute("Pocket") == 0)
+			-- список покупок: отметил вдали, у гоблина купилось само. Часы двигаем только для сервера героя: ход матча они не сдвигают
+			local realClock, later = os.clock, 0
+			os.clock = function()
+				return realClock() + later
+			end
+			local cls, items = A:GetAttribute("HeroClass"), {}
+			for _, it in ipairs(require("Config").Goblin.items) do
+				if it.class == cls then
+					table.insert(items, it)
+				end
+			end
+			A:SetAttribute("Shards", 0)
+			root.CFrame = CFrame.new(0, root.Position.Y, 0)
+			check("предмет отмечен вдали от лавки", Heroes.wish(A, items[3].id) == nil and Heroes.wish(A, items[1].id) == nil
+				and A:GetAttribute("Wish") == items[3].id .. "," .. items[1].id)
+			check("чужой и неизвестный товар в список не берут", Heroes.wish(A, "horn") ~= nil)
+			A:SetAttribute("Shards", items[1].price)
+			hb:__fire(1)
+			later += 1
+			hb:__fire(1)
+			check("вдали от гоблина само не купилось", A:GetAttribute("Item_" .. items[1].id) == nil and A:GetAttribute("Shards") == items[1].price)
+			root.CFrame = CFrame.new(Heroes.goblinPosition(side) + Vector3.new(3, 2, 0))
+			later += 1
+			hb:__fire(1)
+			check("у гоблина куплено то, на что хватило", A:GetAttribute("Item_" .. items[1].id) == true and A:GetAttribute("Shards") == 0 and A:GetAttribute("Wish") == items[3].id)
+			A:SetAttribute("Shards", items[3].price)
+			later += 1
+			hb:__fire(1)
+			check("набралось на второй, список пуст", A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Wish") == nil)
+			check("купленное снова не отметить", Heroes.wish(A, items[1].id) ~= nil)
+			check("повторное нажатие снимает отметку", Heroes.wish(A, items[2].id) == nil and Heroes.wish(A, items[2].id) == nil and A:GetAttribute("Wish") == nil)
+			for i = 2, 6 do
+				if i ~= 3 then
+					Heroes.wish(A, items[i].id)
+				end
+			end
+			check("в списке не больше вещей, чем свободных мест", #string.split(A:GetAttribute("Wish"), ",") == require("Config").Goblin.maxItems - 2)
+			Heroes.onDeposit = onDeposit
+			A:SetAttribute("AtBase", nil)
+			A:SetAttribute("Pocket", 0) -- выпавшую половину герой подобрал, проходя мимо
+			A:SetAttribute("Wish", nil)
+			A:SetAttribute("Item_" .. items[1].id, nil)
+			A:SetAttribute("Item_" .. items[3].id, nil)
+			Heroes.applyStats(A)
+			os.clock = realClock
+			root.CFrame = was
 		end
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
@@ -9900,7 +9969,7 @@ if SCENARIO == "ui" then
 			local shop = find("ShopUI", "Shop")
 			if shown(shop) then
 				local buy = find("ShopUI", "Row_potion"):FindFirstChild("Buy")
-				if not string.find(buy.Text, "Цена") and not string.find(buy.Text, "Полно") then
+				if not string.find(buy.Text, "В список") and not string.find(buy.Text, "Полно") then
 					bad("вдали от гоблина лавка предлагает купить: " .. buy.Text)
 				end
 				b.Activated:__fire()
@@ -9942,7 +10011,7 @@ if SCENARIO == "ui" then
 					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 				beat:__fire(0)
 			end
-			for _, text in ipairs({ "Низ: ваши ворота открыты! Защищайте Цитадель.", "Враг: Вольное Братство. Бейте зверей в лагерях и несите золото в казну у алтаря." }) do
+			for _, text in ipairs({ "Низ: ваши ворота открыты! Защищайте Цитадель.", "Враг: Вольное Братство. Бейте зверей в лагерях, с золотом возвращайтесь на базу." }) do
 				ahead += 20
 				send("battle", text)
 				if shown(find("BattleUI", "Header")) or not shown(circle) or circle:FindFirstChild("Number").Text ~= "12" then
@@ -10052,7 +10121,7 @@ if SCENARIO == "ui" then
 					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
 					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
-					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях и несите золото в казну у алтаря.")
+					table.insert(long, "Враг: " .. Races.get(race).name .. ". Бейте зверей в лагерях, с золотом возвращайтесь на базу.")
 				end
 				for lv, level in pairs(Cfg.Army.levels) do
 					for _, opt in pairs(level.options or {}) do
@@ -10286,19 +10355,6 @@ if SCENARIO == "ui" then
 			if (middle(find("SkillsUI", "Health")) - hub).Magnitude > 1 then
 				bad("дуга здоровья не вокруг «Удара»")
 			end
-			do -- «В казну» отдельно от способностей, внизу по центру (просьба ilias), ни на что не ложится
-				local f, at, size = Instance.new("Frame"), UiFitRules.depositButton()
-				local c = Instance.new("UICorner")
-				c.CornerRadius, c.Parent = UDim.new(0.5, 0), f
-				f.Position, f.Size, f.Parent = at, UDim2.fromOffset(size, size), zoneGui
-				inside(f, "«В казну»")
-				for _, p in ipairs(hud) do
-					if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then -- у пушки казны нет
-						apart({ { f, "«В казну»" }, p })
-					end
-				end
-				f:Destroy()
-			end
 			-- герой посередине экрана открыт: умения правее середины
 			if qx < sz[1] / 2 + 20 then
 				bad(string.format("умения близко к середине экрана, где герой (x %d)", qx))
@@ -10471,7 +10527,7 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("TutorialDone", false)
 			localPlayer:SetAttribute("MatchSide", 1)
 			State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
-				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "Передышка. Сдайте золото в казну",
+				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "Передышка. Золото само уходит в казну",
 				myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 120 } })
 			local was = localPlayer.Character
 			local hero, hrp = Instance.new("Model"), Instance.new("Part")
@@ -10901,7 +10957,14 @@ if SCENARIO == "ui" then
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
 			localPlayer:SetAttribute("Pocket", 0)
 			step("shop", "goblin")
-			pressPrompt("GoblinShop")
+			if touch then -- отмеченное в лавке купилось само
+				localPlayer:SetAttribute("AtBase", true)
+				localPlayer:SetAttribute("Shards", 0)
+				localPlayer:SetAttribute("AtBase", nil)
+				localPlayer:SetAttribute("Shards", 1)
+			else
+				pressPrompt("GoblinShop")
+			end
 			step("grow", "camp2")
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 1)
@@ -11138,6 +11201,13 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 5)
 			pass(40)
 			says("уровень армии", "treasury")
+			localPlayer:SetAttribute("AtBase", true) -- уже на базе: золото уходит само, звать некуда
+			rs.RenderStepped:__fire(1 / 30)
+			if shown(banner) or pointer.Enabled then
+				bad("герой на базе, а его всё ещё зовут отнести золото")
+			end
+			localPlayer:SetAttribute("AtBase", nil)
+			rs.RenderStepped:__fire(1 / 30)
 			do -- окно способностей открыто: полоса легла бы на его заголовок
 				local window = find("SkillsModal", "Upgrade")
 				local was, size = window.Visible, window.AbsoluteSize
@@ -11849,6 +11919,7 @@ if SCENARIO == "ui" then
 					bad("лавка: строки прыгнули после покупки")
 				end
 			end
+			localPlayer:SetAttribute("Potions", 0)
 			reopen(99)
 			list.Row_potion.Buy.MouseButton1Click:__fire()
 			if sent[#sent] ~= "potion" then
@@ -11859,6 +11930,34 @@ if SCENARIO == "ui" then
 				bad("лавка: при двух зельях на кнопке не «Полно»")
 			end
 			localPlayer:SetAttribute("Potions", 0)
+			-- список покупок: реликвий мало — кнопка отмечает, отмеченное снимается той же кнопкой, хватает — покупает
+			local thing
+			for _, it in ipairs(Cfg.Goblin.items) do
+				thing = thing or it.class == (localPlayer:GetAttribute("HeroClass") or Cfg.HeroClasses.order[1]) and it or nil
+			end
+			local buy = list["Row_" .. thing.id].Buy
+			reopen(0)
+			buy.MouseButton1Click:__fire()
+			if sent[#sent] ~= "wish:" .. thing.id or not string.find(buy.Text, "В список") then
+				bad("лавка: без реликвий предмет не отмечается в списке, на кнопке " .. buy.Text)
+			end
+			localPlayer:SetAttribute("Wish", thing.id)
+			finger(buy, "лавка, убрать из списка", 44)
+			if not string.find(buy.Text, "Убрать") then
+				bad("лавка: у отмеченного предмета нет «Убрать из списка»: " .. buy.Text)
+			end
+			local white = find("ShopRow", "RelicCount").TextColor3
+			localPlayer:SetAttribute("Shards", 99)
+			if find("ShopRow", "RelicCount").TextColor3 == white then
+				bad("реликвий хватает на список, а число не выделено")
+			end
+			if not string.find(buy.Text, "Купить") then
+				bad("лавка: у гоблина с реликвиями отмеченное нельзя купить сразу: " .. buy.Text)
+			end
+			if not compact and find("ShopRow", "Slot1"):FindFirstChild("ItemPicture").ImageTransparency < 0.5 then
+				bad("отмеченный предмет не виден бледным в слоте")
+			end
+			localPlayer:SetAttribute("Wish", nil)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
 		end

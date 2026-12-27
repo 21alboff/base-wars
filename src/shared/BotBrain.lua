@@ -375,11 +375,10 @@ function BotBrain.new(Config, HeroLevels)
 		end
 	end
 
-	-- У гоблина: следующий предмет из плана
-	local function shop(bot)
-		local D = bot.D
-		if not D.items then
-			return
+	-- Следующий предмет из плана, если на него хватает реликвий, и старый, который ради него продают
+	local function nextBuy(bot)
+		if not bot.D.items then
+			return nil
 		end
 		local build = B.builds[bot.class] or {}
 		bot.bought = bot.bought or #bot.items
@@ -388,14 +387,25 @@ function BotBrain.new(Config, HeroLevels)
 		if not it then
 			return
 		end
-		local maxItems = Config.Goblin.maxItems or 4
-		if #bot.items >= maxItems then
-			-- руки заняты: самый ранний предмет продаётся за полцены, если с выручкой хватает на новый
-			local old = itemById[bot.items[1]]
-			local refund = old and math.floor(old.price * (Config.Goblin.sellShare or 0.5)) or 0
-			if not old or old.price >= it.price or bot.shards + refund < it.price then
-				return
-			end
+		if #bot.items < (Config.Goblin.maxItems or 4) then
+			return bot.shards >= it.price and it or nil
+		end
+		-- руки заняты: самый ранний предмет продаётся за полцены, если с выручкой хватает на новый
+		local old = itemById[bot.items[1]]
+		local refund = old and math.floor(old.price * (Config.Goblin.sellShare or 0.5)) or 0
+		if not old or old.price >= it.price or bot.shards + refund < it.price then
+			return nil
+		end
+		return it, old, refund
+	end
+
+	-- У гоблина
+	local function shop(bot)
+		local it, old, refund = nextBuy(bot)
+		if not it then
+			return
+		end
+		if old then
 			table.remove(bot.items, 1)
 			bot.shards += refund
 			bot.stats.sold = (bot.stats.sold or 0) + 1
@@ -403,13 +413,30 @@ function BotBrain.new(Config, HeroLevels)
 				bot.hooks.sell(old.id)
 			end
 		end
-		if bot.shards >= it.price then
-			bot.shards -= it.price
-			bot.bought += 1
-			table.insert(bot.items, nextId)
-			if bot.hooks.buy then
-				bot.hooks.buy(nextId)
-			end
+		bot.shards -= it.price
+		bot.bought += 1
+		table.insert(bot.items, it.id)
+		if bot.hooks.buy then
+			bot.hooks.buy(it.id)
+		end
+	end
+
+	-- Золото уходит в казну само, пока бот внутри стен своего замка: то же правило, что у игрока (Heroes.bankGold).
+	-- Время то же, а сдаётся разом, когда оно вышло.
+	local function bankGold(bot, dt)
+		if bot.pocket <= 0 or not bot.world.inCastle(bot.pos.x, bot.pos.z) then
+			bot.banking = nil
+			return
+		end
+		bot.banking = (bot.banking or bot.pocket / Config.Army.depositRate) - dt
+		if bot.banking > 0 then
+			return
+		end
+		local gold = bot.pocket
+		bot.pocket, bot.banking = 0, nil
+		bot.stats.deposited += gold
+		if bot.hooks.deposit then
+			bot.hooks.deposit(gold)
 		end
 	end
 
@@ -455,6 +482,7 @@ function BotBrain.new(Config, HeroLevels)
 			return
 		end
 		blowHorn(bot, view)
+		bankGold(bot, dt)
 		local task = bot.task
 		if not task then
 			bot.nextThink = bot.nextThink or 0
@@ -480,6 +508,10 @@ function BotBrain.new(Config, HeroLevels)
 		end
 
 		if bot.path then
+			-- золото сдано по дороге: до алтаря идёт, только если есть на что зайти к гоблину
+			if task.kind == "deposit" and bot.pocket <= 0 and not nextBuy(bot) then
+				return finish(bot)
+			end
 			if not walk(bot, dt) then
 				return
 			end
@@ -516,15 +548,7 @@ function BotBrain.new(Config, HeroLevels)
 				finish(bot)
 			end
 		elseif kind == "deposit" then
-			task.left = task.left or bot.pocket / B.depositRate
-			task.left -= dt
-			if task.left <= 0 then
-				local gold = bot.pocket
-				bot.pocket = 0
-				bot.stats.deposited += gold
-				if gold > 0 and bot.hooks.deposit then
-					bot.hooks.deposit(gold)
-				end
+			if bot.pocket <= 0 then
 				shop(bot)
 				finish(bot)
 			end
@@ -586,7 +610,7 @@ function BotBrain.new(Config, HeroLevels)
 			return "думает"
 		end
 		if bot.path then
-			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and "несёт золото") or "бежит к линии"
+			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and (bot.pocket > 0 and "несёт золото" or "идёт к гоблину")) or "бежит к линии"
 		end
 		return ({ farm = "бьёт лагерь", deposit = "сдаёт золото", cannon = "за пушкой", fortify = "укрепляет башню", idle = "отдыхает" })[t.kind] or t.kind
 	end

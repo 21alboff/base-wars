@@ -460,13 +460,9 @@ end
 -- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и на Арене
 Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI", "FriendsUI" }
 
--- Какие кнопки боя нужны на сенсорном экране. В лобби и на своей базе бить некого, а казны и зелий там нет;
--- на Арене нужен только «Удар». name: HeroAttack, HeroPotion или HeroDeposit. «В казну» видна только у казны
--- своей базы и с золотом в кармане (просьба ilias 27.12.2026) — это говорит canDeposit.
-function Rules.showCombatButton(name, inTrials, matchSide, canDeposit)
-	if name == "HeroDeposit" then
-		return matchSide ~= nil and canDeposit == true
-	end
+-- Какие кнопки боя нужны на сенсорном экране. В лобби и на своей базе бить некого и зелий там нет;
+-- на Арене нужен только «Удар». name: HeroAttack или HeroPotion.
+function Rules.showCombatButton(name, inTrials, matchSide)
 	return matchSide ~= nil or (inTrials ~= nil and name == "HeroAttack")
 end
 

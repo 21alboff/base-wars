@@ -192,17 +192,6 @@ local SWINGS = {
 ------------------------------------------------------------------
 -- Скорость: спринт, оглушение и стоп-кадр замедляют героя
 ------------------------------------------------------------------
-local depositing = false -- держит кнопку «В казну»
--- меч опущен, только пока сервер правда принимает золото (атрибут Depositing): вдали от своей казны
--- «В казну» ничего не делает и атаку не сбивает
--- «Казна принимает здесь»: сервер ставит Depositing = "near" у сундука; "away" — только подсказка,
--- вдали от сундука удар не сбивается
-local function acceptingHere()
-	return player:GetAttribute("Depositing") == "near"
-end
-local function depositingNow()
-	return depositing and acceptingHere()
-end
 -- Поколение ввода: растёт при каждом сбросе жестов (смерть, меню, фокус, пушка). Удар, начатый до
 -- сброса, свою половину (попадание) после него не посылает.
 local inputGen = 0
@@ -705,7 +694,7 @@ end
 local attackQueued = false
 local function lightAttack()
 	local now = os.clock()
-	if alive() and now < busyUntil and now >= stunUntil and not depositingNow() then
+	if alive() and now < busyUntil and now >= stunUntil then
 		-- нажали во время взмаха: запоминаем один удар, он выйдет сразу после текущего (клики не пропадают)
 		if not attackQueued then
 			attackQueued = true
@@ -718,7 +707,7 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() or player:GetAttribute("Held") then
+	if not alive() or now < busyUntil or now < stunUntil or choosing() or player:GetAttribute("Held") then
 		return
 	end
 	attackQueued = false
@@ -1038,19 +1027,7 @@ local function pushSelf(velocity, duration)
 	Debris:AddItem(att, duration)
 end
 
--- «В казну»: пока кнопка зажата, золото из кармана уходит в армию. Сервер принимает его только
--- у сундука казны на своей базе (правило ilias), в другом месте подсказка зовёт к казне.
-local function setDeposit(on)
-	if on and not alive() then
-		return
-	end
-	if depositing == on then
-		return
-	end
-	depositing = on
-	ActionEvent:FireServer(on and "depositOn" or "depositOff")
-end
--- Полный сброс жестов: автоатака, нажатие «Удара», палец джойстика (бег), «В казну», бег с клавиатуры.
+-- Полный сброс жестов: автоатака, нажатие «Удара», палец джойстика (бег), бег с клавиатуры.
 -- Зовётся при смерти, новой жизни, потере фокуса, открытом меню Roblox и посадке за пушку.
 local function resetGestures()
 	inputGen += 1
@@ -1060,10 +1037,8 @@ local function resetGestures()
 	attackTouch = nil
 	stickTouch, stickStart, wantSprintTouch = nil, nil, false
 	wantSprintKey = false
-	setDeposit(false)
 end
 player.CharacterAdded:Connect(function(c)
-	depositing = false -- новая жизнь: кнопка «В казну» отпущена
 	stamina = maxStamina()
 	sprintLocked = false
 	resetGestures()
@@ -1091,8 +1066,6 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		attackPressed()
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = true
-	elseif input.KeyCode == Enum.KeyCode.G then
-		setDeposit(true)
 	elseif input.KeyCode == Enum.KeyCode.H then
 		ActionEvent:FireServer("potion")
 	end
@@ -1103,8 +1076,6 @@ UserInputService.InputEnded:Connect(function(input)
 		attackReleased()
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = false
-	elseif input.KeyCode == Enum.KeyCode.G then
-		setDeposit(false)
 	end
 end)
 
@@ -1151,8 +1122,6 @@ ContextActionService:BindAction("HeroSprint", touchAction(function(down)
 	wantSprintKey = down
 end), false, Enum.KeyCode.ButtonL3)
 
-ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
-
 -- Без сенсора кнопок нет, и Roblox на каждую подпись и место пишет в Output «could not find the function»
 local function setTouchTitle(name, title)
 	if UserInputService.TouchEnabled then
@@ -1161,7 +1130,7 @@ local function setTouchTitle(name, title)
 end
 setTouchTitle("HeroAttack", "") -- на кнопке меч, слово лишнее
 -- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, вокруг него
--- способности (SkillsUI), «Зелье» отдельно у правого края, «В казну» внизу по центру и только у казны (просьбы ilias).
+-- способности (SkillsUI), «Зелье» отдельно у правого края (просьба ilias).
 -- «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local HomeBaseRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HomeBaseRules"))
@@ -1169,20 +1138,14 @@ local function placeTouchButton(name)
 	if not UserInputService.TouchEnabled then
 		return
 	end
-	local place, size
-	if name == "HeroDeposit" then
-		place, size = UiFit.depositButton()
-	else
-		local b = UiFit.touchLayout(staminaGui)[name]
-		place, size = UDim2.new(1, b.x, 1, b.y), b.size
-	end
+	local b = UiFit.touchLayout(staminaGui)[name]
+	local place, size = UDim2.new(1, b.x, 1, b.y), b.size
 	pcall(ContextActionService.SetPosition, ContextActionService, name, place)
 	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
 	if ok and button then
 		button.Size = UDim2.fromOffset(size, size)
-		-- в лобби и на своей базе кнопок боя нет, «В казну» — только с золотом у казны
-		button.Visible = HomeBaseRules.showCombatButton(name, player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"),
-			player:GetAttribute("AtTreasury") and (player:GetAttribute("Pocket") or 0) > 0)
+		-- в лобби и на своей базе кнопок боя нет
+		button.Visible = HomeBaseRules.showCombatButton(name, player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"))
 	end
 end
 
@@ -1208,24 +1171,14 @@ local function refreshPotionButton()
 end
 player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
 refreshPotionButton()
-setTouchTitle("HeroDeposit", "В казну")
 local function placeTouchButtons()
-	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
+	for _, name in ipairs({ "HeroAttack", "HeroPotion" }) do
 		if name ~= "HeroPotion" or potionBound then
 			placeTouchButton(name)
 		end
 	end
 end
 UiFit.onResize(staminaGui, placeTouchButtons)
-player:GetAttributeChangedSignal("AtTreasury"):Connect(function()
-	if not player:GetAttribute("AtTreasury") and UiFit.isTouch() then
-		setDeposit(false) -- отошёл, не отпуская: кнопка пропала из-под пальца, отпускание не придёт
-	end
-	placeTouchButton("HeroDeposit")
-end)
-player:GetAttributeChangedSignal("Pocket"):Connect(function()
-	placeTouchButton("HeroDeposit")
-end)
 for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro", "MatchIntro" }) do -- показ босса и заставка матча прячут кнопки
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
@@ -1446,17 +1399,15 @@ end)
 
 ------------------------------------------------------------------
 -- Банкноты: пока золото уходит в казну, из рук героя летят купюры.
--- Летят в сундук: сдать золото можно только у него.
+-- Летят в сундук своей базы.
 ------------------------------------------------------------------
 local noteAcc = 0
 RunService.Heartbeat:Connect(function(dt)
-	local where = player:GetAttribute("Depositing")
-	if where ~= "near" or not alive() then -- сдать можно только у сундука казны
+	if not player:GetAttribute("Depositing") or not alive() then
 		return
 	end
 	noteAcc += dt
-	local every = where == "near" and 0.08 or 0.25
-	if noteAcc < every then
+	if noteAcc < 0.08 then
 		return
 	end
 	noteAcc = 0
@@ -1464,12 +1415,10 @@ RunService.Heartbeat:Connect(function(dt)
 	local altars = workspace:FindFirstChild("HeroAltars")
 	local chest = altars and side and altars:FindFirstChild("Treasury" .. side)
 	local from = root.Position + root.CFrame.LookVector * 1.5 + Vector3.new(0, 1, 0)
-	local to
-	if where == "near" and chest and chest.PrimaryPart then
-		to = chest.PrimaryPart.Position + Vector3.new(0, 2.5, 0)
-	else
-		to = from + Vector3.new((math.random() - 0.5) * 4, 7, (math.random() - 0.5) * 4)
+	if not chest or not chest.PrimaryPart then
+		return
 	end
+	local to = chest.PrimaryPart.Position + Vector3.new(0, 2.5, 0)
 	local note = Instance.new("Part")
 	note.Anchored = true
 	note.CanCollide = false
@@ -1480,10 +1429,9 @@ RunService.Heartbeat:Connect(function(dt)
 	note.Material = Enum.Material.SmoothPlastic
 	note.CFrame = CFrame.new(from) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
 	note.Parent = workspace
-	local t = where == "near" and 0.45 or 0.8
+	local t = math.clamp((to - from).Magnitude / 60, 0.45, 1) -- от ворот до сундука лететь дольше
 	TweenService:Create(note, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = CFrame.new(to) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
-		Transparency = where == "near" and 0 or 1,
 	}):Play()
 	task.delay(t, function()
 		note:Destroy()

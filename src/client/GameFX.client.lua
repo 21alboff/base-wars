@@ -400,7 +400,7 @@ local coinAcc = 0
 local glintAcc = 0
 local lastPocket = player:GetAttribute("Pocket") or 0
 
--- Сданное золото считаем по убыли кармана, пока зажата кнопка «В казну»
+-- Сданное золото считаем по убыли кармана, пока оно уходит в казну
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local now = player:GetAttribute("Pocket") or 0
 	local delta = lastPocket - now
@@ -421,16 +421,14 @@ local function updateDeposit(dt)
 	local where = player:GetAttribute("Depositing")
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if where ~= "near" or not root then -- сдать можно только у сундука казны: в другом месте монеты не летят
+	if not where or not root then
 		coinAcc = 0
 		return
 	end
-	-- у сундука монеты сыплются чаще: там золото уходит вчетверо быстрее
 	coinAcc += dt
-	local every = where == "near" and 0.12 or 0.3
 	local cam = workspace.CurrentCamera
 	local b, fill = coinTarget()
-	if coinAcc >= every and cam and b then
+	if coinAcc >= 0.12 and cam and b then
 		coinAcc = 0
 		local sp, onScreen = cam:WorldToViewportPoint(root.Position + Vector3.new(0, 2.5, 0))
 		local from = onScreen and Vector2.new(sp.X, sp.Y) or (cam.ViewportSize / 2)
@@ -439,15 +437,13 @@ local function updateDeposit(dt)
 		spawnCoin(from + Vector2.new(rng:NextNumber(-12, 12), rng:NextNumber(-8, 8)), to)
 	end
 	-- над сундуком казны блестит золото, пока в него сдают
-	if where == "near" then
-		glintAcc += dt
-		local chest = treasuryChest()
-		if glintAcc >= 0.3 and chest then
-			glintAcc = 0
-			local top = chest.PrimaryPart.Position + Vector3.new(0, 3.5, 0)
-			if visible(top) then
-				burst(top, { glint = n(6) })
-			end
+	glintAcc += dt
+	local chest = treasuryChest()
+	if glintAcc >= 0.3 and chest then
+		glintAcc = 0
+		local top = chest.PrimaryPart.Position + Vector3.new(0, 3.5, 0)
+		if visible(top) then
+			burst(top, { glint = n(6) })
 		end
 	end
 end

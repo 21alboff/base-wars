@@ -55,11 +55,10 @@ end
 local ACTIONS = {
 	HeroAttack = Theme.Colors.Neutral,
 	HeroPotion = Theme.Colors.Danger,
-	HeroDeposit = Theme.Colors.Gold,
 }
 local SIGIL = Theme.STYLE == "sigil"
 -- стиль «Знаки»: тёмная печать с ободком цвета действия и рисованной иконкой (если картинка загружена)
-local ACTION_ICONS = { HeroAttack = "sword", HeroPotion = "potion", HeroDeposit = "coins" }
+local ACTION_ICONS = { HeroAttack = "sword", HeroPotion = "potion" }
 local RING = { HeroAttack = Color3.fromRGB(120, 140, 200) } -- у удара нейтральный цвет тёмный: ободок светлее
 local styled = setmetatable({}, { __mode = "k" })
 local function styleActionButtons()
