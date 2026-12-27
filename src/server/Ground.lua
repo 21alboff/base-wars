@@ -47,4 +47,15 @@ function Ground.y(x, z)
 	return y
 end
 
+-- Верх карты под точкой: рельеф, мостовая замка, настил моста. Луч видит только рельеф и папку World, поэтому не
+-- цепляется за тех, кто стоит на этом месте: алтарь второй стороны вставал на голову герою-боту, который ждал ровно
+-- в его точке (Studio, 3e7c30a). Без кеша: замки перестраиваются между матчами
+function Ground.floor(x, z)
+	local look = RaycastParams.new()
+	look.FilterType = Enum.RaycastFilterType.Include
+	look.FilterDescendantsInstances = { workspace.Terrain, workspace:FindFirstChild("World") }
+	local hit = workspace:Raycast(Vector3.new(x, 250, z), Vector3.new(0, -400, 0), look)
+	return hit and hit.Position.Y or Geo.walkHeight(x, z)
+end
+
 return Ground
