@@ -9561,6 +9561,13 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
+			-- здесь проверяется строка: способности уже выбраны, иначе их окно откроется само и новости будут ждать
+			local picked = {}
+			for _, slot in ipairs({ "Skill_Q", "Skill_W", "Skill_E" }) do
+				picked[slot] = localPlayer:GetAttribute(slot)
+				localPlayer:SetAttribute(slot, picked[slot] or "A")
+			end
+			find("SkillsModal", "Upgrade").Visible = false
 			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
 			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4, enemyStandIn = true,
 				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Башню бьют на верхней линии!",
@@ -9684,6 +9691,23 @@ if SCENARIO == "ui" then
 					if shown(line) then
 						bad("телефон: новость после лавки висит дольше срока")
 					end
+					-- и под окном способности: в учебном бою «У нас в бою гиганты!» под ним сгорала (Studio, сборка 4c81760)
+					local window = find("SkillsModal", "Upgrade")
+					window.Visible = true
+					local fourth = { n = 14, text = "У нас в бою гиганты!" }
+					send({ third, fourth })
+					ahead += 15
+					send({ third, fourth })
+					window.Visible = false
+					send({ third, fourth })
+					if not shown(line) or line.Text ~= fourth.text then
+						bad("телефон: новость прошла под окном способности")
+					end
+					ahead += 5.5
+					send({ third, fourth })
+					if shown(line) then
+						bad("телефон: новость после окна способности висит дольше срока")
+					end
 				end
 				for _, text in ipairs(long) do
 					ahead += 20
@@ -9709,6 +9733,9 @@ if SCENARIO == "ui" then
 					end
 				end
 				os = os0
+			end
+			for _, slot in ipairs({ "Skill_Q", "Skill_W", "Skill_E" }) do
+				localPlayer:SetAttribute(slot, picked[slot])
 			end
 			matchState()
 		end

@@ -998,6 +998,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 window.frame:GetPropertyChangedSignal("Visible"):Connect(function()
+	player:SetAttribute("SkillWindow", window.frame.Visible or nil) -- на телефоне окно закрывает строку новостей: они ждут (DraftUI)
 	if window.frame.Visible and GuiService.SelectedObject then
 		GuiService.SelectedObject = window.first
 	elseif not window.frame.Visible and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(window.frame) then
