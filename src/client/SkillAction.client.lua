@@ -333,7 +333,7 @@ local function applyPose(a, pose, blade, w, carry, legs)
 end
 
 local BODY = { -- способности, у которых эффект идёт от тела героя, а не от детали сервера
-	["mage.Q.B"] = "mage.Q.B", ["mage.W.C"] = "mage.W.C", ["rogue.W.A"] = "rogue.W.A", ["rogue.W.B"] = "rogue.W.B",
+	["mage.Q.B"] = "mage.Q.B", ["mage.W.C"] = "mage.W.C", ["mage.R.A"] = "mage.R.A", ["rogue.W.A"] = "rogue.W.A", ["rogue.W.B"] = "rogue.W.B",
 	["necro.W.A"] = "necro.W.A.self", ["necro.W.B"] = "necro.W.B.self",
 }
 local function castFx(a)
@@ -351,7 +351,7 @@ local function castFx(a)
 	local shield = tag == "mage.Q.B" and owner or nil
 	local broken = shield and shield:GetAttribute("ShieldBroken") -- сервер прибавляет единицу, когда щит пробит
 	Show.play(tag, {
-		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs,
+		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs, places = cfg.places,
 		frame = function()
 			return flatFrame(a.root)
 		end,
@@ -420,8 +420,8 @@ local strikes = {}
 local function startStrike(a, index, late)
 	local class = classOf(a) or "mage"
 	local base = Poses.strikeOf(class, index)
-	if not base or a.down or a.travel then
-		return
+	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") then
+		return -- «Анигмус»: тела нет, вместо взмаха луч (FormShow)
 	end
 	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
 		return
@@ -717,7 +717,7 @@ local function watchPlayer(p)
 		end)
 	end
 	p.AttributeChanged:Connect(function(name)
-		local kind, slot = string.match(name, "^(%u%l*%u?)_([QW])$")
+		local kind, slot = string.match(name, "^(%u%l*%u?)_([QWR])$")
 		if kind ~= "CD" and kind ~= "Stock" then
 			return
 		end
@@ -847,7 +847,7 @@ local function onSkillPart(obj)
 	end
 	local a = heroAt(obj:GetAttribute("FxOwner"))
 	local size, cf, pos = obj.Size, obj.CFrame, obj.Position
-	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom") }
+	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom"), power = obj:GetAttribute("FxPower") }
 	if obj.Name == "BoneWall" then
 		local half = cf.RightVector * (size.X / 2)
 		c.from, c.to = Fx.ground(pos - half), Fx.ground(pos + half)

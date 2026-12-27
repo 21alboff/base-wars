@@ -14,8 +14,8 @@ let page = film.slice(film.indexOf("`<!doctype") + 1, film.indexOf("</script>`;"
 const swap = (a, b) => { if (!page.includes(a)) throw Error("в attackfilm.mjs нет: " + a); page = page.replace(a, () => b); };
 swap("function hero(n,a,cls){", "function blockHero(n,a,cls){");
 swap("window.stage=", "window.oldStage=");
-swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='T')tone(w);else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);stagePart(extra);");
-swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];");
+swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='TONE')tone(w);else if(w[0]=='CL')clones.push(w);else if(w[0]=='HIDE')hidden=true;else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);stagePart(extra);");
+swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];clones=[];hidden=false;");
 swap("return r.domElement.toDataURL('image/jpeg',.93)", "return caption()");
 swap("window.ready=true;", `
 S.remove(SK);
@@ -31,8 +31,10 @@ const NEXT={LeftArm:'LeftForeArm',LeftForeArm:'LeftHand',RightArm:'RightForeArm'
 const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI),V=(...a)=>new T.Vector3(...a),down=V(0,-1,0);
 const canvasMat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,...o});
 const HEROES={};
-for(const c of ['mage','rogue','necro']){
- const g=(await load('/hero/'+c+'.glb')).scene;let m;g.updateMatrixWorld(true);g.traverse(o=>{if(o.isSkinnedMesh)m=o});
+function ghost(o){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(0x4a6cff);M.emissiveIntensity=.55;M.emissiveMap=null;o.castShadow=false}
+// mage1..3 — полупрозрачные копии мага (строки CL)
+for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
+ const c=key.replace(/[0-9]/,'');const g=(await load('/hero/'+c+'.glb')).scene;let m;g.updateMatrixWorld(true);g.traverse(o=>{if(o.isSkinnedMesh)m=o});
  m.removeFromParent();S.add(m);Object.assign(m,{frustumCulled:false,castShadow:true,receiveShadow:true,matrixAutoUpdate:false,matrixWorldAutoUpdate:false,bindMode:'detached'});
  m.matrix.identity();m.matrixWorld.identity();m.bindMatrix.identity();m.bindMatrixInverse.identity();m.material.metalness=0;m.material.roughness=.85;m.visible=false;
  const bones=m.skeleton.bones,rest={};bones.forEach((b,i)=>{const M=m.skeleton.boneInverses[i].clone().invert(),p=V(),q=new T.Quaternion(),s=V();M.decompose(p,q,s);rest[b.name]={p,q,s,b,up:b.parent&&b.parent.isBone?b.parent.name:null}});
@@ -43,8 +45,8 @@ for(const c of ['mage','rogue','necro']){
  // порядок: сперва родители
  const order=[];const go=n=>{if(order.includes(n))return;if(rest[n].up)go(rest[n].up);order.push(n)};Object.keys(rest).forEach(go);
  const gear=new T.Group();gear.matrixAutoUpdate=false;S.add(gear);
- HEROES[c]={m,rest,k,sole:sole*k,order,gear:[]};
- const put=(geo,mat,bone,make)=>{const o=new T.Mesh(geo,mat);o.castShadow=o.receiveShadow=true;o.matrixAutoUpdate=false;S.add(o);HEROES[c].gear.push({o,bone,m:make})};
+ HEROES[key]={m,rest,k,sole:sole*k,order,gear:[]};
+ const put=(geo,mat,bone,make)=>{const o=new T.Mesh(geo,mat);o.castShadow=o.receiveShadow=true;o.matrixAutoUpdate=false;S.add(o);HEROES[key].gear.push({o,bone,m:make})};
  const mv=(x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>new T.Matrix4().compose(V(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),V(sx,sy,sz));
  const glove=canvasMat({mage:0x3a2a5c,rogue:0x5a3d26,necro:0x2b2833}[c]),trim=canvasMat({mage:0xd9ab45,rogue:0x9c7a3a,necro:0x77718c}[c],{metalness:.4,roughness:.4});
  for(const s of['LeftHand','RightHand']){put(new T.SphereGeometry(.27,14,10),glove,s,mv(0,-.12,0,0,0,0,.95,1.05,1));put(new T.CylinderGeometry(.29,.22,.62,14),glove,s,mv(0,.28,0));put(new T.TorusGeometry(.29,.055,8,18),trim,s,mv(0,.58,0,Math.PI/2))}
@@ -54,6 +56,7 @@ for(const c of ['mage','rogue','necro']){
   put(new T.IcosahedronGeometry(.13,1),canvasMat(0x66e0ff,{emissive:0x33bbff,emissiveIntensity:1.2}),'Head',mv(0,.9,-.74))}
  if(c=='necro'){for(const s of['LeftArm','RightArm']){put(new T.SphereGeometry(.46,16,10,0,6.3,0,1.7),canvasMat(0x3a3548,{metalness:.5,roughness:.4}),s,mv(0,-.02,0));put(new T.ConeGeometry(.1,.42,8),canvasMat(0xe2dac4),s,mv(0,.6,0))}
   put(new T.PlaneGeometry(1.7,3.1,6,8).translate(0,-1.55,0),canvasMat(0x3a1f55,{side:T.DoubleSide}),'Spine02',mv(0,.45,.52,-.12))}
+ if(key!=c)for(const o of [m,...HEROES[key].gear.map(q=>q.o)])ghost(o);
 }
 const mat3=a=>{const M=new T.Matrix4().makeBasis(V(...a.slice(3,6)),V(...a.slice(6,9)),V(...a.slice(9,12)));return new T.Quaternion().setFromRotationMatrix(M)};
 const WP={};
@@ -62,9 +65,16 @@ async function loadPart(n){const sh=SHAPE[n],g=(await load('/model/'+n)).scene,G
  g.traverse(o=>{if(!o.isMesh)return;const q=o.geometry.clone();q.applyMatrix4(o.matrixWorld);q.translate(-c.x,-c.y,-c.z);q.scale(1/z.x,1/z.y,1/z.z);q.rotateY(Math.PI);const M=o.material.clone();M.metalness=/Edge|Guard/.test(n)?.55:0;M.roughness=/Edge|Guard/.test(n)?.32:.8;if(/Core/.test(n)){M.emissive=new T.Color(n.includes('Dagger')?0x3ddc6a:0xa050ff);M.emissiveIntensity=.9;M.color.set(0xffffff)}const x=new T.Mesh(q,M);x.castShadow=x.receiveShadow=true;G.add(x)});return{g:G,sh}}
 const orbGlow=new T.Mesh(new T.IcosahedronGeometry(.46,2),canvasMat(0x9fe8ff,{emissive:0x4cc4ff,emissiveIntensity:1.6}));orbGlow.matrixAutoUpdate=false;S.add(orbGlow);
 const sword=new T.Group();sword.matrixAutoUpdate=false;S.add(sword);
+let clones=[],past=[],hidden=false;const TOOLS={};
+for(let i=1;i<4;i++){const G=new T.Group(),orb=orbGlow.clone();for(const n in WP)if(n=='Staff'){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o));G.add(q)}G.matrixAutoUpdate=false;S.add(G,orb);TOOLS['mage'+i]=[G,orb]}
 let armed='';
 function arm(cls){if(armed==cls)return;armed=cls;sword.clear();for(const n in WP)if(n.startsWith({mage:'Staff',rogue:'Dagger',necro:'Longsword'}[cls])){const{g,sh}=WP[n];g.position.set(...sh.center);g.scale.set(...sh.size);sword.add(g)}orbGlow.visible=cls=='mage'}
-function hero(cls,b){arm(cls);const h=HEROES[cls];for(const c in HEROES){HEROES[c].m.visible=c==cls;for(const g of HEROES[c].gear)g.o.visible=c==cls}
+function hero(cls,b){arm(cls);past.push(b);if(past.length>4)past.shift();if(!clones.length)past=[b];
+ for(const c in HEROES){const i=+c.at(-1)||0,on=i?cls=='mage'&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
+ sword.visible=!hidden;orbGlow.visible=cls=='mage'&&!hidden;pose(cls,cls,b,sword,orbGlow);
+ clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-2-i)],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
+  for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=.55*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=.55*w[3]});pose(key,cls,b2,...TOOLS[key])})}
+function pose(key,cls,b,sword,orbGlow){const h=HEROES[key];
  const rot={},pos={},half=mat3(b.LowerTorso).slerp(mat3(b.UpperTorso),.5);
  for(const n in PARTS){const r0=h.rest[n];if(!r0)continue;const q=n=='Spine'?half:mat3(b[PARTS[n]]);rot[n]={part:q,q:q.clone().multiply(turn).multiply(r0.c).multiply(r0.q)}}
  const start=V(...b.LowerTorso);
@@ -87,7 +97,7 @@ function stagePart(f){for(const p of f.parts){const L=BN[p.s];if(!L)continue;con
 // подписи поверх кадра
 const flat=document.createElement('canvas');flat.width=W;flat.height=H;const g2=flat.getContext('2d');
 let labels=[];function caption(){g2.drawImage(r.domElement,0,0);const k=W/341;for(const w of labels){const p=V(...v(w[1])).project(cam),t=w.slice(5).join(' ');g2.globalAlpha=+w[4];g2.font='900 '+Math.round(16*k*w[2])+'px Montserrat,"DejaVu Sans",sans-serif';g2.textAlign='center';g2.textBaseline='middle';g2.lineJoin='round';g2.lineWidth=4*k;g2.strokeStyle='#14121c';const m=g2.measureText(t).width/2+5*k,x=Math.min(W-m,Math.max(m,(p.x+1)/2*W)),y=Math.max(14*k,(1-p.y)/2*H);g2.strokeText(t,x,y);g2.fillStyle='rgb('+w[3]+')';g2.fillText(t,x,y)}g2.globalAlpha=1;return flat.toDataURL('image/jpeg',.93)}
-window.shoot=(p,a,k,zoom,lift)=>{a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+.07*Math.sin(k*6.2832);d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
+window.shoot=(p,a,k,zoom,lift,side=0,up=0)=>{a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
 window.ready=true;`);
 swap("hero(cls);", "hero(cls,body);");
 const shapes = {};
@@ -122,8 +132,8 @@ tab.on("console", (m) => m.type() === "error" && console.log(m.text().slice(0, 4
 tab.on("pageerror", (e) => console.log("ошибка:", e.message));
 await tab.goto("http://127.0.0.1:" + server.address().port + "/");
 await tab.waitForFunction("window.ready", null, { timeout: 60000 });
-// у мага высокий посох и шляпа, у затмения солнце над головой: отходим и смотрим выше
-const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
+// у мага высокий посох и шляпа, у затмения солнце над головой: отходим и смотрим выше. Копии видны только сзади и сверху
+const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
 const every = +(process.env.EVERY || 1);
 for (const c of clips) {
   const cls = c.name.startsWith("strike.") ? c.name.slice(7) : c.name.split(".")[0];
@@ -132,7 +142,7 @@ for (const c of clips) {
   const t0 = Date.now();
   for (let i = 0; i < c.frames.length; i += every) {
     const f = stage[c.name][Math.min(i, stage[c.name].length - 1)];
-    const url = await tab.evaluate(([f, k, e, p, a, at, zoom, lift]) => { shoot(p, a, at, zoom, lift); return draw(f, k, e); }, [c.frames[i], cls, { parts: f.parts.filter((p) => p.s.startsWith("Necro_")) }, ...c.view, i / c.frames.length, ...frame(c.name)]);
+    const url = await tab.evaluate(([f, k, e, p, a, at, ...lens]) => { shoot(p, a, at, ...lens); return draw(f, k, e); }, [c.frames[i], cls, { parts: f.parts.filter((p) => p.s.startsWith("Necro_")) }, ...c.view, i / c.frames.length, ...frame(c.name)]);
     writeFileSync(join(out, c.name, String(i).padStart(3, "0") + ".jpg"), Buffer.from(url.split(",")[1], "base64"));
   }
   console.log(c.name, c.frames.length, "кадров,", ((Date.now() - t0) / 1000).toFixed(0), "с");

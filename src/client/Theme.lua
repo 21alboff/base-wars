@@ -844,6 +844,11 @@ Theme.Icons = {
 	sk_refund = "rbxassetid://127539400623906",
 	sk_resonance = "rbxassetid://120612566882365",
 	sk_spellblade = "rbxassetid://79465991717929",
+	sk_clones = "rbxassetid://101008231753426",
+	sk_anigmus = "rbxassetid://94120840441541",
+	sk_nova = "rbxassetid://73241637384963",
+	sk_drain = "rbxassetid://138429329543760",
+	sk_collapse = "rbxassetid://126710897527226",
 	sk_dash = "rbxassetid://107204282626426",
 	sk_smoke = "rbxassetid://128962078316785",
 	sk_poison = "rbxassetid://83477092995993",
@@ -898,7 +903,8 @@ Theme.Icons = {
 }
 -- Иконка способности: класс, слот, вариант
 Theme.SkillIcons = {
-	mage = { Q = { A = "sk_blink", B = "sk_shield" }, W = { A = "sk_warp", B = "sk_arrow", C = "sk_eclipse" }, E = { A = "sk_refund", B = "sk_resonance", C = "sk_spellblade" } },
+	mage = { Q = { A = "sk_blink", B = "sk_shield" }, W = { A = "sk_warp", B = "sk_arrow", C = "sk_eclipse" }, E = { A = "sk_refund", B = "sk_resonance", C = "sk_spellblade" }, R = { A = "sk_clones", B = "sk_anigmus" },
+		form = { Q = "sk_nova", W = "sk_drain", R = "sk_collapse" } }, -- «Анигмус»: кнопки в облике
 	rogue = { Q = { A = "sk_dash", B = "sk_smoke" }, W = { A = "sk_poison", B = "sk_kick", C = "sk_mark" }, E = { A = "sk_backstab", B = "sk_luck", C = "sk_lightfeet" } },
 	necro = { Q = { A = "sk_bonewall", B = "sk_deadgrip" }, W = { A = "sk_skeletons", B = "sk_lifesteal", C = "sk_fallen" }, E = { A = "sk_decay", B = "sk_undying", C = "sk_heavystep" } },
 }

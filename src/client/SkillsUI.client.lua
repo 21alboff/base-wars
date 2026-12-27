@@ -30,16 +30,18 @@ local ClassEvent = remotes:WaitForChild("ChooseClass")
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
-local SLOTS = { "Q", "W", "E" }
+local SLOTS = { "Q", "W", "R", "E" } -- R — ультимейт: стоит перед пассивной
 local KEYS = {
 	[Enum.KeyCode.Q] = "Q",
 	[Enum.KeyCode.F] = "W",
+	[Enum.KeyCode.R] = "R",
+	[Enum.KeyCode.ButtonL2] = "R",
 	[Enum.KeyCode.ButtonL1] = "Q",
 	[Enum.KeyCode.ButtonR1] = "W",
 }
 -- Подпись под кнопкой: какая это способность. Клавиша уже видна в углу кнопки.
-local SLOT_TITLE = { Q = "способность 1", W = "способность 2", E = "пассивная" }
-local PICK_TITLE = { Q = "Первая способность", W = "Вторая способность", E = "Пассивная способность" }
+local SLOT_TITLE = { Q = "способность 1", W = "способность 2", R = "ультимейт", E = "пассивная" }
+local PICK_TITLE = { Q = "Первая способность", W = "Вторая способность", R = "Ультимейт", E = "Пассивная способность" }
 
 local function make(className, props, parent)
 	local inst = Instance.new(className)
@@ -80,7 +82,7 @@ local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, Di
 ------------------------------------------------------------------
 -- Шар уровня
 ------------------------------------------------------------------
-local SLOT_W, SLOT_GAP = 96, 6
+local SLOT_W, SLOT_GAP = 78, 6 -- шаг 84: справа от ряда ещё Рог и зелье (UiFit.besideSkills)
 local SLOT_ICON = 62 -- круглая иконка способности на компьютере, под ней название
 local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
@@ -389,8 +391,9 @@ local function layoutSlotIcon(ui, hasIcon, chosen)
 	else
 		ui.icon.Position = UDim2.fromOffset((side - s) / 2, (side - s) / 2)
 		ui.name.Visible = true
-		ui.name.Size = UDim2.fromOffset(SLOT_W, 28)
-		ui.name.Position = UDim2.fromOffset((side - SLOT_W) / 2, side + 6)
+		local step = SLOT_W + SLOT_GAP
+		ui.name.Size = UDim2.fromOffset(step, 28)
+		ui.name.Position = UDim2.fromOffset((side - step) / 2, side + 6)
 	end
 	ui.icon.ImageTransparency = chosen and 0 or 0.25
 end
@@ -399,12 +402,44 @@ local function pictureReady(img, key)
 	return Theme.setPicture(img, key) and img.IsLoaded ~= false
 end
 
+-- Название под кнопкой: самое длинное слово целиком в строке («Неупокоенный» иначе рвался пополам)
+local function writeName(ui, text)
+	local longest = 1
+	for word in string.gmatch(text, "%S+") do
+		longest = math.max(longest, utf8.len(word) or #word)
+	end
+	ui.name.Text = text
+	ui.name.TextSize = math.min(12, math.floor((SLOT_W + SLOT_GAP) / (longest * 0.62)))
+end
+
+local function hasSlot(slot)
+	return HC[className()][slot] ~= nil -- ультимейт есть пока не у всех классов
+end
+local slotShape -- места кнопок в ряду, ниже
+
+-- «Анигмус»: пока маг в облике, на кнопках Q, F и R способности сгустка
+local function formNow()
+	local untilT = player:GetAttribute("FormUntil")
+	return untilT and untilT > workspace:GetServerTimeNow() and HC.mage.R.B.form or nil
+end
+
 local function refreshSlots()
+	local form = formNow()
+	slotShape(iconMode)
 	local color = rgb(HC[className()].color)
 	for _, slot in ipairs(SLOTS) do
+		if not hasSlot(slot) then
+			continue
+		end
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
-		if r <= 0 then
+		if form and form[slot] then
+			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon("mage", "form", slot)), true)
+			writeName(ui, form[slot].name)
+			ui.name.TextColor3 = Color3.new(1, 1, 1)
+			ui.rank.Text = ""
+			ui.stroke.Color = Color3.fromRGB(235, 130, 255)
+		elseif r <= 0 then
 			local locked = Theme.setPicture(ui.icon, "lock")
 			layoutSlotIcon(ui, locked, false)
 			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "с " .. HC.unlock[slot] .. " уровня")
@@ -421,7 +456,7 @@ local function refreshSlots()
 			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
 		else
 			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
-			ui.name.Text = sk.name
+			writeName(ui, sk.name)
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
 			ui.rank.Text = stock and ("×" .. stock) or ""
@@ -430,6 +465,9 @@ local function refreshSlots()
 		ui.rank.Visible = ui.rank.Text ~= ""
 		local cost = sk and slot ~= "E" and Levels.costText(className(), slot) or nil
 		-- номер способности виден по клавише в углу, под картинкой важнее цена
+		if form and form[slot] then
+			cost = nil
+		end
 		ui.sub.Text = cost or SLOT_TITLE[slot]
 		ui.sub.Visible = not iconMode and sk ~= nil -- пока не выбрана, под картинкой и так «выберите вариант»
 	end
@@ -441,8 +479,18 @@ end
 -- Перезарядка: сервер пишет в CD_<слот> момент, когда навык снова готов (серверное время)
 RunService.RenderStepped:Connect(function()
 	local now = workspace:GetServerTimeNow()
+	local form = formNow()
 	for _, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
+		if form and form[slot] then
+			local ready = player:GetAttribute("CD_Form" .. slot)
+			if ready and ready > now then
+				ui.dial.wait(ready, now, form[slot].cooldown)
+			else
+				ui.dial.set(0)
+			end
+			continue
+		end
 		local readyAt = player:GetAttribute("CD_" .. slot)
 		local left = readyAt and readyAt - now or 0
 		local stock = player:GetAttribute("Stock_" .. slot)
@@ -486,6 +534,7 @@ local function aimPoint(input)
 	return hit and hit.Position or nil
 end
 
+local openPick -- открыть окно выбора способности слота (ниже)
 local openLit -- пока способности подсвечены, их клавиша открывает окно прокачки (ниже)
 local function useSlot(slot, input)
 	if openLit and openLit(slot) then
@@ -494,7 +543,11 @@ local function useSlot(slot, input)
 	if slot == "E" then
 		return -- пассивное, работает само
 	end
-	local _, r = slotInfo(slot)
+	local _, r, v = slotInfo(slot)
+	if slot == "R" and hasSlot("R") and r > 0 and not v and openPick then
+		openPick(slot) -- ультимейт на весь матч: первое нажатие открывает выбор, а не берёт первый попавшийся
+		return
+	end
 	local waiting = player:GetAttribute("ArenaWait") or workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil
 	if r <= 0 or (waiting and player:GetAttribute("MatchSide") ~= nil) then
 		return -- поле боя строится, заставка и фаза выбора класса: способности ждут начала боя
@@ -685,7 +738,7 @@ local function gather()
 	local cls = HC[clsId]
 	local bySlot = {}
 	for _, slot in ipairs(SLOTS) do
-		if Levels.rank(slot, level()) > 0 and not chosen(slot) then
+		if cls[slot] and Levels.rank(slot, level()) > 0 and not chosen(slot) then
 			local options = {}
 			for _, v in ipairs(VARIANTS) do
 				local sk = cls[slot][v]
@@ -948,6 +1001,11 @@ local function pressOrb()
 	local _, _, _, cur, need = XpShow.bar()
 	tell(Levels.weaponName(level(), player:GetAttribute("HeroClass")) .. "\n" .. (cur and string.format("До уровня %d: %d опыта", level() + 1, need - cur) or "Наивысший уровень"), 3)
 end
+openPick = function(slot)
+	if targetOf(slot) and not window.frame.Visible and not player:GetAttribute("ArmyChoosing") and not player:GetAttribute("ShopOpen") then
+		openTarget(slot)
+	end
+end
 openLit = function(slot)
 	if lit and targetOf(slot) and not window.frame.Visible then
 		openTarget(slot)
@@ -978,7 +1036,7 @@ for _, u in ipairs(heroUps) do
 	end)
 end
 
--- С клавиатуры: C — шар, потом Q или F — светящаяся способность, в окне 1–3 или стрелки — карточка, Enter —
+-- С клавиатуры: C — шар, потом Q, F или R — светящаяся способность, в окне 1–3 или стрелки — карточка, Enter —
 -- «Прокачать», C — «Отменить».
 -- С геймпада: крестовина вправо — шар, дальше выбор стиком и A
 local DIGITS = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3 }
@@ -1160,12 +1218,14 @@ for i, id in ipairs(HC.order) do
 		local s = c[slot]
 		local names = {}
 		for _, v in ipairs({ "A", "B", "C" }) do
-			if s[v] then
+			if s and s[v] then
 				table.insert(names, s[v].name)
 			end
 		end
-		local slotName = HC.keys[slot] and (isTouch() and SLOT_TITLE[slot] or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
-		table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
+		local slotName = slot == "R" and "Ультимейт" or HC.keys[slot] and (isTouch() and SLOT_TITLE[slot] or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
+		if s then
+			table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
+		end
 	end
 	classCardFrames[i] = card
 	classCardTexts[i] = make("TextLabel", {
@@ -1360,14 +1420,30 @@ for _, ui in pairs(slotUi) do
 end
 
 -- Иконки Q и W столбиком (Q над W) или круги в ряд, под каждым название
-local function slotShape(icon)
+slotShape = function(icon)
 	local side = icon and UiFit.skillColumn(gui).side or SLOT_ICON
 	local gap = UiFit.SKILL_GAP
-	for i, slot in ipairs(SLOTS) do
+	local row = {}
+	for _, slot in ipairs(SLOTS) do
+		if hasSlot(slot) then
+			table.insert(row, slot)
+		end
+		-- на телефоне место тесное: ультимейт появляется, когда откроется
+		slotUi[slot].button.Visible = hasSlot(slot) and not (icon and (slot == "E" or slot == "R" and Levels.rank("R", level()) <= 0))
+	end
+	local left = (BAR_W - #row * SLOT_W - (#row - 1) * SLOT_GAP) / 2 -- у класса без ультимейта ряд короче, стоит по центру
+	for i, slot in ipairs(row) do
 		local ui = slotUi[slot]
 		ui.button.Size = UDim2.fromOffset(side, side)
-		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
-		ui.button.Visible = not (icon and slot == "E")
+		if icon and slot == "R" then
+			-- над «Ударом», в стороне от столбика Q и W: место считает UiFit от угла экрана, а кнопка лежит в панели умений
+			local col = UiFit.skillColumn(gui)
+			local x, y, size = UiFit.ultButton(gui)
+			ui.button.Size = UDim2.fromOffset(size, size)
+			ui.button.Position = UDim2.fromOffset(x - (col.right - col.side), y - (col.bottom - col.height))
+		else
+			ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset(left + (i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
+		end
 		ui.sub.Visible = not icon
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
 		ui.key.Visible = ui.key.Text ~= "" -- у пассивного E клавиши нет
@@ -1547,11 +1623,11 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "ArenaWait", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "ArenaWait", "Skill_Q", "Skill_W", "Skill_E", "Skill_R", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill", "FormUntil" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 -- сервер ответил на выбор: можно брать следующее
-for _, attr in ipairs({ "Skill_Q", "Skill_W", "Skill_E", "Upgrades" }) do
+for _, attr in ipairs({ "Skill_Q", "Skill_W", "Skill_E", "Skill_R", "Upgrades" }) do
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		sentAt = -math.huge
 		refreshPick()

@@ -16,8 +16,8 @@ end
 local want = {}
 for _, class in ipairs(Config.HeroClasses.order) do
 	want["strike." .. class] = true
-	for _, slot in ipairs({ "Q", "W", "E" }) do
-		for v in pairs(Config.HeroClasses[class][slot]) do
+	for _, slot in ipairs({ "Q", "W", "E", "R" }) do
+		for v in pairs(Config.HeroClasses[class][slot] or {}) do
 			want[class .. "." .. slot .. "." .. v] = true
 			local info = Config.SkillInfo[class][slot][v]
 			check(type(info) == "string" and utf8.len(info) >= 50 and utf8.len(info) <= 140, class .. "." .. slot .. "." .. v .. ": описание для окна прокачки")

@@ -1,6 +1,6 @@
 -- Съёмка показов способностей для окна прокачки: собирает skillfilm.py, печать кадра и эффекты — из attackfilm.luau.
 -- Кто где стоит — Shared.SkillDemos, что вспыхивает и летит — настоящая постановка игры (SkillShow, StrikeFx).
--- Кроме строк attackfilm печатает: A волк, T вспышка, краска и видимость волка, S подпись.
+-- Кроме строк attackfilm печатает: A волк, TONE вспышка, краска и видимость волка, S подпись.
 local Beast, Creep = require("BeastPose"), require("CreepShow")
 local Demos = require("SkillDemos").use(P)
 local OUT = 12 -- кадров в секунду в готовом показе; считаем вдвое чаще
@@ -34,13 +34,14 @@ local function foe(i)
 	local f = now().foes[i]
 	return V3(f.x - 0.6, f.y + 2.1, f.z)
 end
+local LIVE = { follow = true, energy = true, alive = true } -- их эффект зовёт сам каждый кадр
 local function cast(at, tag, more)
 	return { at, function()
 		local c = { cf = hero(), frame = hero, follow = function()
 			return hero().Position
 		end, dur = 1, r = 6 }
 		for k, v in pairs(more or {}) do
-			c[k] = type(v) == "function" and k ~= "follow" and v() or v
+			c[k] = type(v) == "function" and not LIVE[k] and v() or v
 		end
 		Show.play(tag, c)
 	end }
@@ -100,6 +101,24 @@ local CUES = {
 	["mage.W.B"] = { cast(0.6, "mage.W.B", { from = V3(-9, 3, 0), to = V3(16, 3, 0) }) },
 	["mage.W.C"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 3 }) }, shots[3]),
 	["mage.W.C.orb"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 4 }) }, shots[4]),
+	["mage.R.A"] = join({ cast(0.4, "mage.R.A", { places = { { 5, 1 }, { -5, 1 }, { -9.5, 3 } } }),
+		cast(2.9, "mage.W.B", { from = V3(-7, 3, 0), to = V3(16, 3, 0) }) }, blows("mage", { 1.5, 2.1 })),
+	["mage.R.B"] = { cast(0.3, "mage.R.B", { dur = 3.75, energy = function()
+		return math.clamp((clock - 0.9) / 3, 0, 1)
+	end, alive = function()
+		return clock < 4.06
+	end }), { 0.9, function()
+		Show.play("mage.R.B.beam", { dur = 0.8, from = function()
+			return hero().Position + V3(1.6, 0.3, 0)
+		end, to = function()
+			return V3(13, 3, 0)
+		end, alive = function()
+			return clock < 1.7
+		end })
+	end }, cast(1.88, "mage.R.B.nova", { center = G(-3), r = 10 }),
+		cast(2.3, "mage.R.B.field", { r = 10, dur = 1.1, alive = function()
+			return clock < 3.45
+		end }), cast(3.6, "mage.R.B.pull", { center = G(-3), r = 11, dur = 0.45 }), cast(4.05, "mage.R.B.boom", { center = G(-3), r = 12, power = 1 }) },
 	["mage.E.A"] = { cast(0.5, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), { 0.95, function()
 		for i = -1, 1 do
 			Fx.ribbon({ p0 = foe(1), p1 = V3(2, 8 + i, 3 * i), p2 = V3(-5, 8 - i, 3 * i), p3 = hero().Position, width = 0.7, color = i == 0 and Show.PAL.mage.accent or Show.PAL.mage.edge, life = 0.9, draw = 0.7 })
@@ -163,6 +182,33 @@ local CUES = {
 	end } },
 	["necro.E.C"] = {},
 }
+-- копии бьют и стреляют вслед за магом, каждая со своего места
+local function cloneAt(i)
+	local c = now().clones[i]
+	return hero().Position + V3(c.x, 0, c.z)
+end
+for i = 1, 3 do
+	for n, at in ipairs({ 1.5, 2.1 }) do
+		table.insert(CUES["mage.R.A"], { at + 0.09 + 0.12 * i, function()
+			Show.staffShot(cloneAt(i) + V3(1.5, 1.5, 0), foe(1), n)
+		end })
+	end
+	table.insert(CUES["mage.R.A"], { 2.9 + 0.12 * i, function()
+		local from, d = cloneAt(i), foe(1) - cloneAt(i)
+		Show.play("mage.W.B.clone", { from = from, to = from + V3(d.X, 0, d.Z).Unit * 22 })
+	end })
+	table.insert(CUES["mage.R.A"], { 4.45, function()
+		local at = cloneAt(i)
+		Show.play("mage.R.A.end", { center = G(at.X, at.Z) })
+	end })
+end
+for n = 0, 2 do
+	for i = 1, 3 do
+		table.insert(CUES["mage.R.B"], { 2.35 + n * 0.35, function()
+			Show.play("mage.R.B.drain", { from = foe(i), to = hero().Position + V3(0, 0.5, 0) })
+		end })
+	end
+end
 for i = 0, 5 do
 	table.insert(CUES["necro.W.B"], { 0.75 + i * 0.4, function()
 		Show.play("necro.W.B", { from = hero().Position, to = foe(1) })
@@ -220,7 +266,7 @@ local function wolf(n, m, f, dt)
 		table.insert(out, name .. "," .. vec(cf.Position) .. "," .. vec(cf.RightVector) .. "," .. vec(cf.UpVector))
 	end
 	print("A " .. n .. " Creep_Wolf 1 " .. frameOf(place) .. " " .. table.concat(out, ";"))
-	print("T " .. n .. " " .. n3(f.hit) .. " " .. (f.tint and table.concat(f.tint, ",") or "-") .. " " .. n3(1 - f.fade))
+	print("TONE " .. n .. " " .. n3(f.hit) .. " " .. (f.tint and table.concat(f.tint, ",") or "-") .. " " .. n3(1 - f.fade))
 end
 
 -- Боевая стойка между способностями: колени согнуты, оружие наготове, герой дышит
@@ -295,6 +341,12 @@ for _, name in ipairs(all) do
 		HERO_AT = heroCf(s.hero) * CFrame.new(0, 0.05, 0)
 		local pose, blade = posed(class, s.hero, clock)
 		bodyFrame("x", pose, blade, class) -- печатает и начало кадра
+		if s.hero.alpha < 0.5 then
+			print("HIDE 1") -- героя не видно: он сгусток энергии
+		end
+		for _, c in ipairs(s.clones or {}) do
+			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a))
+		end
 		for i, w in ipairs(s.foes) do
 			wolf(i, pack[i], w, 1 / OUT / 2)
 		end

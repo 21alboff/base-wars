@@ -16,7 +16,7 @@
 
 local SkillDemos = {}
 
-local sin, cos, pi, abs, min, max = math.sin, math.cos, math.pi, math.abs, math.min, math.max
+local sin, cos, pi, abs, min, max, sqrt = math.sin, math.cos, math.pi, math.abs, math.min, math.max, math.sqrt
 
 -- Больше этого разом не рисуем: запас деталей в SkillDemo такого размера, тест следит
 SkillDemos.LIMIT = { ball = 26, disc = 4, box = 34, line = 46, glow = 8, text = 4 }
@@ -347,6 +347,101 @@ S["mage.W.B"] = { time = 3, wide = 26, play = function(t, s)
 		hurt(f, t, go + 0.15 + i * 0.08, 1.2)
 		say(s, t, go + 0.15 + i * 0.08, x + 0.6, 3.6, 0, "урон", WHITE)
 	end
+end }
+
+-- Призыв копий: s.clones = { { x, z, a } } — где копии от мага и насколько видны. Позу мага они повторяют сами
+local CLONES = { { -1, 5 }, { -1, -5 }, { -3, -9.5 } }
+S["mage.R.A"] = { time = 4.8, wide = 25, play = function(t, s)
+	local p, go, x0 = PAL.mage, 0.4, -7
+	s.hero.x = x0
+	cast(s, t, go, "mage", "R", "A")
+	burst(s, t, go + 0.2, x0, 0, 5, p)
+	s.clones = {}
+	local out_ = out(part(t, go + 0.2, go + 0.65))
+	for i, c in ipairs(CLONES) do
+		s.clones[i] = { x = c[1] * out_, z = c[2] * out_, a = out_ * (1 - part(t, 4.4, 4.7)) }
+		glow(s, x0 + c[1], 2, c[2], 3, p.accent, sin(pi * part(t, go + 0.3, go + 0.8)))
+	end
+	local f = foe(s, 5, 0)
+	local others = { foe(s, 8, 2.6), foe(s, 8.4, -2.8) }
+	for n, at in ipairs({ 1.5, 2.1 }) do
+		strike(s, t, at, "mage", n)
+		bolt(s, t, at + 0.09, x0 + 2, 5, 0, p)
+		hurt(f, t, at + 0.25, 0.25)
+		for i = 1, 3 do
+			hurt(f, t, at + 0.25 + 0.12 * i, 0.12)
+		end
+	end
+	for i = 1, 3 do
+		say(s, t, 1.75 + 0.12 * i, 0.6 + 2.6 * i, 3.6, 0, "35%", p.accent, 0.8)
+	end
+	cast(s, t, 2.9, "mage", "W", "B")
+	hurt(f, t, 3.05, 0.6)
+	for _, o in ipairs(others) do
+		hurt(o, t, 3.15, 0.8)
+	end
+	for i = 1, 3 do
+		hurt(f, t, 3.05 + 0.12 * i, 0.3)
+	end
+	say(s, t, 3.3, 5, 4.2, 0, "3 × 35%", p.accent, 1.1)
+end }
+
+-- Анигмус: маг сжался и стал сгустком (hero.alpha = 0), дальше луч, волна, нити и взрыв
+S["mage.R.B"] = { time = 5, wide = 28, play = function(t, s)
+	local p, x0, y0 = PAL.mage, -3, 3.2
+	s.hero.x = x0
+	cast(s, t, 0.3, "mage", "R", "B")
+	burst(s, t, 0.42, x0, 0, 5, p)
+	local on = t >= 0.55 and t < 4.05
+	s.hero.alpha = on and 0 or 1
+	local push, pull = out(part(t, 1.9, 2.15)), soft(part(t, 3.65, 4.05))
+	local gone = out(part(t, 4.07, 4.4))
+	local spots = { { 5, 0.3 }, { 8.4, -1 }, { -8.5, 3 } }
+	for i, c in ipairs(spots) do
+		local dx, dz = c[1] - x0, c[2]
+		local far = sqrt(dx * dx + dz * dz)
+		local d = far + 2.6 * push
+		d = lerp(d, 3.4, pull) + 4 * gone
+		local f = foe(s, x0 + dx / far * d, dz / far * d)
+		f.yaw = dx > 0 and 0 or pi
+		f.y = f.y + 0.9 * sin(pi * push)
+		if i <= 2 then
+			for n = 0, 1 do
+				hurt(f, t, 0.95 + n * 0.45, 0.35)
+			end
+		end
+		hurt(f, t, 1.92, 0.5)
+		for n = 0, 2 do
+			hurt(f, t, 2.4 + n * 0.4, 0.3)
+		end
+		hurt(f, t, 4.08, 1.2)
+		local k = part(t, 2.3, 3.4)
+		if k > 0 and k < 1 then
+			local q = (t * 2.4 + i * 0.3) % 1
+			glow(s, lerp(f.x, x0, q), lerp(1.8, y0, q), lerp(f.z, 0, q), 1, p.edge, sin(pi * q))
+			line(s, f.x, 1.8, f.z, x0, y0, 0, 0.16, p.edge, 0.8 * sin(pi * k))
+		end
+	end
+	if on then
+		local r = 1 + 0.06 * sin(t * 9) + 0.25 * part(t, 1, 4) - 0.5 * pull
+		glow(s, x0, y0, 0, 4.2 * r, p.main, 0.9)
+		ball(s, x0, y0, 0, 1.4 * r, p.main, 0.6)
+		ball(s, x0, y0, 0, 0.9 * r, p.core)
+		ring(s, x0, y0, 0, 2.5 * r, 0.16, p.accent, 0.9, 8, t * 4)
+	end
+	if t >= 0.9 and t < 1.7 then
+		line(s, x0 + 1.5, y0, 0, 13, y0 - 0.4, 0, 1.1, p.main, 0.7)
+		line(s, x0 + 1.5, y0, 0, 13, y0 - 0.4, 0, 0.45, p.core)
+	end
+	if t >= 1.88 and t < 2.4 then
+		local k = part(t, 1.88, 2.4)
+		ring(s, x0, 0.4, 0, 10 * out(k), 0.6 * (1 - k) + 0.1, p.accent, 1 - k, 14)
+	end
+	burst(s, t, 4.05, x0, 0, 10, p, 9)
+	say(s, t, 0.95, 5, 4.4, 0, "луч", p.accent, 1.1)
+	say(s, t, 1.9, x0, 7, 0, "волна", p.accent, 1.1)
+	say(s, t, 2.7, x0, 5.4, 0, "+ здоровье", GREEN, 1.1)
+	say(s, t, 4.08, x0, 6, 0, "взрыв", p.edge, 1.3)
 end }
 
 -- все шары бьют ближайшего моба, как на сервере (Skills: eclipse)

@@ -6,12 +6,15 @@
 -- У героя две активные способности (Q, W) и пассивная (E). Карточки усилений на уровнях — Config.HeroUpgrades.
 -- Состояние для интерфейса уходит атрибутами игрока:
 --   HeroClass       — класс ("mage" / "rogue" / "necro")
---   Skill_Q/W/E     — выбранный вариант ("A" / "B" / "C"), nil — ещё не выбран
---   CD_Q/W          — до какого времени сервера (workspace:GetServerTimeNow) копится следующий заряд
+--   Skill_Q/W/E/R   — выбранный вариант ("A" / "B" / "C"), nil — ещё не выбран
+--   CD_Q/W/R        — до какого времени сервера (workspace:GetServerTimeNow) копится следующий заряд
 --   Stock_Q         — сколько зарядов готово, если карточка «Второй заряд» дала их больше одного
 --   Upgrades        — взятые карточки "id,id", Cards — предложенные сейчас на выбор
 --   MarkUntil       — до какого времени сервера держится Чёрная метка
 --   HasteUntil      — до какого времени сервера герой бежит быстрее (карточка «Охота»)
+--   ClonesUntil     — до какого времени сервера рядом бегут копии мага (рисует клиент, CloneShow)
+--   FormUntil       — до какого времени сервера герой в облике «Анигмус» (рисует клиент, FormShow), FormEnergy — запас 0..1
+--   BeamUntil, DrainUntil — до какого времени сервера бьёт луч и тянутся нити облика; CD_FormQ/W — его перезарядки
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,12 +28,13 @@ local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Creeps = require(script.Parent.Creeps)
 local Sight = require(Shared:WaitForChild("Sight"))
+local HeroClones = require(Shared:WaitForChild("HeroClones"))
 local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
 
 local HC = Config.HeroClasses
 local Skills = {}
 
-local deps = nil -- { broadcastHit, notify, swordHit, heal, stopPush }
+local deps = nil -- { broadcastHit, notify, swordHit, heal, stopPush, bolt }
 local state = {} -- [Player] = { ... }
 local summons = {} -- [Model] = { owner, hum, root, untilT, nextHit, hits }
 local GC = Config.Goblin
@@ -282,7 +286,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 	return amount * Skills.firstHit(player, model), lucky
 end
 
-local hitCreep, blast -- ниже
+local hitCreep, blast, echoHit -- ниже
 
 -- Сила способности растёт только с её рангом (решение ilias: уровень героя качает здоровье и
 -- обычную атаку, а способности — только их прокачка). База — удар меча на том уровне, где
@@ -373,7 +377,7 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero, landed)
 		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill", lucky)
 		-- Отток: попадание способностью сокращает перезарядку другой (раз за применение)
 		local e, eRank = skillOf(player, "E")
-		if cls == "mage" and e and eRank > 0 and variantOf(player, "E") == "A" and slot and s.refundCast ~= s.casts then
+		if cls == "mage" and e and eRank > 0 and variantOf(player, "E") == "A" and slot and not s.echo and s.refundCast ~= s.casts then
 			s.refundCast = s.casts
 			local other = slot == "Q" and "W" or "Q"
 			if s.cd[other] and s.cd[other] > now() then
@@ -414,6 +418,86 @@ local function inLine(player, from, dir, len, width, anyHeight)
 		end
 	end
 	return list
+end
+
+------------------------------------------------------------------
+-- Призыв копий: ультимейт мага. На сервере копий нет, есть только их места рядом с героем, откуда идёт удар;
+-- тела рисует каждый клиент (CloneShow). Звери копий не видят и не бьют.
+------------------------------------------------------------------
+local function clonesOf(player)
+	local s = state[player]
+	local cl = s and s.clones
+	return cl and now() < cl.untilT and cl or nil
+end
+
+-- Каждая копия повторяет действие героя по очереди: act(где копия, доля урона, номер)
+local function eachClone(player, act)
+	local cl = clonesOf(player)
+	if not cl then
+		return
+	end
+	for i = 1, #cl.sk.places do
+		task.delay(cl.sk.delay * i, function()
+			local _, _, root = charParts(player)
+			if root and clonesOf(player) == cl then
+				local from = HeroClones.spot(Sight, root.Position, root.CFrame.LookVector, cl.sk.places[i], { player.Character }, player:GetAttribute("MatchSide"))
+				act(from, cl.sk.share, i)
+			end
+		end)
+	end
+end
+
+-- Заряд посоха копии: летит в первую цель, к остальным идут нити
+local function cloneBolt(from, points, big)
+	if #points > 0 then
+		deps.bolt(from + Vector3.new(0, 1.5, 0), points[1], big == true, { table.unpack(points, 2) })
+	end
+end
+
+-- Удар копии способностью: доля урона героя, без отскока цели и без «Оттока»
+function echoHit(player, model, hits, from, mult, slot)
+	local s = stOf(player)
+	s.echo = true
+	local dealt = hitCreep(player, model, hits, from, nil, mult, slot, heroAt(player))
+	s.echo = nil
+	return dealt
+end
+
+-- Способность задела этих врагов — копии шлют в них по заряду
+local function echoBolts(player, models, hits, mult, slot)
+	eachClone(player, function(from, share)
+		local points = {}
+		for _, model in ipairs(models) do
+			local c = getT(model)
+			local at = c and c.root.Position
+			if at and echoHit(player, model, hits, from, mult * share, slot) > 0 then
+				table.insert(points, at)
+			end
+		end
+		cloneBolt(from, points)
+	end)
+end
+
+-- Обычный удар посоха: struck = { { model, amount } } — кого и с какой силой задел герой. Копии бьют тех же.
+function Skills.echoStrike(player, struck, big)
+	local side = player:GetAttribute("MatchSide")
+	eachClone(player, function(from, share)
+		local points = {}
+		for _, hit in ipairs(struck) do
+			local c = getT(hit.model)
+			local at = c and c.root.Position
+			if at and Sight.clear(from, at, { hit.model, player.Character }, side, nil, heroAt(player)) then
+				local d = flat(at - from)
+				local dir = d.Magnitude > 0.01 and d.Unit or Vector3.xAxis
+				local dealt = dmgT(hit.model, hit.amount * share, player, dir, nil, false, { skill = true, noKnock = true })
+				if dealt > 0 then
+					table.insert(points, at)
+					deps.broadcastHit(player, hit.model, at, math.floor(dealt + 0.5), "skill")
+				end
+			end
+		end
+		cloneBolt(from, points, big)
+	end)
 end
 
 ------------------------------------------------------------------
@@ -554,9 +638,11 @@ Cast.mage = {
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			deps.stopPush(player)
 			tagFx(ringFx(landing, sk.burstRadius, classColor(player), 0.45), "mage.Q.A", player, { FxFrom = from })
-			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
+			local victims = near(player, landing, sk.burstRadius)
+			for _, model in ipairs(victims) do
 				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
 			end
+			echoBolts(player, victims, Levels.byRank(sk.burst, rank), stOf(player).resonance or 1, "Q")
 		else
 			local s = stOf(player)
 			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1) * (1 + (ups(player).power.Q or 0)) -- «Мощь» крепче щит
@@ -589,31 +675,211 @@ Cast.mage = {
 			return true
 		end
 		local hits = Levels.byRank(sk.hits, rank)
+		local resonance = stOf(player).resonance or 1 -- копии повторяют способность позже, когда её множитель уже снят
 		if v == "A" then
-			local d = flat(aim - root.Position)
-			if d.Magnitude > sk.range then
-				d = d.Unit * sk.range
+			-- from — кто колдует: сам герой или его копия, у которой воронка меньше на вид и встаёт рядом с воронкой героя
+			local function warp(from, target, tag, hit)
+				local d = flat(target - from)
+				if d.Magnitude > sk.range then
+					d = d.Unit * sk.range
+				end
+				-- взрыв не ставится за стену: центр не дальше первой преграды на пути от героя
+				local center = Sight.reach(from, from + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
+				tagFx(ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7), tag, player, { FxFrom = from })
+				for _, model in ipairs(near(player, center, sk.radius)) do
+					hit(model, center)
+				end
 			end
-			-- взрыв не ставится за стену: центр не дальше первой преграды на пути от героя
-			local center = Sight.reach(root.Position, root.Position + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
-			tagFx(ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7), "mage.W.A", player)
-			for _, model in ipairs(near(player, center, sk.radius)) do
+			warp(root.Position, aim, "mage.W.A", function(model, center)
 				if blast(player, model, hits, center, nil, mult) > 0 then
 					Creeps.slow(model, 1 - sk.slow, sk.slowTime * (u.slowTime or 1))
 				end
-			end
+			end)
+			eachClone(player, function(from, share, i)
+				local turn = math.rad(120 * i)
+				warp(from, aim + Vector3.new(math.cos(turn), 0, math.sin(turn)) * (sk.radius * 0.35), "mage.W.A.clone", function(model, center)
+					echoHit(player, model, hits, center, resonance * share, "W")
+				end)
+			end)
 		else
 			local dir = flat(aim - root.Position)
 			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
-			-- луч на вид кончается у стены, как и его урон
-			tagFx(boltFx(root.Position, Sight.shotEnd(root.Position, root.Position + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4), "mage.W.B", player)
-			for _, model in ipairs(inLine(player, root.Position, dir, sk.length, sk.width)) do
-				hitCreep(player, model, hits, root.Position, "weak", mult)
+			local function arrow(from, dir, tag, hit)
+				-- луч на вид кончается у стены, как и его урон
+				tagFx(boltFx(from, Sight.shotEnd(from, from + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4), tag, player)
+				for _, model in ipairs(inLine(player, from, dir, sk.length, sk.width)) do
+					hit(model)
+				end
 			end
+			local focus, focusD = aim, math.huge -- куда целят копии: в первого, кого задел герой, иначе в точку прицела
+			arrow(root.Position, dir, "mage.W.B", function(model)
+				local at = getT(model).root.Position
+				local d = flat(at - root.Position).Magnitude
+				if d < focusD then
+					focus, focusD = at, d
+				end
+				hitCreep(player, model, hits, root.Position, "weak", mult)
+			end)
+			eachClone(player, function(from, share)
+				local d = flat(focus - from)
+				arrow(from, d.Magnitude > 3 and d.Unit or dir, "mage.W.B.clone", function(model)
+					echoHit(player, model, hits, from, resonance * share, "W")
+				end)
+			end)
 		end
 		return true
 	end,
+	R = function(player, sk, rank, v, root, aim)
+		if v == "B" then
+			return Cast.mage.form(player, sk, root)
+		end
+		stOf(player).clones = { sk = sk, untilT = now() + sk.duration }
+		player:SetAttribute("ClonesUntil", workspace:GetServerTimeNow() + sk.duration)
+		return true
+	end,
+	form = function(player, sk, root)
+		local ends = workspace:GetServerTimeNow() + sk.duration
+		stOf(player).form = { sk = sk, start = now(), untilT = now() + sk.duration, energy = 0, cd = {} }
+		player:SetAttribute("FormEnergy", 0)
+		player:SetAttribute("FormUntil", ends)
+		player:SetAttribute("HasteMult", sk.speed)
+		player:SetAttribute("HasteUntil", ends)
+		deps.stopPush(player)
+		return true
+	end,
 }
+
+------------------------------------------------------------------
+-- Анигмус: облик мага со своими способностями. Урон считается от удара посоха, поэтому растёт с уровнем героя.
+------------------------------------------------------------------
+local function charge(player, form, amount)
+	form.energy = math.min(1, form.energy + amount)
+	player:SetAttribute("FormEnergy", form.energy)
+end
+
+local function endForm(player)
+	local s = stOf(player)
+	s.form = nil
+	for _, name in ipairs({ "FormUntil", "FormEnergy", "BeamUntil", "DrainUntil", "CD_FormQ", "CD_FormW", "HasteUntil", "HasteMult" }) do
+		player:SetAttribute(name, nil)
+	end
+end
+
+function Skills.inForm(player)
+	local s = state[player]
+	return s ~= nil and s.form ~= nil
+end
+
+-- Удар в облике — луч сквозь всех на прямой. true — удар забрал облик, посох не бьёт
+function Skills.beam(player, root, look)
+	local form = stOf(player).form
+	if not form then
+		return false
+	end
+	if form.burstAt then
+		return true -- герой уже сжимается перед взрывом
+	end
+	local beam = form.sk.form.beam
+	player:SetAttribute("BeamUntil", workspace:GetServerTimeNow() + Config.Hero.light.time + 0.2)
+	for _, model in ipairs(inLine(player, root.Position, look, beam.length, beam.width)) do
+		if hitCreep(player, model, beam.hits, root.Position) > 0 then
+			charge(player, form, beam.energy)
+		end
+	end
+	return true
+end
+
+-- Сжатие: всех рядом рывком тянет к герою, через delay он взрывается (formTick)
+local function collapse(player, form, root)
+	local R = form.sk.form.R
+	form.burstAt = now() + R.delay
+	form.drain = nil
+	player:SetAttribute("BeamUntil", nil)
+	player:SetAttribute("DrainUntil", nil)
+	tagFx(ringFx(root.Position, R.radius, classColor(player), R.delay), "mage.R.B.pull", player, { FxTime = R.delay })
+	local ignore, side = player.Character, player:GetAttribute("MatchSide")
+	for _, model in ipairs(near(player, root.Position, R.radius)) do
+		local at = getT(model).root.Position
+		local d = flat(root.Position - at)
+		if d.Magnitude > 2 and Sight.clear(root.Position, at, { model, ignore }, side) then
+			dmgT(model, R.pull * deps.swordHit(player) * (HC.mage.skillMult or 1), player, d.Unit, d.Magnitude > 7 and "strong" or "medium", false, { skill = true })
+		end
+	end
+end
+
+local function useForm(player, slot, root)
+	local form = stOf(player).form
+	local sk = form.sk.form[slot]
+	local t = now()
+	if form.burstAt then
+		return
+	end
+	if slot == "R" then
+		if t >= form.start + sk.after then
+			collapse(player, form, root)
+		end
+		return
+	end
+	if t < (form.cd[slot] or 0) then
+		return
+	end
+	local cd = sk.cooldown * (player:GetAttribute("CdMult") or 1)
+	form.cd[slot] = t + cd
+	player:SetAttribute("CD_Form" .. slot, workspace:GetServerTimeNow() + cd)
+	if slot == "Q" then
+		tagFx(ringFx(root.Position, sk.radius, classColor(player), 0.5), "mage.R.B.nova", player)
+		for _, model in ipairs(near(player, root.Position, sk.radius)) do
+			if hitCreep(player, model, sk.hits, root.Position, "strong") > 0 then
+				charge(player, form, sk.energy)
+			end
+		end
+	else
+		form.drain = { untilT = t + sk.duration, next = t }
+		player:SetAttribute("DrainUntil", workspace:GetServerTimeNow() + sk.duration)
+	end
+end
+
+local function formTick(player, s, t)
+	local form = s.form
+	local _, hum, root = charParts(player)
+	if not root then
+		endForm(player) -- погиб: облик гаснет без взрыва
+		return
+	end
+	local drain, W, R = form.drain, form.sk.form.W, form.sk.form.R
+	if drain and t >= drain.next then
+		drain.next += W.every
+		local dealt, drawn = 0, 0
+		for _, model in ipairs(near(player, root.Position, W.radius)) do
+			local at = getT(model).root.Position
+			local got = hitCreep(player, model, W.hits, root.Position)
+			if got > 0 then
+				dealt += got
+				charge(player, form, W.energy)
+				if drawn < 8 then
+					drawn += 1
+					tagFx(boltFx(at, root.Position, classColor(player), 0.5), "mage.R.B.drain", player)
+				end
+			end
+		end
+		deps.heal(player, math.min(dealt * W.heal, hum.MaxHealth * W.healMax))
+	end
+	if drain and drain.next >= drain.untilT then
+		form.drain = nil
+	end
+	if form.burstAt then
+		if t >= form.burstAt then
+			local power = form.energy
+			tagFx(ringFx(root.Position, R.radius, classColor(player), 0.6), "mage.R.B.boom", player, { FxPower = power })
+			for _, model in ipairs(near(player, root.Position, R.radius)) do
+				hitCreep(player, model, R.hits[1] + (R.hits[2] - R.hits[1]) * power, root.Position, "strong")
+			end
+			endForm(player)
+		end
+	elseif t >= form.untilT - R.delay then
+		collapse(player, form, root) -- время вышло: облик всегда кончается взрывом
+	end
+end
 
 Cast.rogue = {
 	Q = function(player, sk, rank, v, root, aim)
@@ -823,11 +1089,11 @@ local function noteFirst(player, slot)
 end
 
 function Skills.pick(player, slot, variant)
-	if slot ~= "Q" and slot ~= "W" and slot ~= "E" then
+	if slot ~= "Q" and slot ~= "W" and slot ~= "E" and slot ~= "R" then
 		return
 	end
 	local cls = HC[classOf(player)]
-	if variant ~= "A" and variant ~= "B" and variant ~= "C" or not cls[slot][variant] then
+	if variant ~= "A" and variant ~= "B" and variant ~= "C" or not (cls[slot] and cls[slot][variant]) then
 		return
 	end
 	if player:GetAttribute("Skill_" .. slot) then
@@ -921,7 +1187,7 @@ local function manaTick(step)
 end
 
 function Skills.use(player, slot, aim)
-	if slot ~= "Q" and slot ~= "W" then
+	if slot ~= "Q" and slot ~= "W" and slot ~= "R" then
 		return
 	end
 	local rank = Levels.rank(slot, levelOf(player))
@@ -933,6 +1199,10 @@ function Skills.use(player, slot, aim)
 		return
 	end
 	local s = stOf(player)
+	if s.form then
+		useForm(player, slot, root)
+		return
+	end
 	if refill(player, slot) <= 0 then
 		return
 	end
@@ -941,6 +1211,8 @@ function Skills.use(player, slot, aim)
 	local sk, v
 	if chosen then
 		sk, _, v = skillOf(player, slot)
+	elseif slot == "R" then
+		return -- ультимейт один на весь матч: первым нажатием за игрока не выбираем
 	else
 		-- не выбрал — первый вариант, но закрепляем его только при настоящем применении:
 		-- нажатие без маны не должно выбирать за игрока (отчёт dot 59)
@@ -967,9 +1239,10 @@ function Skills.use(player, slot, aim)
 	if not finite or (aim - root.Position).Magnitude > 200 then
 		aim = root.Position + root.CFrame.LookVector * 20
 	end
-	s.casts += 1
+	local counted = slot ~= "R" and 1 or 0 -- «Резонанс» считает обычные способности
+	s.casts += counted
 	s.slotNow = slot
-	s.resonance = castMult(player)
+	s.resonance = counted == 1 and castMult(player) or 1
 	local ok = Cast[cls][slot](player, sk, rank, v, root, aim)
 	s.slotNow = nil
 	s.resonance = nil
@@ -986,7 +1259,7 @@ function Skills.use(player, slot, aim)
 		end
 		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
-			if it.castHaste then
+			if it.castHaste and not s.form then -- у облика своя скорость
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
 				player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + it.castHaste.time)
 			end
@@ -1012,7 +1285,7 @@ function Skills.use(player, slot, aim)
 			end
 		end
 	else
-		s.casts -= 1
+		s.casts -= counted
 	end
 	s.resetQ = nil
 end
@@ -1020,6 +1293,9 @@ end
 -- Щит мага поглощает урон. Возвращает, сколько урона осталось.
 function Skills.absorb(player, amount)
 	local s = state[player]
+	if s and s.form then
+		amount *= 1 - s.form.sk.reduce
+	end
 	if not s or not s.shield or now() > (s.shieldUntil or 0) then
 		return amount
 	end
@@ -1128,7 +1404,7 @@ end
 function Skills.reset(player, keepFirst)
 	state[player] = nil
 	keepFirst = keepFirst and firstMatch[player] ~= nil and firstMatch[player] == player:GetAttribute("MatchId")
-	for _, slot in ipairs({ "Q", "W", "E" }) do
+	for _, slot in ipairs({ "Q", "W", "E", "R" }) do
 		if not (keepFirst and slot == "Q") then
 			player:SetAttribute("Skill_" .. slot, nil)
 		end
@@ -1141,6 +1417,9 @@ function Skills.reset(player, keepFirst)
 	player:SetAttribute("HasteUntil", nil)
 	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)
+	player:SetAttribute("ClonesUntil", nil)
+	endForm(player)
+	state[player] = nil
 	Skills.dismiss(player)
 end
 
@@ -1200,6 +1479,14 @@ RunService.Heartbeat:Connect(function(dt)
 					deps.heal(player, dealt)
 				end
 			end
+			if s.form then
+				formTick(player, s, t)
+			end
+			-- копии мага: срок вышел или герой погиб
+			if s.clones and (t >= s.clones.untilT or not charParts(player)) then
+				s.clones = nil
+				player:SetAttribute("ClonesUntil", nil)
+			end
 			-- мистическое затмение
 			local ec = s.eclipse
 			if ec then
@@ -1222,6 +1509,7 @@ RunService.Heartbeat:Connect(function(dt)
 								ec.orbs[i] = t + ec.sk.recharge
 								tagFx(boltFx(root.Position + Vector3.new(0, 3, 0), getT(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35), "mage.W.C.shot", player)
 								hitCreep(player, best, ec.hits, root.Position, "weak", 1, "W")
+								echoBolts(player, { best }, ec.hits, 1, "W")
 							end
 							break -- не больше одного выстрела за тик
 						end

@@ -1084,14 +1084,17 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
 	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
-	if opts.stun and opts.stun > stun then
+	local free = Skills.inForm(victim) -- «Анигмус»: сгусток энергии не оглушить и не сбить с места
+	if free then
+		stun = 0
+	elseif opts.stun and opts.stun > stun then
 		stun = opts.stun -- рёв тролля: оглушает и сквозь блок
 	end
 	if stun > 0 then
 		st.blocking = false
 		st.stunUntil = now + stun
 	end
-	damage = Skills.absorb(victim, damage) -- щит мага
+	damage = Skills.absorb(victim, damage) -- щит мага и облик «Анигмус»
 	if damage > 0 then
 		if damage >= hum.Health and Skills.preventDeath(victim) then
 			damage = math.max(0, hum.Health - 1) -- Неупокоенный: смертельный удар оставляет живым
@@ -1102,7 +1105,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local label = held and "block" or (amount > 0 and (opts.label or opts.kind or "light") or "push")
 	broadcastHit(opts.attackerPlayer, character, root.Position, damage, label)
 
-	if opts.knock ~= "none" and now >= st.knockImmuneUntil then -- "none" — лужа под ногами: больно, но не толкает
+	if not free and opts.knock ~= "none" and now >= st.knockImmuneUntil then -- "none" — лужа под ногами: больно, но не толкает
 		local side, up = Combat.knockSpeed(opts.knock or "weak", opts.sprint, 0, held)
 		local cls = classOf(victim:GetAttribute("HeroClass"))
 		if cls and cls.knockMult then
@@ -1249,6 +1252,10 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local lookX, lookZ = Combat.facing(flags.look, root.CFrame.LookVector.X, root.CFrame.LookVector.Z)
 	local look = Vector3.new(lookX, 0, lookZ)
 
+	if Skills.beam(player, root, look) then
+		return -- «Анигмус»: вместо посоха луч
+	end
+
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
 	local weapon = Heroes.weapon(player)
 	local reach = weapon and (weapon.reach + (player:GetAttribute("ReachBonus") or 0)) or H.reach
@@ -1261,6 +1268,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local hitCount = 0
 	local struck = false -- взмах уже ранил существо
+	local echo = {} -- кого и с какой силой задел посох: их же бьют копии мага
 	local boltTo, forks = nil, {} -- куда летит заряд и куда идут его ответвления: остальные задетые посохом
 
 	local seen = {}
@@ -1319,6 +1327,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or ((crit or lucky) and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt, not struck)
 							struck = true
+							table.insert(echo, { model = target, amount = amount })
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
 							end
@@ -1331,6 +1340,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							local dealt = soldiers.damage(target, amount, player, dir, finisher)
 							if dealt > 0 then
 								broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), crit and "crit" or kind)
+								table.insert(echo, { model = target, amount = damage })
 							end
 						end
 					else
@@ -1363,6 +1373,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				StaffEvent:FireClient(other, player, root.Position, to, finisher, forks)
 			end
 		end
+		Skills.echoStrike(player, echo, finisher)
 	end
 
 	-- Особые свойства мечей: стальной рубит всех рядом третьим ударом, легендарный пускает им же волну
@@ -1986,6 +1997,9 @@ Skills.init({
 	end,
 	swordHit = Heroes.swordHit,
 	heal = Heroes.heal,
+	bolt = function(from, to, big, forks) -- заряд посоха без хозяина: копия мага, его видят все
+		StaffEvent:FireAllClients(nil, from, to, big, forks)
+	end,
 })
 
 return Heroes
