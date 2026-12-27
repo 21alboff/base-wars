@@ -179,7 +179,7 @@ end
 
 
 def run(mode, case):
-    path = os.path.join(ROOT, "tests", "preview", "_rewardcard_bundle.luau")
+    path = os.path.join(ROOT, "tests", "preview", f"_rewardcard_bundle_{os.getpid()}.luau")
     with open(path, "w", encoding="utf-8") as f:
         f.write(bundle(mode, case))
     try:
