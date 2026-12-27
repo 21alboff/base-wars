@@ -2077,7 +2077,9 @@ local function dropFromMatch(m, player, stillOnline)
 		player:SetAttribute("MatchSlot", nil)
 		player:SetAttribute("HornOpen", nil)
 		player:SetAttribute("CD_Horn", nil)
-		Heroes.dismissSummons(player)
+		-- Тот же сброс, что в конце матча: предметы, зелья, уровень и скелеты в лобби и на Арену не уходят (отчёты dot 366, 375).
+		-- Опыт и осколки для бота на его месте уже записаны в left; золото на поле остаётся остальным
+		Heroes.resetGold({ player }, true)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true
