@@ -10893,12 +10893,11 @@ if SCENARIO == "ui" then
 				end
 				-- срок способности — свой, а не остаток от выбора класса
 				localPlayer:SetAttribute("MatchSide", nil)
-				localPlayer:SetAttribute("SkillPickUntil", workspace:GetServerTimeNow() + 10)
+				localPlayer:SetAttribute("SkillPickUntil", workspace:GetServerTimeNow() + 9.5) -- не ровно 10: из-за округления дробей выходило и «11 с»
 				localPlayer:SetAttribute("MatchSide", 1)
 				local timed = false
 				for _, d in ipairs(window:GetDescendants()) do
-					local left = d.ClassName == "TextLabel" and tonumber(string.match(d.Text, "осталось (%d+) с"))
-					timed = timed or left and left >= 7 and left <= 10 -- часы настоящие: на занятой машине окно открывается дольше секунды
+					timed = timed or d.ClassName == "TextLabel" and string.find(d.Text, "осталось 10 с", 1, true) ~= nil
 				end
 				if not timed then
 					bad(cls .. ": в окне первой способности нет её срока")
