@@ -213,6 +213,7 @@ MODULES = {
     "ArenaMap": "src/shared/ArenaMap.lua",
     "ArenaRules": "src/shared/ArenaRules.lua",
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
+    "ArenaWallView": "src/client/ArenaWallView.lua",
     "MinotaurRules": "src/shared/MinotaurRules.lua",
     "Minotaur": "src/server/Trials/Minotaur.lua",
     "RobotRules": "src/shared/RobotRules.lua",

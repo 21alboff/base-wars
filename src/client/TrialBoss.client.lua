@@ -36,6 +36,7 @@ local Ogre = require(script.Parent:WaitForChild("OgrePose")) -- движения
 local Throne = require(script.Parent:WaitForChild("ThroneShow")) -- выход огра на троне
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
+local WallView = require(script.Parent:WaitForChild("ArenaWallView")) -- герой у стены: ближняя сторона арены не закрывает бой
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
@@ -1617,5 +1618,7 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	end
 	stepDark()
 	stepCrowd(dt)
+	local camera = workspace.CurrentCamera
+	WallView.step(not show and camera and camera.CameraType == Enum.CameraType.Custom and arena() or nil, camera)
 	stepSleepers(dt)
 end)

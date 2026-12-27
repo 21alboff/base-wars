@@ -4798,7 +4798,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeobp]?)h?") -- p: погиб до показа, o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась, b: одна кость босса приехала только к 11-й секунде (снимать позже, с «h»)
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeobpw]?)h?") -- w: бой у стены, камера за ней, p: погиб до показа, o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась, b: одна кость босса приехала только к 11-й секунде (снимать позже, с «h»)
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -5207,6 +5207,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		if second > Bosses.timing(short ~= "s", hall).length + 0.3 and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
+				for _, b in ipairs(neck and m:GetAttribute("Look") == "ogre" and m:GetDescendants() or {}) do -- подробного Стива ведут кости, а не суставы
+					neck = b.ClassName == "Bone" and b.Transform and b.Transform ~= CFrame.identity and b or neck
+				end
 				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or Bosses.byClips(m:GetAttribute("Look")) -- боссов с клипами ведёт BossLife, их проверяет tests/bossclips.py
 					or neck.Transform and neck.Transform ~= CFrame.identity)
 				table.remove(checks)
@@ -5222,6 +5225,45 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("лёгкая графика не гасит фонарь", not lights or lights:FindFirstChildWhichIsA("PointLight", true):GetAttribute("KeepInLite"))
 		elseif short == "" then
 			check("днём на арене светло", require("LightDirector").current() == "Arena")
+		end
+		if short == "w" then -- герой прижат к стене: ближняя сторона арены не закрывает бой
+			local cam, at = workspace.CurrentCamera, c:GetAttribute("At")
+			check("бой идёт, показ кончился", last("State").run.intro == nil and cam.CameraType == Enum.CameraType.Custom)
+			local hero = at * Map.polar(30, 45.5) * CFrame.new(0, 3, 0)
+			root.CFrame = hero
+			local function look(back, up)
+				cam.Focus = CFrame.new(hero.Position + Vector3.new(0, 3.5, 0))
+				local out = (hero.Position - at.Position) * Vector3.new(1, 0, 1)
+				cam.CFrame = CFrame.lookAt(cam.Focus.Position + out.Unit * back + Vector3.new(0, up, 0), cam.Focus.Position)
+				RunService.RenderStepped:__fire(1 / 30)
+				local eye, near, far, all = at:PointToObjectSpace(cam.CFrame.Position), 0, 0, 0
+				local toward = Vector3.new(eye.X, 0, eye.Z).Unit
+				for _, box in ipairs({ c, workspace.ArenaCrowd }) do
+					for _, p in ipairs(box:GetDescendants()) do
+						if p:IsA("BasePart") and p.Name ~= "Floor" then
+							local v = at:PointToObjectSpace(p.Position) * Vector3.new(1, 0, 1)
+							if v.Magnitude > 47 then
+								all += 1
+								local hidden = p.LocalTransparencyModifier == 1
+								near += v.Unit:Dot(toward) > 0.99 and not hidden and 1 or 0
+								far += v.Unit:Dot(toward) < 0.5 and hidden and 1 or 0
+							end
+						end
+					end
+				end
+				return Vector3.new(eye.X, 0, eye.Z).Magnitude, near, far, all
+			end
+			local r, near, far, all = look(-20, 2)
+			local rIn, nearIn = r, near
+			check(string.format("камера над песком (%.0f): вся арена на месте, у стены рядом %d деталей", rIn, nearIn), rIn < 46 and nearIn > 5 and far == 0)
+			r, near, far, all = look(26, 12)
+			check(string.format("камера за стеной: до середины %.1f, ближних видно %d, дальних спрятано %d, всего %d", r, near, far, all),
+				math.abs(r - Map.FLOOR - 8) < 0.1 and near == 0 and far == 0 and all > 100)
+			for _, p in ipairs(workspace.ArenaCrowd:GetDescendants()) do
+				if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
+					p.Transparency = 1
+				end
+			end
 		end
 		-- как видит игрок: спрятанные детали не рисуем
 		for _, p in ipairs(c:GetDescendants()) do
