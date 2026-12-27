@@ -311,23 +311,8 @@ local function facingOf(side)
 	return side == 1 and 1 or -1
 end
 
--- Земля под точкой: луч сверху вниз мимо героев и самих алтарей
-local function groundY(x, z)
-	local params = RaycastParams.new()
-	local skip = { altarFolder }
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p.Character then
-			table.insert(skip, p.Character)
-		end
-	end
-	params.FilterDescendantsInstances = skip
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local hit = workspace:Raycast(Vector3.new(x, 250, z), Vector3.new(0, -400, 0), params)
-	if hit then
-		return hit.Position.Y
-	end
-	return Geo.walkHeight(x, z)
-end
+-- Земля под точкой (Ground.floor не видит ботов, бойцов, существ и сами алтари)
+local groundY = require(script.Parent:WaitForChild("Ground")).floor
 
 -- HD-модель вместо старой из деталей (алтарь расы, казна с монетами): старые детали остаются невидимыми,
 -- на них держатся столкновения, PrimaryPart, подписи и места, к которым привязаны другие скрипты.
