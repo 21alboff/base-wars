@@ -798,11 +798,12 @@ local function once(s, key, t, at, fn)
 	end
 end
 
--- Звук, пыль и толчок камеры в нужный миг сценки. t — время внутри сценки
+-- Звук, пыль и толчок камеры в нужный миг сценки. t — время внутри сценки.
+-- Плевок записан целиком под клип, поэтому его высоту по росту не меняем: он разошёлся бы с губами
 local SOUND = { sniff = "BossSniff", snarl = "BossSnarl", snap = "BossCrack", snort = "BossSnort", grind = "BossGrind", crack = "BossCrack",
 	thump = "BossStep", plant = "BossStep", groan = "BossGroan", sigh = "BossGroan", clink = "BossCrack",
-	chew = "BossSniff", hawk = "BossSnort", spit = "BossSnort", splat = "BossCrack" }
-local PITCH = { chew = 0.6, hawk = 0.7, spit = 2.4, splat = 3, snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
+	spit = "GraveSpit" }
+local PITCH = { snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
 local function actCues(s, pup, role, t, giant)
 	local rig = pup.rig
 	for i, cue in ipairs(role.cues) do
@@ -811,7 +812,7 @@ local function actCues(s, pup, role, t, giant)
 			local at = rig.ground.Position
 			if SOUND[kind] then
 				Bank.at(SOUND[kind], at + Vector3.new(0, rig.height, 0), { near = 30, life = kind == "grind" and 1.1 or 3, fade = 0.2,
-					pitch = (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
+					pitch = kind == "spit" and 1 or (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
 			end
 			if kind == "dig" then
 				local foot = rig.ground * Vector3.new(0.7 * rig.scale, 0, -0.8 * rig.scale)
