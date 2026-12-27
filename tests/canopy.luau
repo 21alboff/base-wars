@@ -33,13 +33,25 @@ local giant = v(11.6, 13.4, 6.4)
 assert(Rules.inBox(giant, v(0, 3, 0), Rules.UnitIn) and Rules.inBox(giant, v(0, 3, 4), Rules.UnitIn), "камера в исполине")
 assert(not Rules.inBox(giant, v(0, 3, 5), Rules.UnitIn) and Rules.inBox(giant, v(0, 3, 5), Rules.UnitOut), "на границе не мигает")
 assert(not Rules.inBox(giant, v(0, 3, 12), Rules.UnitOut), "боец рядом с камерой целый")
--- запас, на котором камера сейчас от бойца (меньше нуля — внутри); since — сколько секунд она снаружи
-local function hide(hidden, gap, since, flat)
-	return Rules.hideUnit(hidden, function(margin) return gap <= margin end, since, flat or 5, 13.4)
+-- камера у бойца: gap(t) — на каком она от него запасе (меньше нуля — внутри). Возвращает, на какой секунде он показался
+local function shown(gap, height, flat)
+	local view = {}
+	for i = 0, 60 * 20 do
+		local t = i / 20
+		if not Rules.hideUnit(view, function(margin) return gap(t) <= margin end, flat or 5, height, 1 / 20) and t > 0 then
+			return t
+		end
+	end
+	return math.huge
 end
-assert(hide(false, -1, 0) and not hide(false, 2, 0), "прячется, только когда камера в нём")
-assert(hide(true, 4.2, 0.9) and hide(true, 7, 4), "на взмахе туша отошла от камеры: не мигает")
-assert(not hide(true, 4.2, Rules.UnitHold), "камера давно снаружи: боец вернулся")
-assert(not hide(true, 7, 0.1, 20), "разошлись: возвращается сразу")
-assert(hide(true, 1, 0, 20), "молот достал до камеры издалека: спрятан, пока она в нём")
+local GIANT, ARCHER = 13.4, 6.7
+assert(shown(function() return 2 end, GIANT) < 0.1, "прячется, только когда камера в нём")
+assert(shown(function() return -1 end, GIANT) == math.huge, "камера внутри: спрятан")
+local function out(t) return t < 1 and -1 or 7 end -- секунду внутри, дальше снаружи
+assert(math.abs(shown(out, GIANT) - 1 - 8) < 0.3 and math.abs(shown(out, ARCHER) - 1 - 4) < 0.3, "камера снаружи: боец вернулся, лучник раньше")
+assert(shown(out, GIANT, 20) < 1.2, "разошлись: возвращается сразу")
+-- замахи раз в секунду снова подводят его к камере: не мигает на каждом, но предел есть
+local function swings(t) return (t < 1 or t % 1 < 0.3) and 0 or 4.2 end
+local back = shown(swings, GIANT)
+assert(back > 10 and back < 20 and shown(swings, ARCHER) < 11, "предел невидимости: " .. back)
 print("кроны и постройки: бой виден")
