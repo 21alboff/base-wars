@@ -9539,6 +9539,26 @@ if SCENARIO == "ui" then
 			{ hornButton, "иконка Рога" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
 		}
+		if not touch then -- подпись под картинкой способности влезает у каждого класса (Studio: у Лиходея обрезалась)
+			local keep = {}
+			for n, v in pairs({ HeroClass = "mage", HeroLevel = 5, Skill_Q = "A", Skill_W = "A" }) do
+				keep[n] = localPlayer:GetAttribute(n) or false
+				localPlayer:SetAttribute(n, v)
+			end
+			for _, id in ipairs(require("Config").HeroClasses.order) do
+				localPlayer:SetAttribute("HeroClass", id)
+				for _, slot in ipairs({ "Q", "W" }) do
+					for _, t in ipairs(find("SkillsUI", "Slot_" .. slot):GetDescendants()) do
+						if t.ClassName == "TextLabel" and shown(t) and string.find(t.Text, "способность") then
+							bad("под иконкой " .. slot .. " лишняя подпись: " .. id)
+						end
+					end
+				end
+			end
+			for n, v in pairs(keep) do
+				localPlayer:SetAttribute(n, v or nil)
+			end
+		end
 		if not touch then -- на компьютере рамка умений шире самих иконок: меряем иконки
 			for i, p in ipairs(hud) do
 				if p[2] == "умения" then
