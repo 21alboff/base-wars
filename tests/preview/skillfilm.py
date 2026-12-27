@@ -1,9 +1,9 @@
 """Снимает показы способностей для окна прокачки: настоящие эффекты игры, модели героев, волков и скелетов, лес и солнце.
 
-    LUAU=путь/luau THREE=папка/node_modules/three python3 tests/preview/skillfilm.py МОДЕЛИ ГЕРОИ ПАПКА [показы через запятую|all] [--size 682x408] [--dry]
+    LUAU=путь/luau THREE=папка/node_modules/three python3 tests/preview/skillfilm.py МОДЕЛИ ГЕРОИ ПАПКА [показы через запятую|all] [--size 682x408] [--fps 12] [--dry]
 
 МОДЕЛИ — папка hdcloud (creeps, bones, weapons, fx, map), ГЕРОИ — папка с mage.glb, rogue.glb, necro.glb (tools/skillfilm/heroes.py).
-Кадры кладёт в ПАПКА/показ/номер.jpg, 12 в секунду. Листы для игры из них собирает tools/skillfilm/sheets.py.
+Кадры кладёт в ПАПКА/показ/номер.jpg, 12 в секунду (для видео --fps 24). Листы для игры из них собирает tools/skillfilm/sheets.py.
 """
 import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,11 +13,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
-    a, size, dry = [], "682x408", False
+    a, size, fps, dry = [], "682x408", "12", False
     args = iter(sys.argv[1:])
     for x in args:
         if x == "--size":
             size = next(args)
+        elif x == "--fps":
+            fps = next(args)
         elif x == "--dry":
             dry = True
         else:
@@ -29,7 +31,7 @@ def main():
     code = attackfilm.script("Creep_Wolf", "skillfilm.luau")
     demos = open(os.path.join(attackfilm.ROOT, "tools/skillfilm/SkillDemos.lua"), encoding="utf8").read()
     cut = code.index('local LOOK = "')
-    code = code[:cut] + '__MODULES["SkillDemos"] = function()\n%s\nend\nlocal ONLY, ASPECT = "%s", %f\n' % (demos, only, w / h) + code[cut:]
+    code = code[:cut] + '__MODULES["SkillDemos"] = function()\n%s\nend\nlocal ONLY, ASPECT, FPS = "%s", %f, %d\n' % (demos, only, w / h, int(fps)) + code[cut:]
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8") as f:
         f.write(code)
     r = subprocess.run([attackfilm.LUAU, f.name], capture_output=True, text=True)
@@ -38,7 +40,7 @@ def main():
     os.remove(f.name)
     dump = os.path.join(out, "film-%d.txt" % os.getpid())
     open(dump, "w").write(r.stdout)
-    print("\n".join(line for line in r.stdout.splitlines() if line.startswith("CLIP")))
+    print("\n".join(line for line in r.stdout.splitlines() if line.startswith(("CLIP", "PEAK"))))
     if dry:
         return
     tex = os.path.join(out, "tex")
@@ -48,7 +50,7 @@ def main():
     # скелеты, костяную стену и подписи расставляет SkillDemo.lua
     stage = dump + ".json"
     dirs = ":".join(os.path.join(models, d) for d in ("creeps", "bones", "weapons"))
-    subprocess.run(["node", os.path.join(HERE, "skilldemos.mjs"), out, only, "12", size], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, MODELS=dirs, DUMP=stage))
+    subprocess.run(["node", os.path.join(HERE, "skilldemos.mjs"), out, only, fps, size], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, MODELS=dirs, DUMP=stage))
     subprocess.run(["node", os.path.join(HERE, "skillfilm.mjs"), dump, models, heroes, tex, out, size], check=True)
     os.remove(dump)
     os.remove(stage)

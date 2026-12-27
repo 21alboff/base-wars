@@ -531,18 +531,23 @@ local function ownImpact(power, ranged)
 end
 
 -- from — откуда бьют (nil — неизвестно), attacker — игрок, чей это удар
-local function impact(target, position, from, power, attacker, ranged)
+-- skill — попала способность: у неё своя постановка, вспышка клинка не нужна
+local function impact(target, position, from, power, attacker, ranged, skill)
 	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
 		playSound(position, power)
 	end
 	if target and target.Parent then
-		local mage = ranged and Show.PAL.mage
+		local pal = attacker and Show.PAL[attacker:GetAttribute("HeroClass")]
 		Punch.hit(target, position, {
 			dir = from and position - from,
 			power = power,
-			colors = mage and { mage.core, mage.accent } or nil,
+			colors = pal and { pal.core, pal.accent } or nil,
 			stiff = target:GetAttribute("Soldier") and 1 or target:FindFirstChild("ArmR") and 0.3 or 0.7, -- зверя ещё толкает сервер
 		})
+	end
+	local cam = workspace.CurrentCamera
+	if not ranged and not skill and attacker and cam and (cam.CFrame.Position - position).Magnitude < 160 then
+		Show.bladeHit(attacker:GetAttribute("HeroClass"), position, from, power)
 	end
 	if ranged and target and target.Parent then
 		local troot = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
@@ -1382,7 +1387,7 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local from = aroot and aroot.Position
 	local function show()
 		if not already then
-			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged)
+			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged, label == "skill")
 		end
 		if isNumber then
 			damageNumber(data, text)

@@ -1017,7 +1017,7 @@ Cast.necro = {
 			Debris:AddItem(wall, sk.duration)
 		else
 			-- Хватка мёртвых
-			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player)
+			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player, { FxTime = Levels.byRank(sk.root, rank) })
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
 				local c = getT(model)
 				-- хватка не тянется сквозь стену

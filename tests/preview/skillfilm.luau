@@ -3,7 +3,8 @@
 -- Кроме строк attackfilm печатает: A волк, TONE вспышка, краска и видимость волка, S подпись.
 local Beast, Creep = require("BeastPose"), require("CreepShow")
 local Demos = require("SkillDemos").use(P)
-local OUT = 12 -- кадров в секунду в готовом показе; считаем вдвое чаще
+local Blaze = require("BlazeFx")
+local OUT = FPS -- кадров в секунду в готовом показе; считаем вдвое чаще
 local SK, STAND = Beast.skeleton(false), 2.2
 local UP3 = V3(0, 3, 0)
 
@@ -34,7 +35,14 @@ local function foe(i)
 	local f = now().foes[i]
 	return V3(f.x - 0.6, f.y + 2.1, f.z)
 end
-local LIVE = { follow = true, energy = true, alive = true } -- их эффект зовёт сам каждый кадр
+local function foes()
+	local list = {}
+	for i = 1, #now().foes do
+		list[i] = foe(i)
+	end
+	return list
+end
+local LIVE = { follow = true, energy = true, alive = true, foes = true } -- их эффект зовёт сам каждый кадр
 local function cast(at, tag, more)
 	return { at, function()
 		local c = { cf = hero(), frame = hero, follow = function()
@@ -59,7 +67,7 @@ local function blows(class, times, second, out)
 		end })
 		if class ~= "mage" then
 			table.insert(out, { at + 0.12, function()
-				Fx.sparks(foe(1), Show.PAL[class].accent, n == 3 and 16 or 9, 16)
+				Show.bladeHit(class, foe(1), hero().Position, n == 3 and 1.5 or 1)
 			end })
 		end
 	end
@@ -78,8 +86,7 @@ local GOLD = Color3.fromRGB(255, 206, 80)
 local function golden(at, r)
 	return { at, function()
 		local p = foe(1)
-		Fx.ring({ center = G(p.X, p.Z), r = 0.6, r1 = r, width = 0.7, color = GOLD, life = 0.5 })
-		Fx.fountain({ center = p, r = r * 0.8, count = 7, width = 0.5, colors = { GOLD, Color3.new(1, 1, 1) }, life = 0.55 })
+		Fx.ring({ center = G(p.X, p.Z), r = 0.6, r1 = r, width = 0.4, color = GOLD, life = 0.5 })
 		Fx.sparks(p, GOLD, 24, 20)
 		Fx.light(p, GOLD, 18, 0.5)
 	end }
@@ -121,19 +128,23 @@ local CUES = {
 		end }), cast(3.6, "mage.R.B.pull", { center = G(-3), r = 11, dur = 0.45 }), cast(4.05, "mage.R.B.boom", { center = G(-3), r = 12, power = 1 }) },
 	["mage.E.A"] = { cast(0.5, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), { 0.95, function()
 		for i = -1, 1 do
-			Fx.ribbon({ p0 = foe(1), p1 = V3(2, 8 + i, 3 * i), p2 = V3(-5, 8 - i, 3 * i), p3 = hero().Position, width = 0.7, color = i == 0 and Show.PAL.mage.accent or Show.PAL.mage.edge, life = 0.9, draw = 0.7 })
+			local a, b, q = foe(1), hero().Position, 3 * i
+			Blaze.trail(function(t)
+				local k = math.min(1, t / 0.7)
+				return a:Lerp(b, k) + V3(0, 14 * k * (1 - k), q * 4 * k * (1 - k))
+			end, 0.7, Show.PAL.mage, { size = 1.4, every = 40, tail = 0.4 })
 		end
 	end }, { 1.65, function()
 		local h = hero().Position
 		Fx.ring({ center = G(h.X), r = 4, r1 = 1.4, width = 0.7, color = Show.PAL.mage.accent, life = 0.6 })
-		Fx.helix({ a = G(h.X), b = h + V3(0, 4, 0), r = 2.4, r1 = 0.8, turns = 1.5, phase = 0, width = 0.6, color = Show.PAL.mage.accent, life = 0.9, draw = 0.6 })
+		Blaze.puff(h, Show.PAL.mage, 4, { life = 0.8, rise = 4 })
 		Fx.sparks(h, Show.PAL.mage.edge, 20, 9)
 	end } },
 	["mage.E.B"] = { cast(0.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), cast(1.4, "mage.Q.B", { dur = 0.9 }),
 		cast(2.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), golden(2.75, 6) },
 	["mage.E.C"] = join(blows("mage", { 0.4, 1, 1.6 }), { { 1.92, function()
-		Fx.dome({ center = G(4.8), r = 6, pal = Show.PAL.mage, life = 0.7 })
-		Fx.ring({ center = G(4.8), r = 1, r1 = 7, width = 0.8, color = Show.PAL.mage.edge, life = 0.6 })
+		Blaze.hit(foe(1), Show.PAL.mage, 1.6)
+		Blaze.wave(G(4.8), 7, Show.PAL.mage)
 		for i = 2, 3 do
 			Show.staffFork(foe(1), foe(1) + V3(1, 1, 0), foe(i))
 		end
@@ -141,14 +152,18 @@ local CUES = {
 	["rogue.Q.A"] = { cast(0.5, "rogue.Q.A", { from = V3(-9, 3, 0), to = V3(1.5, 3, 0) }), cast(1.7, "rogue.Q.A", { from = V3(1.5, 3, 0), to = V3(10, 3, 0) }) },
 	["rogue.Q.B"] = { cast(0.5, "rogue.Q.B", { center = G(-2), r = 6.5, dur = 3 }) },
 	["rogue.W.A"] = join({ cast(0.2, "rogue.W.A") }, blows("rogue", { 1.05, 1.47, 1.89 }), { { 2.2, function()
-		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+		Blaze.puff(foe(1), Show.PAL.rogue, 2.6, { life = 0.8, rise = 3, alpha = 0.6 })
+		Blaze.embers(foe(1) - UP3, 1.4, 0.3, Show.PAL.rogue)
 	end }, { 2.8, function()
-		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+		Blaze.puff(foe(1), Show.PAL.rogue, 2.6, { life = 0.8, rise = 3, alpha = 0.6 })
+		Blaze.embers(foe(1) - UP3, 1.4, 0.3, Show.PAL.rogue)
 	end } }),
 	["rogue.W.A.five"] = join({ cast(0.2, "rogue.W.A") }, blows("rogue", { 1.05, 1.47, 1.89, 2.31, 2.73 }, { 1, 2, 3, 1, 2 }), { { 3, function()
-		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+		Blaze.puff(foe(1), Show.PAL.rogue, 2.6, { life = 0.8, rise = 3, alpha = 0.6 })
+		Blaze.embers(foe(1) - UP3, 1.4, 0.3, Show.PAL.rogue)
 	end }, { 3.6, function()
-		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+		Blaze.puff(foe(1), Show.PAL.rogue, 2.6, { life = 0.8, rise = 3, alpha = 0.6 })
+		Blaze.embers(foe(1) - UP3, 1.4, 0.3, Show.PAL.rogue)
 	end } }),
 	["rogue.W.B"] = { cast(0.6, "rogue.W.B", { r = 8 }) },
 	["rogue.W.C"] = join({ cast(0.4, "rogue.W.C", { dur = 3.2, follow = function()
@@ -158,27 +173,30 @@ local CUES = {
 	["rogue.E.B"] = join(blows("rogue", { 0.3, 0.8, 1.3, 2 }, { 1, 2, 1, 3 }), { golden(2.12, 5) }),
 	["rogue.E.C"] = {},
 	["necro.Q.A"] = { cast(0.5, "necro.Q.A", { from = G(0, -5.5), to = G(0, 5.5) }) },
-	["necro.Q.B"] = { cast(0.5, "necro.Q.B", { center = G(-1), r = 7.5 }), { 1.5, function()
-		Fx.swirl({ cf = Fx.plane(G(-1), 7), r = 7, color = Show.PAL.necro.edge, life = 1.4, speed = -120, alpha = 0.8 })
-	end } },
+	["necro.Q.B"] = { cast(0.5, "necro.Q.B", { center = G(-1), r = 7.5, root = 1.8, foes = foes }) },
 	["necro.W.A"] = { cast(0.4, "necro.W.A.self"), cast(0.6, "necro.W.A", { center = G(-3.4, -2.4) }), cast(0.72, "necro.W.A", { center = G(-3.4, 2.4) }) },
 	["necro.W.B"] = { cast(0.4, "necro.W.B.self") },
-	["necro.W.C"] = { cast(1.1, "necro.W.C", { center = G(-5), r = 14, dur = 2.6 }), cast(1.65, "necro.W.A", { center = G(0.4, -2.6) }), cast(1.77, "necro.W.A", { center = G(1, 2.6) }) },
+	["necro.W.C"] = { cast(1.1, "necro.W.C", { center = G(-5), r = 14, dur = 2.6, cf = CFrame.lookAt(G(-5), G(-3, 9)) }), cast(1.65, "necro.W.A", { center = G(0.4, -2.6) }), cast(1.77, "necro.W.A", { center = G(1, 2.6) }) },
 	["necro.E.A"] = join(blows("necro", { 0.6, 1.4, 2.2 }), { { 0, function()
-		Fx.swirl({ cf = Fx.plane(G(-2.4), 7.5), r = 7.5, color = Show.PAL.necro.main, life = 3.5, speed = -90, alpha = 0.85 })
-		Fx.ring({ center = G(-2.4), r = 7.5, r1 = 7.5, width = 0.6, color = Show.PAL.necro.edge, life = 3.5, hold = true, thin = true })
+		Blaze.border(G(-2.4), 7.5, Show.PAL.necro, 3.5)
+		Blaze.mist(G(-2.4), 6, 3.5, { pal = Show.PAL.necro, alpha = 0.25, size = 4.5, high = 0.2 })
 	end } }),
 	["necro.E.B"] = { { 0.9, function()
 		Fx.sparks(hero().Position, Color3.fromRGB(255, 90, 90), 16, 14)
 	end }, { 1.5, function()
 		local h = hero().Position
-		Fx.dome({ center = G(h.X), r = 5, pal = Show.PAL.necro, life = 1 })
-		Fx.blade({ a = G(h.X) - UP3, b = G(h.X) + V3(0, 12, 0), width = 2.4, color = Show.PAL.necro.edge, life = 0.9, draw = 0.25 })
-		Fx.helix({ a = G(h.X), b = G(h.X) + V3(0, 8, 0), r = 2.8, r1 = 0.8, turns = 2, phase = 0, width = 0.7, color = Show.PAL.necro.edge, life = 1.2, draw = 0.6 })
-		Fx.ring({ center = G(h.X), r = 1, r1 = 8, width = 0.9, color = Show.PAL.necro.edge, life = 0.7 })
-		Fx.arc({ at = function()
-			return CFrame.new(hero().Position)
-		end, r = 3.4, from = 0, to = 300, tilt = 12, spin = 700, width = 0.5, color = Show.PAL.necro.edge, life = 2, hold = true })
+		local p = Show.PAL.necro
+		Blaze.glint(h, p, 11)
+		Blaze.scar(G(h.X), 9, p, 1.6)
+		Blaze.wave(G(h.X), 8, p)
+		for i = 0, 4 do
+			Blaze.puff(G(h.X) + V3(0, 1 + i * 2.2, 0), p, 4.4 - i * 0.4, { delay = i * 0.06, life = 0.9, rise = 5 })
+		end
+		for i = 0, 1 do
+			Blaze.wraith(function(t)
+				return hero().Position + V3(math.cos(t * 3 + i * 3.1) * 3.2, 0.6 + 0.6 * math.sin(t * 2), math.sin(t * 3 + i * 3.1) * 3.2)
+			end, 2, p, 1.8)
+		end
 	end } },
 	["necro.E.C"] = {},
 }
@@ -217,11 +235,9 @@ end
 for i = 0, 8 do
 	table.insert(CUES["rogue.E.C"], { i * 0.32, function()
 		local h = hero().Position
-		Fx.smoke(V3(h.X - 1.2, 0.5, 0), Color3.fromRGB(190, 180, 150), 2, 2.4, 3)
-		Fx.blade({ a = h + V3(1, (i % 3 - 1) * 1.4, (i % 2) * 2 - 1), b = h + V3(-9, (i % 3 - 1) * 1.4, (i % 2) * 2 - 1), width = 0.45, color = i % 2 == 0 and Show.PAL.rogue.edge or Show.PAL.rogue.core, life = 0.45, thin = true })
-		if i % 2 == 0 then
-			Fx.leaves({ center = h - V3(1, 2, 0), pal = Show.PAL.rogue, count = 5, spread = 1.4, speed = 6, rise = 2 })
-		end
+		Blaze.dust(V3(h.X - 1.2, 0, 0), 0.8, { count = 3 })
+		Blaze.puff(h - V3(1.5, 0.5, 0), Show.PAL.rogue, 2.6, { life = 0.7, alpha = 0.6 })
+		Blaze.embers(V3(h.X - 1, 0, 0), 1.2, 0.2, Show.PAL.rogue)
 	end })
 end
 for i, at in ipairs({ 1, 2.3 }) do
@@ -324,6 +340,7 @@ for _, name in ipairs(all) do
 	print("VIEW " .. table.concat(eye, ",") .. " " .. table.concat(look, ","))
 	camera(V3(eye[1], eye[2], eye[3]), V3(look[1], look[2], look[3]))
 	local base, done = __NOW + 5, {}
+	local most = { 0, 0, 0 } -- пик лучей, деталей и частиц: по нему видно, тянет ли телефон
 	local real = print
 	for f = -20, math.floor(Demos.length(name) * OUT + 0.5) * 2 - 1 do -- первые кадры — разгон позы волков
 		clock = math.max(0, f / OUT / 2)
@@ -356,8 +373,11 @@ for _, name in ipairs(all) do
 			end
 		end
 		dump()
+		local beams, parts, _, puffs = Fx.count()
+		most = { math.max(most[1], beams), math.max(most[2], parts), math.max(most[3], puffs) }
 	end
 	print = real
+	print("PEAK " .. name .. " " .. table.concat(most, " "))
 	table.clear(bits)
 	__NOW += 60
 	Fx.step(__NOW)

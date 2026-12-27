@@ -60,13 +60,13 @@ for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
 }
 const mat3=a=>{const M=new T.Matrix4().makeBasis(V(...a.slice(3,6)),V(...a.slice(6,9)),V(...a.slice(9,12)));return new T.Quaternion().setFromRotationMatrix(M)};
 const WP={};
-for(const n of ['Staff','Dagger_Core','Dagger_Edge','Dagger_Grip','Dagger_Guard','Longsword_Core','Longsword_Edge','Longsword_Grip','Longsword_Guard'])WP[n]=await loadPart('Weapon_'+n);
+for(const n of ['Staff','Staff_Gem','Staff_Facet','Dagger_Core','Dagger_Edge','Dagger_Grip','Dagger_Guard','Longsword_Core','Longsword_Edge','Longsword_Grip','Longsword_Guard'])WP[n]=await loadPart('Weapon_'+n);
 async function loadPart(n){const sh=SHAPE[n],g=(await load('/model/'+n)).scene,G=new T.Group();g.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g),c=b.getCenter(V()),z=b.getSize(V());
- g.traverse(o=>{if(!o.isMesh)return;const q=o.geometry.clone();q.applyMatrix4(o.matrixWorld);q.translate(-c.x,-c.y,-c.z);q.scale(1/z.x,1/z.y,1/z.z);q.rotateY(Math.PI);const M=o.material.clone();M.metalness=/Edge|Guard/.test(n)?.55:0;M.roughness=/Edge|Guard/.test(n)?.32:.8;if(/Core/.test(n)){M.emissive=new T.Color(n.includes('Dagger')?0x3ddc6a:0xa050ff);M.emissiveIntensity=.9;M.color.set(0xffffff)}const x=new T.Mesh(q,M);x.castShadow=x.receiveShadow=true;G.add(x)});return{g:G,sh}}
+ g.traverse(o=>{if(!o.isMesh)return;const q=o.geometry.clone();q.applyMatrix4(o.matrixWorld);q.translate(-c.x,-c.y,-c.z);q.scale(1/z.x,1/z.y,1/z.z);q.rotateY(Math.PI);const M=o.material.clone();M.metalness=/Edge|Guard/.test(n)?.55:0;M.roughness=/Edge|Guard/.test(n)?.32:.8;if(/Gem|Facet/.test(n)){M.color.set(0x9fe8ff);M.emissive=new T.Color(0x4cc4ff);M.emissiveIntensity=/Gem/.test(n)?1.3:.5}if(/Longsword_Edge/.test(n))M.color.set(0x9fdcc0);if(/Dagger_Edge/.test(n))M.color.set(0xd6d2e6);const x=new T.Mesh(q,M);x.castShadow=x.receiveShadow=true;G.add(x)});return{g:G,sh}}
 const orbGlow=new T.Mesh(new T.IcosahedronGeometry(.46,2),canvasMat(0x9fe8ff,{emissive:0x4cc4ff,emissiveIntensity:1.6}));orbGlow.matrixAutoUpdate=false;S.add(orbGlow);
 const sword=new T.Group();sword.matrixAutoUpdate=false;S.add(sword);
 let clones=[],past=[],hidden=false;const TOOLS={};
-for(let i=1;i<4;i++){const G=new T.Group(),orb=orbGlow.clone();for(const n in WP)if(n=='Staff'){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o));G.add(q)}G.matrixAutoUpdate=false;S.add(G,orb);TOOLS['mage'+i]=[G,orb]}
+for(let i=1;i<4;i++){const G=new T.Group(),orb=orbGlow.clone();for(const n in WP)if(n.startsWith('Staff')){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o));G.add(q)}G.matrixAutoUpdate=false;S.add(G,orb);TOOLS['mage'+i]=[G,orb]}
 let armed='';
 function arm(cls){if(armed==cls)return;armed=cls;sword.clear();for(const n in WP)if(n.startsWith({mage:'Staff',rogue:'Dagger',necro:'Longsword'}[cls])){const{g,sh}=WP[n];g.position.set(...sh.center);g.scale.set(...sh.size);sword.add(g)}orbGlow.visible=cls=='mage'}
 function hero(cls,b){arm(cls);past.push(b);if(past.length>4)past.shift();if(!clones.length)past=[b];
@@ -108,7 +108,8 @@ const bones = [...new Set(Object.values(stage).flat().flatMap((f) => f.parts.map
 page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)};`) + "</script>";
 
 const files = (u) => u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
-  : u.startsWith("/fx/") ? join(models, u) : u.startsWith("/map/") ? join(models, u) : u.startsWith("/hero/") ? join(heroes, u.slice(6))
+  : u.startsWith("/blaze/") ? join(process.env.BLAZE, u.slice(7)) : u.startsWith("/fx/") ? join(models, u) : u.startsWith("/map/") ? join(models, u) : u.startsWith("/hero/") ? join(heroes, u.slice(6))
+  : u.startsWith("/model/Weapon_") && process.env.WEAPONS ? join(process.env.WEAPONS, u.slice(7), "model.glb")
   : u.startsWith("/model/") ? ["bones", "weapons", "creeps"].map((d) => join(models, d, u.slice(7), "model.glb")).find(existsSync) || "" : join(tex, u.slice(5));
 const server = createServer((q, s) => {
   const u = q.url.split("?")[0];
@@ -138,9 +139,11 @@ const every = +(process.env.EVERY || 1);
 for (const c of clips) {
   const cls = c.name.startsWith("strike.") ? c.name.slice(7) : c.name.split(".")[0];
   await tab.evaluate((h) => window.herd(h), c.frames[0].filter((l) => l.startsWith("A ")).map((l) => l.split(" ").slice(1, 3)));
+  const used = new Set(c.frames.flat().flatMap((l) => l.match(/@\w+|(?<=^F )\w+|(?<=^M )Fx_(?:Hand\d|Wraith|Skull)/g) ?? []).map((n) => n.replace("@", "")));
+  await tab.evaluate((l) => window.blaze(l), [...used]);
   mkdirSync(join(out, c.name), { recursive: true });
   const t0 = Date.now();
-  for (let i = 0; i < c.frames.length; i += every) {
+  for (let i = +(process.env.FROM || 0); i < Math.min(c.frames.length, +(process.env.TO || 1e9)); i += every) {
     const f = stage[c.name][Math.min(i, stage[c.name].length - 1)];
     const url = await tab.evaluate(([f, k, e, p, a, at, ...lens]) => { shoot(p, a, at, ...lens); return draw(f, k, e); }, [c.frames[i], cls, { parts: f.parts.filter((p) => p.s.startsWith("Necro_")) }, ...c.view, i / c.frames.length, ...frame(c.name)]);
     writeFileSync(join(out, c.name, String(i).padStart(3, "0") + ".jpg"), Buffer.from(url.split(",")[1], "base64"));
