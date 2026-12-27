@@ -179,9 +179,9 @@ local function button(label, color)
 	return b
 end
 local claimButton = button("Взять", Color3.fromRGB(46, 140, 80))
-local collectionButton = button("Коллекция", Color3.fromRGB(63, 111, 196))
+local collectionButton = button("Инвентарь", Color3.fromRGB(63, 111, 196))
 local closeButton = button("Дальше", Color3.fromRGB(70, 76, 96))
--- «Ещё раз» после боя с ботом: встаёт на место «Коллекции» (она есть и в лобби), пока действует метка Rematch
+-- «Ещё раз» после боя с ботом: встаёт на место «Инвентаря» (она есть и в лобби), пока действует метка Rematch
 local againButton = button("Ещё раз", Color3.fromRGB(196, 112, 40))
 againButton.Visible = false
 
@@ -337,7 +337,7 @@ local function render()
 		claimButton.BackgroundColor3 = canClaim and Color3.fromRGB(46, 140, 80) or Color3.fromRGB(60, 64, 78)
 		claimButton.AutoButtonColor = canClaim
 	end
-	-- кнопки в ряд: [Взять] [Коллекция] [Дальше]; когда брать нечего — две
+	-- кнопки в ряд: [Взять] [Инвентарь] [Дальше]; когда брать нечего — две
 	local again = againLeft() ~= nil
 	againButton.Visible, collectionButton.Visible = again, not again
 	againText()

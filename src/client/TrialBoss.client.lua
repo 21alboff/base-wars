@@ -764,8 +764,9 @@ local function startShow(state)
 	end
 	s.words = not ru and { "“Citizens! On the sand: " .. table.concat(names, ", ") .. "!”", "“And behind the gate… " .. string.upper(bossName) .. "!”" } or { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
 	local rule = Rules.Levels[state.level]
-	if rule and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look) then
-		s.words[2] = ru and "«Огни погасли… Кто там копает?»" or "“The torches are out… Who is that digging?”"
+	if rule and Bosses.night(Rules.Monsters[rule.pack[1][1]].look) then
+		s.night = true
+		s.words[2] = ru and "«Огни погасли… Тише! Он уже за дверью»" or "“The torches are out… Hush! He is behind the door”"
 	end
 	cardTitle.Text = (ru and Bosses.Titles[state.level] or not ru and Bosses.English[state.level] and Bosses.English[state.level][2]) or ""
 	barLagShown = 0
@@ -797,9 +798,11 @@ local function once(s, key, t, at, fn)
 	end
 end
 
--- Звук, пыль и толчок камеры в нужный миг сценки. t — время внутри сценки
+-- Звук, пыль и толчок камеры в нужный миг сценки. t — время внутри сценки.
+-- Плевок записан целиком под клип, поэтому его высоту по росту не меняем: он разошёлся бы с губами
 local SOUND = { sniff = "BossSniff", snarl = "BossSnarl", snap = "BossCrack", snort = "BossSnort", grind = "BossGrind", crack = "BossCrack",
-	thump = "BossStep", plant = "BossStep", groan = "BossGroan", sigh = "BossGroan", clink = "BossCrack" }
+	thump = "BossStep", plant = "BossStep", groan = "BossGroan", sigh = "BossGroan", clink = "BossCrack",
+	spit = "GraveSpit" }
 local PITCH = { snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
 local function actCues(s, pup, role, t, giant)
 	local rig = pup.rig
@@ -809,7 +812,7 @@ local function actCues(s, pup, role, t, giant)
 			local at = rig.ground.Position
 			if SOUND[kind] then
 				Bank.at(SOUND[kind], at + Vector3.new(0, rig.height, 0), { near = 30, life = kind == "grind" and 1.1 or 3, fade = 0.2,
-					pitch = (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
+					pitch = kind == "spit" and 1 or (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
 			end
 			if kind == "dig" then
 				local foot = rig.ground * Vector3.new(0.7 * rig.scale, 0, -0.8 * rig.scale)
@@ -866,13 +869,12 @@ local function filmCamera(s, t)
 		eye = at + Vector3.new(7 - a * 4, 13 + a * 3, 12)
 		look = at + Map.HERALD + Vector3.new(0, 3.2 - a * 0.6, -1)
 		fov = 34 - 7 * a
-	elseif s.digs and boss and t < T.act[1] then
-		-- 3а. могильщик: ночь, камера низко над пустым песком, где он сейчас полезет. Отсюда же начинается его сценка
-		local a = pan(part(t, { T.herald[2], T.act[1] }))
-		local from = Acts.camera(s.act, 0, s.stage, 1, s.xs or { 0 }, false)
-		look = s.stage * Vector3.new(0, 0.8 + 1.4 * (1 - a), -2)
-		eye = from + (from - look).Unit * 7 * (1 - a)
-		fov = s.act.shots[1].fov
+	elseif boss and s.stage and s.act and s.act.entry and t < T.act[1] then
+		-- 3а. могильщик: свои планы от ворот до сценки
+		local wide
+		local pup = puppets[s.model]
+		eye, look, fov, wide = Acts.entry(s.act, t - T.walk[1], s.stage, s.model:GetAttribute("Scale") or 1, pup and pup.away or 0, s.calm)
+		fov = widen(fov, wide)
 	elseif t < T.walk[1] + 0.5 or not boss then
 		-- 3. низко над песком к воротам: гул, створки расходятся, в темноте глаза
 		local a = pan(part(t, { T.herald[2], T.walk[1] + 0.5 }))
@@ -1014,7 +1016,6 @@ local function stepShow(s, dt)
 	end
 	local boss = s.boss
 	local giant = s.model and Bosses.isGiant(s.model:GetAttribute("Look"))
-	s.digs = s.model ~= nil and Bosses.digs(s.model:GetAttribute("Look"))
 
 	-- подъём: герой, товарищи и платформа едут из шахты. Только у этого игрока: на сервере все уже стоят на песке
 	if s.film and T.lift then
@@ -1078,13 +1079,9 @@ local function stepShow(s, dt)
 	end
 
 	-- ворота: распахиваются с разгоном и бьют о стены хода
-	if s.digs then -- ворота закрыты: он уже под песком. Бьёт глухой колокол
-		once(s, "bell", t, T.rumble[1] + 0.1, function()
-			Bank.at("BossName", boss or s.center, { near = 60, pitch = 0.45, volume = 1.2, life = 5, fade = 1, important = true })
-		end)
-	elseif s.leaves then
+	if s.leaves then
 		local a = part(t, T.gate)
-		swingGate(s, a * a * (1 + 0.06 * math.sin(a * math.pi)))
+		swingGate(s, s.night and a ^ 1.4 or a * a * (1 + 0.06 * math.sin(a * math.pi))) -- к могильщику створки ползут медленно и ровно
 		once(s, "chain", t, T.gate[1], function()
 			Bank.at("GateChain", s.gateAt, { near = 50, important = true, volume = 1.4 })
 		end)
@@ -1253,10 +1250,10 @@ local function stepShow(s, dt)
 		elseif t >= T.walk[2] then
 			glow = 0.25 + 0.75 * part(t, { T.walk[2], T.walk[2] + 0.4 })
 		end
-		if s.digs then -- до самого рёва огни едва тлеют: светит только его фонарь
+		if s.night then -- до самого рёва огни едва тлеют: светит только его фонарь
 			glow = t < shout and 0.12 or 0.5
 		end
-		lightTorches(s.torches, glow, s.digs)
+		lightTorches(s.torches, glow, s.night)
 	end
 
 	if s.film then
@@ -1312,7 +1309,7 @@ end
 -- Ночь на арене могильщика: с первой секунды показа (просьба ilias 27.12) до конца боя. Профиль света ставит ArenaHub
 local function stepDark()
 	local rule = run and Rules.Levels[run.level]
-	local dark = rule ~= nil and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look)
+	local dark = rule ~= nil and Bosses.night(Rules.Monsters[rule.pack[1][1]].look)
 	dark = dark and (run.intro and "show" or "fight") or nil -- в бою NightHero подсвечивает бойцов, в показе светит только фонарь
 	if player:GetAttribute("ArenaDark") ~= dark then
 		player:SetAttribute("ArenaDark", dark)

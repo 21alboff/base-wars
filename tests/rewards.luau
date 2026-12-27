@@ -192,13 +192,13 @@ do
 		return string.match(MatchRewards.goalText(d, MONDAY), "^[^\n]+")
 	end
 	check(first(0, 0) == "За следующий матч: Нашивка новичка.", "новичку — бесплатная нашивка: " .. first(0, 0))
-	check(first(0, 140) == "Можно взять в «Коллекции»: Знамя своей расы.", "хватает печатей — важнее то, что можно взять сейчас")
+	check(first(0, 140) == "Можно взять в «Инвентаре»: Знамя своей расы.", "хватает печатей — важнее то, что можно взять сейчас")
 	d.unlocks.badges.rookie, d.rewards.track.badge_rookie = true, true
 	check(first(1, 100) == "До награды 40 печатей: Знамя своей расы.", "до бесплатной два матча — цель за печати: " .. first(1, 100))
 	check(first(2, 100) == "За следующий матч: Жест «Приветствие».", "третий матч — жест: " .. first(2, 100))
 	d.stats.matches = 1
 	d.currencies.seals = 250
-	check(string.find(MatchRewards.goalText(d, MONDAY), "^Можно взять в «Коллекции»: Знамя своей расы%.\nСегодня"), "первой строкой — что можно взять")
+	check(string.find(MatchRewards.goalText(d, MONDAY), "^Можно взять в «Инвентаре»: Знамя своей расы%.\nСегодня"), "первой строкой — что можно взять")
 	for _, c in ipairs({ { 130, "10 печатей" }, { 138, "2 печати" }, { 139, "1 печать" }, { 129, "11 печатей" }, { 119, "21 печать" } }) do
 		d.currencies.seals = c[1]
 		check(string.find(MatchRewards.goalText(d, MONDAY), "До награды " .. c[2] .. ": Знамя своей расы.\n", 1, true) == 1, c[2])

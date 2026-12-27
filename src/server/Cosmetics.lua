@@ -15,7 +15,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Races = require(Shared:WaitForChild("Races"))
 local MatchRewards = require(Shared:WaitForChild("MatchRewards"))
 
+local HDModels = require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+
 local Cosmetics = {}
+
+Cosmetics.BANNER_HEIGHT = 13.9 -- рост объёмного знамени (Reward_Banner_*), у знамени из деталей почти такой же
 
 local GOLD = Color3.fromRGB(222, 178, 74)
 local WOOD = Color3.fromRGB(78, 54, 34)
@@ -49,11 +53,8 @@ end
 ------------------------------------------------------------------
 -- Знамя
 ------------------------------------------------------------------
--- groundCF: точка на земле, полотнище смотрит вдоль LookVector (туда, откуда на него смотрят)
-function Cosmetics.buildBanner(parent, groundCF, race, ownerName)
-	local model = Instance.new("Model")
-	model.Name = "PersonalBanner"
-	model:SetAttribute("Race", race)
+-- Знамя из простых деталей: пока модель из облака не загрузилась. Возвращает подставку
+function Cosmetics.plainBanner(model, groundCF, race)
 	local color = raceColor(race)
 	local base = part(model, "Base", Vector3.new(1.8, 0.6, 1.8), groundCF * CFrame.new(0, 0.3, 0), Color3.fromRGB(110, 106, 100), Enum.Material.Slate)
 	local poleH = 12
@@ -72,6 +73,24 @@ function Cosmetics.buildBanner(parent, groundCF, race, ownerName)
 		part(model, "Emblem", Vector3.new(1.3, 1.3, 0.06), clothCF * CFrame.new(0, 0.6, z) * CFrame.Angles(0, 0, math.rad(45)), GOLD, Enum.Material.Metal)
 		part(model, "EmblemCore", Vector3.new(0.6, 0.6, 0.08), clothCF * CFrame.new(0, 0.6, z * 1.3) * CFrame.Angles(0, 0, math.rad(45)),
 			color:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Fabric)
+	end
+	return base
+end
+
+-- groundCF: точка на земле, полотнище смотрит вдоль LookVector (туда, откуда на него смотрят)
+function Cosmetics.buildBanner(parent, groundCF, race, ownerName)
+	local model = Instance.new("Model")
+	model.Name = "PersonalBanner"
+	model:SetAttribute("Race", race)
+	local hd = HDModels.actor("Reward_Banner_" .. race, groundCF, { height = Cosmetics.BANNER_HEIGHT })
+	local base
+	if hd then
+		hd.Name = "Look"
+		hd.Parent = model
+		base = part(model, "Base", Vector3.new(1.8, 0.6, 1.8), groundCF * CFrame.new(0, 0.3, 0), WOOD) -- держит подпись и место модели
+		base.Transparency = 1
+	else
+		base = Cosmetics.plainBanner(model, groundCF, race)
 	end
 	if ownerName then
 		local gui = Instance.new("BillboardGui")
