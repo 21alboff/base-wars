@@ -25,13 +25,13 @@ Ogre.Moves = {
 		lead = 0.35, stay = 4, catch = 0.8, back = 0.3 },
 }
 -- Арена (просьба ilias 27.12: от Стива слишком легко увернуться). Замахи короче, трость достаёт дальше, и до последних lock
--- секунд он поворачивается за героем и целит на lead секунд вперёд. Потом замирает: тогда и уходить. В лагерях всё прежнее.
+-- секунд он поворачивается за героем и целит на lead секунд вперёд. Потом замирает и вспыхивает: тогда и уходить, успевают и с телефона (отчёт dot 396). В лагерях всё прежнее.
 Ogre.TURN = math.rad(260) -- быстрее этого в секунду не поворачивается
 Ogre.Sharp = {
-	hit = { windup = 0.85, reach = 9, lock = 0.4, lead = 0.25 },
-	punch = { windup = 0.9, reach = 8, lock = 0.4, lead = 0.25 },
+	hit = { windup = 1, reach = 8, lock = 0.65, lead = 0.55 },
+	punch = { windup = 1, reach = 7.5, lock = 0.65, lead = 0.55 },
 	smash = { windup = 1.05, lock = 0.65, lead = 0.5, first = 3, cooldown = 9 },
-	grab = { windup = 1.05, reach = 8, lock = 0.4, lead = 0.25 },
+	grab = { windup = 1.1, reach = 7.5, lock = 0.65, lead = 0.55 },
 	throw = { windup = 1, lock = 0.3, lead = 0.8, from = 11, cooldown = 7 }, -- lead — доля времени от последнего прицела до падения трости
 }
 for name, base in pairs(Ogre.Moves) do

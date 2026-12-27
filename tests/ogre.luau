@@ -322,6 +322,11 @@ for _, name in ipairs({ "Hit", "Smash", "Spin", "Bite", "Throw" }) do
 	assert(seen[name], "на Арене огр ни разу не сделал " .. name)
 end
 print(string.format("Арена: урон %.1f/с, прежний тролль %.1f/с", hurt / 90, (16 + 16 + 30) / 7.2))
+-- Замер — стоящий в 5 стадах успевает отойти с телефона: 0,25 с на раздумье и 0,1 с сети (отчёт dot 396)
+for _, name in ipairs({ "hit", "punch", "grab" }) do
+	local s = Rules.Sharp[name]
+	assert(5 + (s.lock - 0.35) * 16 > s.reach + 1, "Арена: от удара не уйти с телефона: " .. name)
+end
 -- Кто бегает вокруг, не глядя на замах, тот попадается; кто уходит, когда круг замер и вспыхнул, цел (просьба ilias 27.12)
 local function rush(seconds, way)
 	hurt = 0
