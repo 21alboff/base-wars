@@ -709,7 +709,7 @@ task.spawn(function()
 			-- pickup: подобрал с земли (золото или одни куски реликвии); иначе награда за кэмп — свой звон
 			local onlyShards = not (type(data.gold) == "number" and data.gold > 0)
 			play(data.pickup and "GoldPickup" or "CampReward", nil, { steady = true, life = 3, pitch = onlyShards and 1.3 or 1 })
-		elseif type(data.note) == "string" and string.find(data.note, "маны", 1, true) then
+		elseif type(data.note) == "string" and (string.find(data.note, "мало маны", 1, true) or string.find(data.note, "мало душ", 1, true)) then
 			play("ManaEmpty", nil, { steady = true, life = 3 })
 		end
 	end)

@@ -217,8 +217,7 @@ end
 player:GetAttributeChangedSignal("AtBase"):Connect(refreshHealth)
 refreshHealth()
 
--- Мана: тонкая синяя полоса над полосой уровня. Способности тратят ману, она копится сама.
-local MANA = Config.Hero.mana
+-- Мана мага или души Повелителя мёртвых: тонкая полоса над полосой уровня. У Лиходея запаса нет, полосы тоже.
 local manaFrame = make("Frame", {
 	Name = "Mana",
 	Size = UDim2.fromOffset(BAR_W, 14),
@@ -246,15 +245,28 @@ local manaText = make("TextLabel", {
 local manaIcon = barIcon(manaFrame, "mana", 24)
 
 local function manaNow()
-	local max = player:GetAttribute("MaxMana") or MANA.base
-	return player:GetAttribute("Mana") or max, max
+	local class = player:GetAttribute("HeroClass")
+	local max = player:GetAttribute("MaxMana") or Levels.maxResource(class, player:GetAttribute("HeroLevel") or 1)
+	local start = Levels.resource(class) == "souls" and Config.Hero.souls.start or max
+	return player:GetAttribute("Mana") or math.min(start, max), max
 end
+
+local RESOURCE = {
+	mana = { name = "Мана", short = "мана", color = Color3.fromRGB(70, 130, 255), shade = Color3.fromRGB(20, 40, 120) },
+	souls = { name = "Души", short = "души", color = Color3.fromRGB(190, 110, 200), shade = Color3.fromRGB(70, 30, 90) },
+}
 
 local function refreshMana()
 	local mana, max = manaNow()
 	manaFill.Size = UDim2.fromScale(math.clamp(mana / math.max(max, 1), 0, 1), 1)
-	manaText.Text = string.format("Мана %d / %d", math.floor(mana), max)
+	local kind = RESOURCE[Levels.resource(player:GetAttribute("HeroClass"))]
+	manaFrame.Visible = kind ~= nil and not lobbyHides
+	if kind then
+		manaFill.BackgroundColor3 = kind.color
+		manaText.Text = string.format("%s %d / %d", kind.name, math.floor(mana), max)
+	end
 end
+player:GetAttributeChangedSignal("HeroClass"):Connect(refreshMana)
 player:GetAttributeChangedSignal("Mana"):Connect(refreshMana)
 player:GetAttributeChangedSignal("MaxMana"):Connect(refreshMana)
 refreshMana()
@@ -422,9 +434,9 @@ local function refreshSlots()
 			ui.stroke.Color = color
 		end
 		ui.rank.Visible = ui.rank.Text ~= ""
-		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
+		local cost = sk and slot ~= "E" and Levels.costText(className(), slot) or nil
 		-- номер способности виден по клавише в углу, под картинкой важнее цена
-		ui.sub.Text = cost and string.format("%d маны", cost) or SLOT_TITLE[slot]
+		ui.sub.Text = cost or SLOT_TITLE[slot]
 		ui.sub.Visible = not iconMode and sk ~= nil -- пока не выбрана, под картинкой и так «выберите вариант»
 	end
 	if refreshBuff then
@@ -444,11 +456,12 @@ RunService.RenderStepped:Connect(function()
 			left = 0 -- заряд есть: способность готова, следующий копится
 		end
 		local skNow = slot ~= "E" and slotInfo(slot)
-		local cost = skNow and (skNow.mana or MANA.cost[slot]) or 0
+		local cost = skNow and Levels.skillCost(className(), slot) or 0
 		local short = cost > 0 and manaNow() < cost
 		if left <= 0 and short then
-			-- перезарядка прошла, но маны не хватает: синяя тень и надпись
-			ui.dial.set(1, "мана", Color3.fromRGB(20, 40, 120))
+			-- перезарядка прошла, но маны или душ не хватает: цветная тень и надпись
+			local kind = RESOURCE[Levels.resource(className())]
+			ui.dial.set(1, kind.short, kind.shade)
 		elseif left > 0 then
 			local sk, r = slotInfo(slot)
 			ui.dial.wait(readyAt, now, sk and sk.cooldown and Levels.byRank(sk.cooldown, r))
@@ -584,7 +597,7 @@ local function cardIcon(card, clsId)
 	if slot then
 		return skillIcon(clsId, slot, player:GetAttribute("Skill_" .. slot))
 	end
-	return card.sword and "sword" or card.reach and "sk_arrow" or card.mana and "mana" or card.hp and "heart"
+	return card.sword and "sword" or card.reach and "sk_arrow" or card.mana and "mana" or card.souls and "sk_fallen" or card.hp and "heart"
 		or card.stamina and "boot" or "star"
 end
 
@@ -662,7 +675,8 @@ local function metaOf(slot, sk)
 	if slot == "E" then
 		return "Работает сама"
 	end
-	return string.format("%d маны · перезарядка %d с", sk.mana or MANA.cost[slot], Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
+	local cost = Levels.costText(className(), slot)
+	return string.format("%sперезарядка %d с", cost and cost .. " · " or "", Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
 end
 -- Матч для окон прокачки: пока карта строится или идёт заставка (ArenaWait), выбирать рано
 local function fighting()
@@ -1478,7 +1492,7 @@ do
 			local hide = lobbyBox.Visible or inLobby
 			lobbyHides = hide
 			bar.Visible = not hide
-			manaFrame.Visible = not hide
+			refreshMana()
 			refreshHealth()
 		end
 		lobbyBox:GetPropertyChangedSignal("Visible"):Connect(apply)

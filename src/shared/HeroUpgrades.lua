@@ -94,7 +94,7 @@ function HeroUpgrades.new(Config)
 
 	-- Что дают взятые карточки вместе
 	function M.totals(taken)
-		local t = { power = { Q = 0, W = 0 }, cd = { Q = 0, W = 0 }, charges = { Q = 1, W = 1 }, hp = 0, sword = 0, stamina = 0, mana = 0, reach = 0 }
+		local t = { power = { Q = 0, W = 0 }, cd = { Q = 0, W = 0 }, charges = { Q = 1, W = 1 }, hp = 0, sword = 0, stamina = 0, mana = 0, souls = 0, reach = 0 }
 		for _, id in ipairs(taken) do
 			local c = byId[id]
 			if c then
@@ -111,6 +111,7 @@ function HeroUpgrades.new(Config)
 				t.sword += c.sword or 0
 				t.stamina += c.stamina or 0
 				t.mana += c.mana or 0
+				t.souls += c.souls or 0
 				t.reach += c.reach or 0
 				for _, k in ipairs({ "orbs", "radius", "slowTime", "markTime", "markSpeed", "poisonCharges", "maxSkeletons", "boom", "wallMult" }) do
 					if c[k] then

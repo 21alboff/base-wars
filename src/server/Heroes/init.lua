@@ -773,6 +773,9 @@ function Heroes.setSoldiers(provider)
 	Skills.setSoldiers(provider)
 end
 
+-- Солдат стороны side погиб: его душа достаётся вражескому Повелителю мёртвых рядом (Skills.soulFrom)
+Heroes.soulFrom = Skills.soulFrom
+
 function Heroes.soldierProvider()
 	return soldiers
 end
