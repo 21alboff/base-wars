@@ -9276,11 +9276,17 @@ if SCENARIO == "ui" then
 						myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 					game:GetService("RunService").Heartbeat:__fire(1 / 30)
 					local time = header:FindFirstChild("ChipTime")
-					if shown(time) then
-						local c = time.TextColor3
-						return c.R > 0.95 and math.abs(c.G - 130 / 255) < 0.01
+					local number = find("BattleUI", compact and "ChipTurn" or "TurnCircle"):FindFirstChild("Number")
+					if not shown(number) or number.Text ~= "10" then
+						bad("в кружке не номер хода: «" .. number.Text .. "»")
 					end
-					return string.find(header:FindFirstChildOfClass("TextLabel").Text, "Ход 10 · берсерк · волна 2/4", 1, true) ~= nil
+					local function red(o)
+						return o.TextColor3.R > 0.95 and math.abs(o.TextColor3.G - 130 / 255) < 0.01
+					end
+					if shown(time) and red(time) ~= red(number) then
+						bad("берсерк отмечен только у времени или только у хода")
+					end
+					return red(number)
 				end
 				if not berserk(true) then
 					bad("берсерк не отмечен в плашке хода")
@@ -9342,7 +9348,7 @@ if SCENARIO == "ui" then
 						bad(string.format("не влезает «%s» в %d", o.Text, o.Size.X.Offset))
 					end
 				end
-				local rows = { { strip, "полоска ожидания" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleMap", "Field"), "карта" },
+				local rows = { { strip, "полоска ожидания" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleMap", "Field"), "карта" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				apart(rows)
 			end
@@ -9500,7 +9506,7 @@ if SCENARIO == "ui" then
 			leaveFits(leave)
 		end
 		local hud = {
-			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
+			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "шар уровня" },
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("SkillsUI", "Health"), "полоса здоровья" },
@@ -9512,7 +9518,10 @@ if SCENARIO == "ui" then
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
-		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
+		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" } }
+		if pg.BattleMap:FindFirstChild("Graph", true) then
+			bad("график силы армий вернулся на экран") -- ilias попросил убрать
+		end
 		-- стрелок за пушкой видит другие линии: мини-карта на месте, открывает большую карту и ничего не закрывает
 		if touch then
 			local map = mapParts[1][1]
@@ -9520,7 +9529,47 @@ if SCENARIO == "ui" then
 				bad("за пушкой нет мини-карты или касание её не открывает")
 			end
 			inside(map, "мини-карта за пушкой")
-			apart({ mapParts[1], { find("LaneDefenseUI", "Stand"), "«Встать»" }, { find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { find("BattleUI", "Header"), "плашка хода" } })
+			apart({ mapParts[1], { find("LaneDefenseUI", "Stand"), "«Встать»" }, { find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" } })
+		end
+		-- компьютер и планшет: большой верхней плашки нет, только кружок хода и новость, которая сама пропадает (ilias)
+		if not compact then
+			local beat, os0, ahead = game:GetService("RunService").Heartbeat, os, 0
+			os = setmetatable({ clock = function()
+				return os0.clock() + ahead
+			end }, { __index = os0 })
+			ahead = 40
+			local circle, line = find("BattleUI", "TurnCircle"), find("BattleUI", "NewsLine")
+			local function send(phase, message)
+				State:__fire({ phase = phase, turn = 12, side = 2, timeLeft = 9, wave = 1, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = message,
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+				beat:__fire(0)
+			end
+			for _, text in ipairs({ "Низ: ваши ворота открыты! Защищайте Цитадель.", "Враг: Вольное Братство. Бейте зверей в лагерях и несите золото в казну у алтаря." }) do
+				ahead += 20
+				send("battle", text)
+				if shown(find("BattleUI", "Header")) or not shown(circle) or circle:FindFirstChild("Number").Text ~= "12" then
+					bad("вместо кружка хода снова плашка")
+				end
+				if not shown(line) or line.Text ~= text then
+					bad("новость боя не видна под кружком")
+				end
+				inside(circle, "кружок хода")
+				inside(line, "новость боя")
+				textFits(line, "новость боя")
+				apart({ { circle, "кружок хода" }, { line, "новость боя" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" }, { find("BattleMap", "MiniMap"), "мини-карта" } })
+				ahead += 9
+				beat:__fire(0)
+				if shown(line) then
+					bad("новость боя висит дольше срока")
+				end
+			end
+			send("pause", "")
+			if circle:FindFirstChild("Note").Text ~= "9 с" then
+				bad("в передышку в кружке нет секунд до хода: «" .. circle:FindFirstChild("Note").Text .. "»")
+			end
+			os = os0
+			matchState()
 		end
 		-- телефон: у карты маленькая плашка с иконками (просьба ilias: строка во весь экран закрывала бой),
 		-- панель армии только в раскрытой плашке
@@ -10085,7 +10134,7 @@ if SCENARIO == "ui" then
 				boss.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 				boss.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
 				boss.Size = UDim2.fromOffset(w or 360, 41)
-				local rows = { { hint, "подсказка лагеря" }, { boss, "строка вожака" }, { find("BattleUI", "Header"), "верхняя плашка" },
+				local rows = { { hint, "подсказка лагеря" }, { boss, "строка вожака" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				if shown(find("TutorialUI", "TutorialStrip")) then
 					table.insert(rows, { find("TutorialUI", "TutorialStrip"), "полоса обучения" })
@@ -10109,7 +10158,7 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 		do
-			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 			armyBanners(rows)
 			matchState()
 		end
@@ -10530,7 +10579,7 @@ if SCENARIO == "ui" then
 				end
 				inside(banner, "совет первого боя")
 				textFits(banner, "совет первого боя")
-				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" },
+				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				if shown(horn) then
 					table.insert(rows, { horn, "иконка Рога" })
