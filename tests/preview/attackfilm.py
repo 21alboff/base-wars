@@ -20,16 +20,16 @@ def script(look, scenes=None):
     head = src[:cut]
     head = head.replace("\n__NOW = 100\n", """
 __NOW = 100
-NumberSequence = { new = function(a) return a end }
+NumberSequence = { new = function(a, b) return b and { { 0, a }, { 1, b } } or a end }
 NumberSequenceKeypoint = { new = function(t, v) return { t, v } end }
 NumberRange = { new = function(a, b) return { a, b or a } end }
-ColorSequence = { new = function(a) return a end }
+ColorSequence = { new = function(a, b) return b and { a, b } or a end }
 """)
     if os.environ.get("SIDE"):  # бой с камерой сбоку
         head += "\nSIDE = true\n"
     if os.environ.get("LITE"):
         head = head.replace("isOn = function() return false end", "isOn = function() return true end")
-    for name, p in (("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua"), ("TrialRules", "src/shared/TrialRules.lua"), ("MinotaurRules", "src/shared/MinotaurRules.lua"), ("Minotaur", "src/server/Trials/Minotaur.lua"), ("Monsters", "src/server/Trials/Monsters.lua")):
+    for name, p in (("BlazeTex", "src/client/BlazeTex.lua"), ("BlazeFx", "src/client/BlazeFx.lua"), ("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua"), ("TrialRules", "src/shared/TrialRules.lua"), ("MinotaurRules", "src/shared/MinotaurRules.lua"), ("Minotaur", "src/server/Trials/Minotaur.lua"), ("Monsters", "src/server/Trials/Monsters.lua")):
         code = render.REQ.sub(lambda m: '__req("%s")' % creeps.re.findall(r'"([A-Za-z_]\w*)"', m[1])[-1], open(os.path.join(ROOT, p), encoding="utf8").read())
         head += '__MODULES["%s"] = function()\nlocal script = { Parent = { Parent = {} } }\n%s\nend\n' % (name, code)
     poses = open(os.path.join(HERE, "skillposes.luau"), encoding="utf8").read()

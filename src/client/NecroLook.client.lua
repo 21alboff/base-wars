@@ -78,7 +78,7 @@ local SKELETON = { "Necro_Skull", "Necro_Torso", "Necro_Arm", "Necro_ArmSword", 
 
 local skeletons = {} -- [Model] = { root, pieces, originals, born, phase, last, swingAt }
 
-local PURPLE, COLD = Color3.fromRGB(200, 110, 255), Color3.fromRGB(130, 205, 255)
+local GRAVE, COLD = Color3.fromRGB(70, 255, 150), Color3.fromRGB(130, 205, 255)
 local function eyeGlow(part, offset, color)
 	-- два огонька в глазницах: точки в осях черепа
 	for _, x in ipairs({ -0.24, 0.24 }) do
@@ -114,7 +114,7 @@ local function dressSkeleton(model, servant)
 		p.part.CFrame = root.CFrame * p.limb[3] * p.offset
 		p.part.Parent = folder
 		if p.limb[2] == "head" then
-			eyeGlow(p.part, p.offset, servant and COLD or PURPLE)
+			eyeGlow(p.part, p.offset, servant and COLD or GRAVE)
 		end
 	end
 	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0, lookAt = 0, servant = servant }

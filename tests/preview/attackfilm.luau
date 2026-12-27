@@ -101,10 +101,16 @@ end
 local function frameOf(cf)
 	return vec(cf.Position) .. " " .. vec(cf.RightVector) .. " " .. vec(cf.UpVector)
 end
+local BLAZE = require("BlazeTex")
 local function texOf(id)
 	for key, v in pairs(Fx.TEX) do
 		if v == id then
 			return key
+		end
+	end
+	for key, v in pairs(BLAZE) do
+		if v == id then
+			return "@" .. key
 		end
 	end
 	return "-"
@@ -127,9 +133,13 @@ getmetatable(workspace).Emit = function(self, count)
 	for _ = 1, count do
 		local v = V3(bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1))
 		local a = self.Parent
+		if a and a.WorldCFrame and self.SpreadAngle and self.SpreadAngle.X < 180 then -- конус вдоль оси Y точки вылета
+			local sx, sy = math.rad(self.SpreadAngle.X), math.rad(self.SpreadAngle.Y)
+			v = a.WorldCFrame:VectorToWorldSpace(CFrame.Angles(bitRng:NextNumber(-sx, sx), 0, bitRng:NextNumber(-sy, sy)) * V3(0, 1, 0))
+		end
 		if a and self.Speed then
-			table.insert(bits, { e = self, at = __NOW, p = a.WorldPosition or a.Position or V3(0, 0, 0), v = (v.Magnitude > 0.01 and v.Unit or V3(0, 1, 0)) * bitRng:NextNumber(self.Speed[1], self.Speed[2]),
-				life = bitRng:NextNumber(self.Lifetime[1], self.Lifetime[2]), rot = bitRng:NextNumber(0, 360), spin = self.RotSpeed and bitRng:NextNumber(self.RotSpeed[1], self.RotSpeed[2]) or 0, last = __NOW })
+			table.insert(bits, { e = self, at = __NOW, p = a.WorldCFrame and a.WorldCFrame.Position or a.WorldPosition or a.Position or V3(0, 0, 0), v = (v.Magnitude > 0.01 and v.Unit or V3(0, 1, 0)) * bitRng:NextNumber(self.Speed[1], self.Speed[2]),
+				life = bitRng:NextNumber(self.Lifetime[1], self.Lifetime[2]), start = self.FlipbookStartRandom and bitRng:NextInteger(0, 63) or 0, rot = self.Rotation and bitRng:NextNumber(self.Rotation[1], self.Rotation[2]) or 0, spin = self.RotSpeed and bitRng:NextNumber(self.RotSpeed[1], self.RotSpeed[2]) or 0, last = __NOW })
 		end
 	end
 end
@@ -148,8 +158,16 @@ local function dumpBits()
 			if tex == "-" and string.find(b.e.Texture, "sparkles") then
 				tex = "spark"
 			end
-			if tex ~= "-" then
-				print("L " .. table.concat({ tex, vec(b.p), n3(keyed(b.e.Size, k)), rgb(b.e.Color), n3(b.rot + b.spin * k * b.life), n3(b.e.Squash and keyed(b.e.Squash, k) or 0), n3(b.e.Transparency and keyed(b.e.Transparency, k) or 0), n3(b.e.LightEmission or 0) }, " "))
+			if string.sub(tex, 1, 1) == "@" then
+				local e, t = b.e, __NOW - b.at
+				local mode = e.FlipbookMode and e.FlipbookMode.Name
+				local frame = mode == "OneShot" and math.floor(k * 63.9) or mode and (b.start + math.floor(t * e.FlipbookFramerate[1])) % 64 or -1
+				local way = e.Orientation and e.Orientation.Name
+				local c = type(e.Color) == "table" and e.Color[1] and e.Color[1]:Lerp(e.Color[2], k) or e.Color or Color3.new(1, 1, 1)
+				print("F " .. table.concat({ string.sub(tex, 2), vec(b.p), n3(keyed(e.Size, k)), rgb(c), n3(b.rot + b.spin * t), n3(e.Squash and keyed(e.Squash, k) or 0), n3(e.Transparency and keyed(e.Transparency, k) or 0), n3(e.LightEmission or 0),
+					n3(e.Brightness or 1), frame, way == "VelocityParallel" and 2 or way == "FacingCameraWorldUp" and 1 or 0, vec(b.v), n3(e.ZOffset or 0) }, " "))
+			elseif tex ~= "-" then
+				print("L " .. table.concat({ tex, vec(b.p), n3(keyed(b.e.Size, k)), rgb(b.e.Color[1] or b.e.Color), n3(b.rot + b.spin * k * b.life), n3(b.e.Squash and keyed(b.e.Squash, k) or 0), n3(b.e.Transparency and keyed(b.e.Transparency, k) or 0), n3(b.e.LightEmission or 0) }, " "))
 			end
 		end
 	end
@@ -217,15 +235,21 @@ local function dump()
 		if b.ClassName == "Beam" and b.Enabled then
 			local a0, a1 = b.Attachment0.WorldCFrame, b.Attachment1.WorldCFrame
 			if b.FaceCamera == false then
-				print("Q " .. table.concat({ texOf(b.Texture), vec((a0.Position + a1.Position) / 2), vec(a0.RightVector), vec(a0.UpVector), n3(b.Width0), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission) }, " "))
+				print("Q " .. table.concat({ texOf(b.Texture), vec((a0.Position + a1.Position) / 2), vec(a0.RightVector), vec(a0.UpVector), n3(b.Width0), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission), n3((a0.Position - a1.Position).Magnitude), n3(b.Brightness or 1) }, " "))
 			else
 				local p0, p3 = a0.Position, a1.Position
-				print("B " .. table.concat({ texOf(b.Texture or ""), vec(p0), vec(p0 + a0.RightVector * b.CurveSize0), vec(p3 - a1.RightVector * b.CurveSize1), vec(p3), n3(b.Width0), n3(b.Width1), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission), n3(b.ZOffset or 0) }, " "))
+				print("B " .. table.concat({ texOf(b.Texture or ""), vec(p0), vec(p0 + a0.RightVector * b.CurveSize0), vec(p3 - a1.RightVector * b.CurveSize1), vec(p3), n3(b.Width0), n3(b.Width1), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission), n3(b.ZOffset or 0), n3(b.Brightness or 1) }, " "))
 			end
 		elseif string.sub(b.Name, 1, 3) == "Fx_" then
 			print("M " .. table.concat({ b.Name, frameOf(b.CFrame), vec(b.Size), rgb(b.Color), n3(b.Transparency) }, " "))
 		elseif b.ClassName == "Part" then
 			print("P " .. table.concat({ b.Shape.Name, b.Material.Name, frameOf(b.CFrame), vec(b.Size), rgb(b.Color), n3(b.Transparency) }, " "))
+		end
+	end
+	for _, a in ipairs(workspace.Terrain:GetChildren()) do
+		local l = a:FindFirstChildOfClass("PointLight")
+		if l then
+			print("LT " .. table.concat({ vec(a.WorldPosition), rgb(l.Color), n3(l.Range), n3(l.Brightness) }, " "))
 		end
 	end
 	local beams, parts = Fx.count()

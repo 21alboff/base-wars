@@ -154,13 +154,13 @@ check(#shots == 2, "свой выстрел, пришедший с сервер�
 step(3)
 
 -- 4. Нить и правда видна в полёте и убирает за собой
-local before = Fx.count()
+local _, _, _, before = Fx.count()
 realFork(V(0, 4, -3), at(1), at(3))
 step(0.05)
-check(Fx.count() > before, "нить не видна")
+check(select(4, Fx.count()) > before, "нить не видна")
 step(3)
-local beams, parts, live = Fx.count()
-check(beams == 0 and parts == 0 and live == 0, "посох не убрал за собой: " .. beams .. " " .. parts .. " " .. live)
+local beams, parts, live, puffs = Fx.count()
+check(beams == 0 and parts == 0 and live == 0 and puffs == 0, "посох не убрал за собой: " .. beams .. " " .. parts .. " " .. live .. " " .. puffs)
 
 print(failed == 0 and "посох: все проверки прошли" or "ошибок: " .. failed)
 if failed > 0 then

@@ -713,11 +713,11 @@ local function onSkillPart(obj)
 		return
 	end
 	if obj:IsA("Model") then
-		-- скелет встаёт из земли: пыль и фиолетовые искры
+		-- скелет встаёт из земли: пыль и зелёные искры
 		local root = obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart")
 		if root and visible(root.Position) then
 			burst(root.Position - Vector3.new(0, 2.5, 0), { dust = n(4) })
-			oneShot(root.Position, Color3.fromRGB(190, 110, 200), { EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(40, 40) }, 8)
+			oneShot(root.Position, Color3.fromRGB(70, 240, 140), { EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(40, 40) }, 8)
 		end
 		return
 	end

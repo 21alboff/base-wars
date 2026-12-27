@@ -38,7 +38,7 @@ def main():
     os.remove(f.name)
     dump = os.path.join(out, "film-%d.txt" % os.getpid())
     open(dump, "w").write(r.stdout)
-    print("\n".join(line for line in r.stdout.splitlines() if line.startswith("CLIP")))
+    print("\n".join(line for line in r.stdout.splitlines() if line.startswith(("CLIP", "PEAK"))))
     if dry:
         return
     tex = os.path.join(out, "tex")
