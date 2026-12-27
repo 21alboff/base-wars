@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
+local WallView = require(script.Parent:WaitForChild("ArenaWallView")) -- у стены часть города уже спрятана
 local LightDirector = require(script.Parent:WaitForChild("LightDirector"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 
@@ -406,7 +407,7 @@ local function scan()
 		local city = a:FindFirstChild("CityFar")
 		for _, d in ipairs(city and city:GetDescendants() or {}) do
 			if d:IsA("BasePart") then
-				d.LocalTransparencyModifier = lite
+				WallView.set(d, lite)
 			end
 		end
 	end

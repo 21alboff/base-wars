@@ -5259,6 +5259,33 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			r, near, far, all = look(26, 12)
 			check(string.format("камера за стеной: до середины %.1f, ближних видно %d, дальних спрятано %d, всего %d", r, near, far, all),
 				math.abs(r - Map.FLOOR - 8) < 0.1 and near == 0 and far == 0 and all > 100)
+			do -- дальний город прячет ещё и слабая графика, а деталь может приехать уже у стены
+				local View, near = require("ArenaWallView"), nil
+				local toward = (hero.Position - at.Position) * Vector3.new(1, 0, 1)
+				for _, p in ipairs(c:GetChildren()) do
+					near = near or p:IsA("BasePart") and p.Name ~= "Floor" and p.LocalTransparencyModifier == 1 and p or nil
+				end
+				View.set(near, 0)
+				local kept = near.LocalTransparencyModifier == 1
+				View.set(near, 0.25)
+				local new = Instance.new("Part")
+				new.CFrame = CFrame.new(at.Position + toward.Unit * 50)
+				new.LocalTransparencyModifier = 0 -- у заглушки сама не заполнена
+				new.Parent = c
+				c.DescendantAdded:__fire(new)
+				RunService.RenderStepped:__fire(1 / 30)
+				local gone = new.LocalTransparencyModifier == 1
+				local back = cam.CFrame
+				cam.CFrame = CFrame.new(at.Position + Vector3.new(0, 8, 0))
+				RunService.RenderStepped:__fire(1 / 30)
+				check(string.format("у стены: спрятанное не мигает, поздняя деталь тоже спрятана, потом всё возвращается (%s %s %s %s %s)", near.Name,
+					tostring(kept), tostring(gone), tostring(near.LocalTransparencyModifier), tostring(new.LocalTransparencyModifier)),
+					kept and gone and near.LocalTransparencyModifier == 0.25 and new.LocalTransparencyModifier == 0)
+				View.set(near, 0)
+				new:Destroy()
+				cam.CFrame = back
+				RunService.RenderStepped:__fire(1 / 30)
+			end
 			for _, p in ipairs(workspace.ArenaCrowd:GetDescendants()) do
 				if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
 					p.Transparency = 1
