@@ -634,4 +634,6 @@ return {
 	["Midnight_GeneratorTower"] = { id = 132312081604616, yaw = 180 },
 	["Midnight_Lab"] = { id = 73746170000877, yaw = 180 },
 	["Midnight_WolfDen"] = { id = 105138538027083, yaw = 180 },
+	["Altar_CrystalBlue"] = { id = 105653217081656 },
+	["Altar_CrystalRed"] = { id = 85981589687644 },
 }

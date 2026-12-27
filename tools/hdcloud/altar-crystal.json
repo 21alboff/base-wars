@@ -1,0 +1,5 @@
+{"comment": "Кристалл над алтарём в замке, цвет стороны: из Blender, tripo/zamki/kristall/gem.py в файлах проекта. Ставит его Heroes.buildAltar. Загрузка: hdcloud.py upload tools/hdcloud/altar-crystal.json --out ПАПКА.",
+ "items": [
+  {"name": "Altar_CrystalBlue"},
+  {"name": "Altar_CrystalRed"}
+ ]}

@@ -423,6 +423,11 @@ local function buildAltar(side)
 			crystal.Size = Vector3.new(0.8, 1.3, 0.8)
 		end
 	end
+	-- огранённый камень в золотой оправе вместо неонового блока; блок остаётся невидимым, в нём свет
+	local bottom = CFrame.new(x, crystal.Position.Y - 1, z)
+	if dressHD(model, side == 1 and "Altar_CrystalBlue" or "Altar_CrystalRed", bottom, { 2.4, 2.4, 2.4 }, { Crystal = true }) then
+		light.Range = 16
+	end
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
 	Heroes.buildGoblin(side)
