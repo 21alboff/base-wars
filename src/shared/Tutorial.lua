@@ -77,6 +77,13 @@ M.STEPS = {
 		touch = "В казне {treasury} из {price}. Бейте лагерь {camp} и несите золото.",
 		target = "campNext",
 	},
+	-- волки и кабаны побеждены, а рядом жив лагерь, который герою уже по силам (отчёт dot 367)
+	strong = {
+		title = "Лагерь по силам",
+		text = "Ближние звери отдыхают. Вам по силам лагерь {camp}: {name}. Золото несите в казну.",
+		touch = "Вам по силам лагерь {camp}: {name}. Золото — в казну.",
+		target = "campStrong",
+	},
 	-- вместо «Ещё лагерь», пока волки и кабаны побеждены, а золота в кармане нет: идём к целой пушке.
 	-- Без дела новичок стоял до двух минут подряд (отчёт dot 355). {help} — HELP: цела ли хоть одна пушка
 	regrow = {
@@ -109,6 +116,13 @@ M.STEPS = {
 		pad = "Враги бьют вашу башню. Подойдите к двери внешней башни и поднимитесь к пушке, она стреляет сама.",
 		touch = "Башню бьют! У двери внешней башни нажмите «Подняться к пушке».",
 		target = "cannon",
+	},
+	-- вместо «Защитите башню», когда свободной целой пушки нет (внешние башни пали или за всеми сидят)
+	fortify = {
+		title = "Укрепите башню",
+		pc = "Враги бьют вашу башню. Подойдите к ней и зажмите E, чтобы укрепить её.",
+		pad = "Враги бьют вашу башню. Подойдите к ней и удерживайте кнопку «Укрепить башню».",
+		touch = "Башню бьют! Подойдите к ней и держите «Укрепить башню».",
 	},
 	pause = {
 		title = "Передышка",
@@ -307,7 +321,8 @@ local function isIn(list, id)
 end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
---   pocket (золото в кармане), paying (только что сдал, сервер ещё не ответил), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   pocket (золото в кармане), paying (только что сдал, сервер ещё не ответил), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись),
+--   strong (есть живой лагерь по силам), cannon (false — свободной целой пушки нет), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -341,6 +356,9 @@ function M.pick(snap, done, dropped)
 		local early = id == "shop" and (not done.deposit or (snap.pocket or 0) > 0)
 		if not done[id] and not dropped[id] and not early and M.triggered(id, snap)
 			and (not holdDeposit or M.URGENT[id]) then
+			if id == "defense" and snap.cannon == false then
+				return "fortify"
+			end
 			return id
 		end
 	end
@@ -350,7 +368,7 @@ function M.pick(snap, done, dropped)
 			if hunt and snap.carry then
 				return "carry" -- золото могла дать и башня: полоса и стрелка вместе зовут к казне
 			elseif hunt and snap.campsEmpty then
-				return (snap.pocket or 0) > 0 and "deposit" or "regrow"
+				return (snap.pocket or 0) > 0 and "deposit" or snap.strong and "strong" or "regrow"
 			end
 			return id == "deposit" and broke and "grow" or id
 		end
@@ -410,7 +428,7 @@ function M.finished(done)
 end
 
 function M.isEvent(id)
-	return isIn(M.EVENTS, id)
+	return id == "fortify" or isIn(M.EVENTS, id)
 end
 
 -- Текст шага под устройство. touch = true — телефон или планшет.

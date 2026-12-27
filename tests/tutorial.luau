@@ -172,6 +172,14 @@ do
 	check(at(go, { carry = true, pocket = 15 }) == "carry", "золота башни хватает — к казне")
 	check(at(hit, {}) == "grow" and at(hit, { campsEmpty = true }) == "regrow", "лагерь засчитан без золота — не в казну")
 	check(at(hit, { pocket = 5 }) == "deposit" and at(hit, { paying = true }) == "deposit", "есть что сдать — в казну")
+	check(at(paid, { campsEmpty = true, strong = true }) == "strong", "ближние пусты, голем по силам — к нему")
+	check(at(paid, { towerHurt = true, cannon = true }) == "defense" and at(paid, { towerHurt = true, cannon = false }) == "fortify",
+		"свободной пушки нет — только укрепить башню")
+	check(T.isEvent("fortify"), "«Укрепите башню» уходит по времени, как «Защитите башню»")
+	for level = 3, #Config.Creeps.levels do
+		check(utf8.len(T.text("strong", true, { camp = level, name = Config.Creeps.levels[level].name })) <= 75, "«Лагерь по силам» коротко: " .. level)
+	end
+	check(utf8.len(T.text("fortify", true)) <= 75, "«Укрепите башню» на телефоне коротко")
 	check(at(paid, { campsEmpty = true, pocket = 5 }) == "deposit", "звери побеждены, золото на руках — сначала казна")
 end
 snap.carry = true

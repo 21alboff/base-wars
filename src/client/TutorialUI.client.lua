@@ -471,6 +471,7 @@ local depositSeenAt = -math.huge -- когда карман опустел у с
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
+local strongTurn, strongLeft = nil, 0 -- урок: сколько секунд этого хода ещё звать в лагерь по силам, потом к пушке
 local tipTurn = nil -- ход, к которому относятся советы «к пушке» и «к лагерю по силам»
 local lessonMatch = nil -- номер матча, в котором идёт урок
 local tipMatch = nil -- номер матча, к которому относится tipsShown
@@ -520,6 +521,64 @@ local function strongCamp()
 	return best
 end
 
+------------------------------------------------------------------
+-- Цели: что обвести на экране и куда указать в мире
+------------------------------------------------------------------
+-- Пушка этой башни, если её модель уже подгружена: пала башня — пушки нет
+local function cannonModel(lane, slot)
+	local arena = workspace:FindFirstChild("Arena")
+	return arena and arena:FindFirstChild(string.format("Cannon%d_%d_%d", mySide(), lane, slot), true)
+end
+
+-- За пушкой уже сидит напарник или бот (Server/LaneDefense подписывает кнопку)
+local function cannonTaken(model)
+	local prompt = model and model:FindFirstChild("Cannon", true)
+	return prompt ~= nil and prompt.ActionText == "Занято" and prompt:GetAttribute("GunnerId") ~= player.UserId
+end
+
+-- Свободная целая пушка: линия, где башни просели сильнее всего, и ближняя к герою из двух башен. nil — нет ни одной.
+-- Пушка работает, пока цела её внешняя башня. Прочность линии — сумма четырёх башен равной силы,
+-- поэтому больше половины значит, что хотя бы одна внешняя башня стоит (T.cannonLaneAlive).
+local function freeCannon()
+	if not state or not state.myTowers then
+		return nil
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local lane, slot, worst = nil, nil, math.huge
+	for l = 1, 3 do
+		local t = state.myTowers[l]
+		if T.cannonLaneAlive(t) and t < worst then
+			local models = { cannonModel(l, 1), cannonModel(l, 2) }
+			local near, best = math.huge, nil
+			for s = 1, 2 do
+				-- подгружена только одна из двух: вторая башня уже пала
+				local stands = models[s] ~= nil or models[3 - s] == nil
+				if stands and not cannonTaken(models[s]) then
+					local _, z = T.place(Config, mySide(), "cannon", l, Sim.laneZ, s)
+					local d = root and math.abs(root.Position.Z - z) or s
+					if d < near then
+						near, best = d, s
+					end
+				end
+			end
+			if best then
+				lane, slot, worst = l, best, t
+			end
+		end
+	end
+	return lane, slot
+end
+
+-- Герой у лагеря этой цифры
+local function atCamp(level)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not level or not root then
+		return false
+	end
+	local x, z = T.place(Config, mySide(), "camp" .. level)
+	return x ~= nil and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < CAMP_HINT_RADIUS
+end
+
 local function snapshot()
 	local towerHurt = false
 	if state and state.myTowers then
@@ -539,38 +598,14 @@ local function snapshot()
 		pocket = player:GetAttribute("Pocket") or 0,
 		paying = player:GetAttribute("Depositing") ~= nil or os.clock() - depositSeenAt < 2,
 		campsEmpty = campCleared(1) and campCleared(2),
+		strong = strongLeft > 0 and strongCamp() ~= nil,
+		cannon = freeCannon() ~= nil or player:GetAttribute("Gunner") ~= nil,
 		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
 		towerHurt = towerHurt,
 		level = player:GetAttribute("HeroLevel") or 1,
 		shards = player:GetAttribute("Shards") or 0,
 		skillWLevel = Config.HeroClasses.unlock.W,
 	}
-end
-
-------------------------------------------------------------------
--- Цели: что обвести на экране и куда указать в мире
-------------------------------------------------------------------
--- Линия, где своя башня просела сильнее всего: туда ведёт стрелка к пушке
--- Пушка работает, пока цела её внешняя башня. Прочность линии — сумма четырёх башен равной силы,
--- поэтому больше половины значит, что хотя бы одна внешняя башня стоит (T.cannonLaneAlive).
-local function weakestLane()
-	if not state or not state.myTowers then
-		return nil
-	end
-	local lane, worst = nil, 2
-	for l = 1, 3 do
-		local t = state.myTowers[l]
-		if T.cannonLaneAlive(t) and t < worst then
-			lane, worst = l, t
-		end
-	end
-	return lane
-end
-
--- Пушка этой башни, если её модель уже подгружена: пала башня — пушки нет
-local function cannonModel(lane, slot)
-	local arena = workspace:FindFirstChild("Arena")
-	return arena and arena:FindFirstChild(string.format("Cannon%d_%d_%d", mySide(), lane, slot), true)
 end
 
 -- Невидимая точка, к которой крепится стрелка «Сюда», когда цель посчитана по карте
@@ -586,21 +621,11 @@ local CAMP_LIFT = (74 / 2 + 64 / 2 + 6) / 64 -- половина надписи 
 local ANCHOR_HEIGHT = { treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
-	-- у пушки — ближняя к герою из двух башен линии
-	local slot = nil
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local lane = weakestLane()
+	local lane, slot = nil, nil
 	if name == "cannon" then
+		lane, slot = freeCannon()
 		if not lane then
-			return nil -- рабочих пушек на просевших линиях нет: стрелку не показываем, текст говорит и про укрепление
-		end
-		local has1, has2 = cannonModel(lane, 1) ~= nil, cannonModel(lane, 2) ~= nil
-		if has1 ~= has2 then
-			slot = has1 and 1 or 2 -- одна из башен уже пала: ведём к живой
-		elseif root then
-			local _, z1 = T.place(Config, mySide(), name, lane, Sim.laneZ, 1)
-			local _, z2 = T.place(Config, mySide(), name, lane, Sim.laneZ, 2)
-			slot = math.abs(root.Position.Z - z2) < math.abs(root.Position.Z - z1) and 2 or 1
+			return nil
 		end
 	end
 	local x, z = T.place(Config, mySide(), name, lane, Sim.laneZ, slot)
@@ -633,6 +658,8 @@ local function worldTarget(name)
 		name = "camp" .. nextCamp()
 	elseif name == "campEasy" then
 		name = "camp" .. easyCamp()
+	elseif name == "campStrong" then
+		name = "camp" .. (strongCamp() or nextCamp())
 	elseif name == "cannon" and player:GetAttribute("Gunner") ~= nil then
 		return nil -- уже за пушкой
 	end
@@ -770,9 +797,10 @@ local function stepVars()
 	return {
 		treasury = a and a.treasury or 0,
 		price = a and a.nextPrice or "?",
-		camp = (current == "move" or current == "fight") and easyCamp() or nextCamp(),
+		camp = current == "strong" and strongCamp() or (current == "move" or current == "fight") and easyCamp() or nextCamp(),
+		name = current == "strong" and Config.Creeps.levels[strongCamp() or nextCamp()].name or nil,
 		first = T.FIRST[easyCamp()],
-		help = weakestLane() and T.HELP.cannon or T.HELP.tower,
+		help = freeCannon() and T.HELP.cannon or T.HELP.tower,
 		turn = state and state.turn or 1,
 		pause = Config.Army.pause,
 	}
@@ -1045,7 +1073,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		stop()
 	end
 	if active then
-		if current == "grow" or current == "carry" or current == "move" or current == "fight" or current == "regrow" then
+		if current == "grow" or current == "carry" or current == "move" or current == "fight" or current == "regrow" or current == "strong" then
 			refreshCard() -- в тексте живые числа казны и номер лагеря
 		end
 		-- «Ещё лагерь» сделан, когда казна набрала на уровень: открылся выбор или уровень уже вырос
@@ -1127,18 +1155,22 @@ local function checkCamps(root)
 	if not folder then
 		return
 	end
+	-- лагеря стоят ближе двух таких расстояний: говорим про ближайший живой, остальные ждут своей очереди (отчёт dot 367)
+	local best, near = nil, CAMP_HINT_RADIUS
 	for _, m in ipairs(folder:GetChildren()) do
 		local kind = m.Name == "CampMarker" and m:GetAttribute("CampKind")
-		if kind and not campHintsShown[kind] and T.CAMP_HINTS[kind] then
+		local bill = kind and m:FindFirstChildOfClass("BillboardGui")
+		if kind and (not bill or bill.Enabled) then -- лагерь не зачищен: метка видна
 			local d = m.Position - root.Position
-			if Vector3.new(d.X, 0, d.Z).Magnitude < CAMP_HINT_RADIUS then
-				local bill = m:FindFirstChildOfClass("BillboardGui")
-				if not bill or bill.Enabled then -- лагерь не зачищен: метка видна
-					campHintsShown[kind] = true
-					campHint(T.CAMP_HINTS[kind])
-				end
+			local far = Vector3.new(d.X, 0, d.Z).Magnitude
+			if far < near then
+				best, near = kind, far
 			end
 		end
+	end
+	if best and not campHintsShown[best] and T.CAMP_HINTS[best] then
+		campHintsShown[best] = true
+		campHint(T.CAMP_HINTS[best])
 	end
 end
 
@@ -1172,10 +1204,15 @@ local function coachFrame(now, root)
 	-- Подсказка-событие ушла по времени, если игрок её не выполнил (выбор бойца закрывается сам)
 	if current and T.isEvent(current) and current ~= "choice" and current ~= "pause"
 		and now - shownAt > T.EVENT_TIMEOUT then
-		dropped[current] = true
+		dropped[current == "fortify" and "defense" or current] = true
 	end
 	if current == "intro" and now - shownAt > 20 then
 		markDone("intro") -- вступление не держит игрока, если он не заметил кнопку
+	end
+
+	-- лагерь по силам: зовём те же секунды, что и совет, раз в ход; пока герой бьётся в нём, время стоит
+	if strongTurn ~= (state and state.turn) then
+		strongTurn, strongLeft = state and state.turn, T.TIP_WALK_TIME
 	end
 
 	local id
@@ -1247,7 +1284,8 @@ local function tipFrame(now, free, busy)
 		lootIdle = now - lootAt,
 		camp = not (campCleared(1) and campCleared(2)),
 		next = player:GetAttribute("Gunner") == nil and strongCamp() or nil,
-		cannon = weakestLane() ~= nil and player:GetAttribute("Gunner") == nil,
+		cannon = freeCannon() ~= nil and player:GetAttribute("Gunner") == nil
+			and not atCamp(strongCamp()), -- уже бьётся в лагере по силам: к пушке не отзываем
 	}
 	if tipTurn ~= state.turn then
 		tipTurn, tipsShown.next, tipsShown.cannon = state.turn, nil, nil -- звери отдыхают каждый ход: и советы раз в ход
@@ -1309,6 +1347,9 @@ RunService.RenderStepped:Connect(function()
 	end
 	letSkill()
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
+	if current == "strong" and not covered and not atCamp(strongCamp()) then
+		strongLeft -= dt
+	end
 	if covered then
 		screenName, shownAt = nil, now
 		if current == "finish" then
@@ -1467,6 +1508,10 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 	portalClock = now
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health <= 0 then
+		part = nil -- герой погиб: до возрождения вести некого
+	end
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
 	-- над лагерем висит его цифра с названием (150×74 точки, Heroes/Creeps): стрелка встаёт над надписью, а не на ней
