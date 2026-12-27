@@ -1,5 +1,5 @@
 -- LocalScript "LobbyShopUI" -> StarterPlayerScripts.Client
--- Окно лавки гоблина в лобби: разделы «Арена» и «База», предложение дня. Цены — число и печать.
+-- Окно лавки гоблина в лобби: разделы «Арена», «База» и «Наборы», предложение дня. Цены — число и печать.
 -- Товар — карточка с объёмной моделью (ItemStage); внутри раздела карточки разложены по группам (GROUPS).
 -- Облики и бусты, которые уже есть у игрока, лежат в «Инвентаре» (CollectionUI).
 -- Товары и цены считает Shared.Economy по копии профиля, покупает сервер (LobbyShopServer).
@@ -107,15 +107,23 @@ closeButton.TextSize = 16
 UiFit.keepCorner(closeButton, window, 44)
 
 -- Разделы. «Предложение дня» стоит первой строкой в своём разделе и помечено на его кнопке.
-local section = Economy.Sections[1].id
-local TAB_ICON = { weapon = "sword", base = "castle" }
+-- «Наборы» продаются только за Robux: вкладка есть, если в ShopProducts вписан номер хоть одного набора.
+local sections = table.clone(Economy.Sections)
+for _, set in ipairs(Economy.Sets) do
+	if Products[set.id] ~= 0 then
+		table.insert(sections, { id = "sets", name = "Наборы" })
+		break
+	end
+end
+local section = sections[1].id
+local TAB_ICON = { weapon = "sword", base = "castle", sets = "chest" }
 local tabs = {}
 local TAB_GAP = 6
-local TAB_W = (W - 2 * PAD - TAB_GAP * (#Economy.Sections - 1)) / #Economy.Sections
+local TAB_W = (W - 2 * PAD - TAB_GAP * (#sections - 1)) / #sections
 local note = nil -- ответ сервера или описание товара
 local list
 local refresh
-for i, s in ipairs(Economy.Sections) do
+for i, s in ipairs(sections) do
 	local b = button(window, "Tab_" .. s.id, UDim2.fromOffset(TAB_W, TAB_H), UDim2.fromOffset(PAD + (i - 1) * (TAB_W + TAB_GAP), 60), GREY)
 	b.Text = s.name
 	b:SetAttribute("SignIcon", TAB_ICON[s.id])
@@ -222,13 +230,17 @@ local GOODS = {
 }
 local GROUPS = {
 	weapon = { { name = "Усиления", items = { "power2", "stone", "elixir" } }, { name = "Манекены для прокачки оружия", items = {} } },
-	base = { { name = "Доход замков", items = { "sawmill2", "quarry2", "storage" } }, { name = "Новые базы", items = {} }, { name = "Облики", items = { "looks" } } },
+	base = { { name = "Доход замков", items = { "sawmill2", "quarry2", "storage" } }, { name = "Новые базы", items = {} },
+		{ name = "Фасады зданий", items = {} }, { name = "Интерьеры", items = {} }, { name = "Облики", items = { "looks" } } },
 }
 for _, it in ipairs(Economy.Items) do
 	local mult = string.match(it.id, "^dummy(%d+)$")
 	if mult then
 		GOODS[it.id] = { stage = "Dummy", icon = "unit_spear", short = "Оружие качается в " .. mult .. (tonumber(mult) < 5 and " раза" or " раз") .. " быстрее", mark = "×" .. mult }
 		table.insert(GROUPS.weapon[2].items, it.id)
+	elseif it.kind == "facade" or it.kind == "interior" then -- облики зданий своей базы, меняют их у стола архитектора
+		GOODS[it.id] = { stage = it.stage, icon = "castle", short = it.kind == "facade" and "Новый вид снаружи" or "Новое убранство внутри" }
+		table.insert(GROUPS.base[it.kind == "facade" and 3 or 4].items, it.id)
 	elseif it.race then
 		table.insert(GROUPS.base[2].items, it.id)
 	end
@@ -288,6 +300,44 @@ for _, it in ipairs(Economy.Items) do
 	rows[it.id] = row
 end
 
+-- Набор — широкая карточка: сверху название, под ним модели всего, что внутри, справа цена. Состав виден целиком до оплаты.
+local SET_W, SET_H, SET_STAGE, SET_BUY = W - 2 * PAD - 10, 118, 56, 126
+local setRows = {}
+if sections[#sections].id == "sets" then
+	for _, mode in ipairs(Economy.SetModes) do
+		local group = { head = heading(mode.name), rows = {} }
+		for _, set in ipairs(Economy.Sets) do
+			if set.mode == mode.id and Products[set.id] ~= 0 then
+				local frame = make("Frame", { Name = "Set_" .. set.id, Size = UDim2.fromOffset(SET_W, SET_H), BackgroundColor3 = Color3.fromRGB(36, 42, 56),
+					BorderSizePixel = 0, Visible = false }, list)
+				make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
+				local row = { frame = frame, set = set, parts = {} }
+				text(frame, { Name = "SetName", Text = set.name, Size = UDim2.fromOffset(SET_W - SET_BUY - 24, 20), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
+				local cell = (SET_W - SET_BUY - 20) / math.max(3, #set.parts)
+				for i, part in ipairs(set.parts) do
+					local good = GOODS[part.key] or GOODS[string.match(part.key, "^%a+")]
+					local x = 6 + (i - 1) * cell
+					local label = text(frame, { Name = "PartName", Size = UDim2.fromOffset(cell - 6, 28), Position = UDim2.fromOffset(x + 3, 86), TextSize = 12,
+						Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
+					table.insert(row.parts, { x = x, w = cell - 6, good = good, label = label })
+				end
+				row.buy = button(frame, "Robux", UDim2.fromOffset(SET_BUY, BUTTON_H), UDim2.fromOffset(SET_W - SET_BUY - 8, 34), BLUE)
+				row.buy.TextSize = 15
+				row.full = text(frame, { Name = "Apart", Size = UDim2.fromOffset(SET_BUY, 28), Position = UDim2.fromOffset(SET_W - SET_BUY - 8, 87), TextSize = 12,
+					Font = Enum.Font.GothamMedium, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center })
+				row.buy.Activated:Connect(function()
+					local v = row.view
+					if v and not v.owned and not v.locked and not ProfileClient.test then
+						MarketplaceService:PromptProductPurchase(player, Products[set.id])
+					end
+				end)
+				table.insert(group.rows, row)
+			end
+		end
+		table.insert(setRows, group)
+	end
+end
+
 -- Модели живут, только пока лавка открыта и карточка видна в списке (прокрутка их не копит)
 local moving = nil
 local function placeStages(now)
@@ -306,6 +356,23 @@ local function placeStages(now)
 		end
 		if row.stage and now then
 			row.stage.step(now)
+		end
+	end
+	for _, group in ipairs(setRows) do
+		for _, row in ipairs(group.rows) do
+			local y = row.frame.Position.Y.Offset
+			local seen = gui.Enabled and row.frame.Visible and y < bottom and y + SET_H > top
+			for _, part in ipairs(row.parts) do
+				if part.stage and not seen then
+					part.stage.destroy()
+					part.stage = nil
+				elseif seen and not part.stage then
+					part.stage = ItemStage.new(row.frame, part.good.stage, part.good.icon, { Size = UDim2.fromOffset(part.w, SET_STAGE), Position = UDim2.fromOffset(part.x + 3, 28) })
+				end
+				if part.stage and now then
+					part.stage.step(now)
+				end
+			end
 		end
 	end
 	if gui.Enabled and not moving then
@@ -412,7 +479,7 @@ refresh = function()
 	local y = 0
 	for id, groups in pairs(GROUPS) do
 		for _, g in ipairs(groups) do
-			g.head.Visible = id == section
+			g.head.Visible = id == section and #g.items > 0
 		end
 	end
 	local order = {}
@@ -427,11 +494,31 @@ refresh = function()
 	end
 	for _, o in ipairs(order) do
 		o.g.head.Position = UDim2.fromOffset(2, y)
-		y += HEAD_H
+		y += #o.ids > 0 and HEAD_H or 0
 		for i, id in ipairs(o.ids) do
 			rows[id].frame.Position = UDim2.fromOffset((i - 1) % 3 * (CARD_W + GAP), y + (i - 1) // 3 * (CARD_H + GAP))
 		end
 		y += math.ceil(#o.ids / 3) * (CARD_H + GAP)
+	end
+	for _, group in ipairs(setRows) do
+		group.head.Visible = section == "sets" and #group.rows > 0
+		group.head.Position = UDim2.fromOffset(2, y)
+		y += group.head.Visible and HEAD_H or 0
+		for _, row in ipairs(group.rows) do
+			local v = Economy.setView(profile, row.set)
+			row.view = v
+			row.frame.Visible = section == "sets"
+			row.frame.Position = UDim2.fromOffset(0, y)
+			y += row.frame.Visible and SET_H + GAP or 0
+			for i, part in ipairs(row.parts) do
+				part.label.Text = v.parts[i].n > 1 and v.parts[i].name .. " ×" .. v.parts[i].n or v.parts[i].name
+			end
+			local open = not v.owned and not v.locked and not ProfileClient.test
+			local price = open and priceOf(Products[row.set.id])
+			row.buy.Text = v.owned and "Есть" or open and (price and price .. " Robux" or "За Robux") or "Недоступно"
+			row.buy.BackgroundColor3 = open and BLUE or GREY
+			row.full.Text = v.locked or open and price and price < v.full and "по отдельности " .. v.full or ""
+		end
 	end
 	exchangeButton.Visible, exchangeHead.Visible = section == "base", section == "base"
 	if section == "base" then

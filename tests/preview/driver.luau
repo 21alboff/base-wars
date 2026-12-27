@@ -7727,6 +7727,13 @@ if SCENARIO == "ui" then
 	require("MatchRewardUI")
 	require("CollectionUI")
 	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
+	do -- наборы ещё не продаются (номера 0), но вкладку проверяем так, будто номера вписаны
+		local products = require("ShopProducts")
+		products.set_arena, products.set_base, products.set_all = 9101, 9102, 9103
+		rawset(game:GetService("MarketplaceService"), "GetProductInfo", function(_, id)
+			return { PriceInRobux = ({ [9101] = 199, [9102] = 249, [9103] = 499 })[id] }
+		end)
+	end
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
@@ -8633,6 +8640,34 @@ if SCENARIO == "ui" then
 			end
 			if rows == 0 then
 				bad("в разделе «" .. s.name .. "» пусто")
+			end
+		end
+		do -- наборы: состав подписан, цена видна, купить можно пальцем
+			local tab = find("LobbyShop", "Tab_sets")
+			tab.Activated:__fire()
+			inside(tab, "раздел «Наборы»")
+			local rows, asked = 0, nil
+			rawset(game:GetService("MarketplaceService"), "PromptProductPurchase", function(_, _, id)
+				asked = id
+			end)
+			for _, row in ipairs(find("LobbyShop", "List"):GetChildren()) do
+				if string.sub(row.Name, 1, 4) == "Set_" and row.Visible then
+					rows += 1
+					asked = nil
+					finger(row.Robux, "купить " .. row.Name, 36)
+					row.Robux.Activated:__fire()
+					if not asked and row.Robux.Text ~= "Недоступно" then
+						bad("набор не покупается: " .. row.Name)
+					end
+					for _, part in ipairs(row:GetChildren()) do
+						if part.ClassName == "TextLabel" then
+							textFits(part, "лавка, " .. row.Name)
+						end
+					end
+				end
+			end
+			if rows ~= #require("Economy").Sets then
+				bad("наборов на вкладке: " .. rows)
 			end
 		end
 		find("LobbyShop", "Tab_weapon").Activated:__fire()
