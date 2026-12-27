@@ -89,6 +89,7 @@ SoundBank.Sfx = {
 	BossCrack = { id = 9113542363, volume = 0.5, gap = 0.1 },
 	BossGrind = { id = 9113807053, volume = 0.4, gap = 0.4 },
 	BossGroan = { id = 9114628818, volume = 0.45, gap = 0.6 },
+	GraveSpit = { id = 112399021219412, volume = 0.8, gap = 1 }, -- могильщик гоняет слюну и плюёт: 1:1 с клипом GraveSpit, свой (tripo/skripty/mog_sfx.py)
 	BossHowl = { id = 9120790529, volume = 0.5, gap = 0.8 }, -- волки
 	-- ходячий город (CityFx): ракета из трубы, взрыв, пар из подошв, часы на башне, луч маяка
 	CityLaunch = { id = 3149249837, volume = 0.32, gap = 0.12 },

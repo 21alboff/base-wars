@@ -18,9 +18,7 @@ function Puppet.scene(clips, t)
 end
 
 function Puppet.choose(st, style, info)
-	if style.rise and (info.a < 1 or st.shown == style.rise and st.shownAt == 0 and not info.role) then -- ещё под песком
-		return style.rise, 0, 0
-	elseif style.roll and (info.a < 1 or st.shown == style.roll and not info.role) then -- катится: поворот — по пройденному пути, у места он снова стоит ровно
+	if style.roll and (info.a < 1 or st.shown == style.roll and not info.role) then -- катится: поворот — по пройденному пути, у места он снова стоит ровно
 		return style.roll, (-st.away / style.rollPace) % 1 * Clips.length(st.actor.look, style.roll), 0.05
 	elseif info.a < 1 and info.speed > 0.5 then
 		local dash = info.speed > RUN
@@ -42,7 +40,7 @@ function Puppet.step(st, style, info, onStep)
 			onStep(s[2], s[3], s[4])
 		end)
 	end
-	st.shown, st.shownAt = name, t
+	st.shown, st.shownAt, st.a = name, t, info.a
 	st.actor:play(1, name, t, fade)
 	if info.role and info.role.faces and info.a >= 1 and name ~= style.roar then -- лицо сценки: role.faces, как role.clips
 		st.actor:play(2, Puppet.scene(info.role.faces, info.t))
