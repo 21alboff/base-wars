@@ -349,6 +349,43 @@ S["mage.W.B"] = { time = 3, wide = 26, play = function(t, s)
 	end
 end }
 
+-- Призыв копий: s.clones = { { x, z, a } } — где копии от мага и насколько видны. Позу мага они повторяют сами
+local CLONES = { { -1, 5 }, { -1, -5 }, { -3, -9.5 } }
+S["mage.R.A"] = { time = 4.8, wide = 25, play = function(t, s)
+	local p, go, x0 = PAL.mage, 0.4, -7
+	s.hero.x = x0
+	cast(s, t, go, "mage", "R", "A")
+	burst(s, t, go + 0.2, x0, 0, 5, p)
+	s.clones = {}
+	local out_ = out(part(t, go + 0.2, go + 0.65))
+	for i, c in ipairs(CLONES) do
+		s.clones[i] = { x = c[1] * out_, z = c[2] * out_, a = out_ * (1 - part(t, 4.4, 4.7)) }
+		glow(s, x0 + c[1], 2, c[2], 3, p.accent, sin(pi * part(t, go + 0.3, go + 0.8)))
+	end
+	local f = foe(s, 5, 0)
+	local others = { foe(s, 8, 2.6), foe(s, 8.4, -2.8) }
+	for n, at in ipairs({ 1.5, 2.1 }) do
+		strike(s, t, at, "mage", n)
+		bolt(s, t, at + 0.09, x0 + 2, 5, 0, p)
+		hurt(f, t, at + 0.25, 0.25)
+		for i = 1, 3 do
+			hurt(f, t, at + 0.25 + 0.12 * i, 0.12)
+		end
+	end
+	for i = 1, 3 do
+		say(s, t, 1.75 + 0.12 * i, 0.6 + 2.6 * i, 3.6, 0, "35%", p.accent, 0.8)
+	end
+	cast(s, t, 2.9, "mage", "W", "B")
+	hurt(f, t, 3.05, 0.6)
+	for _, o in ipairs(others) do
+		hurt(o, t, 3.15, 0.8)
+	end
+	for i = 1, 3 do
+		hurt(f, t, 3.05 + 0.12 * i, 0.3)
+	end
+	say(s, t, 3.3, 5, 4.2, 0, "3 × 35%", p.accent, 1.1)
+end }
+
 -- все шары бьют ближайшего моба, как на сервере (Skills: eclipse)
 local function eclipse(t, s, orbs)
 	local p, go = PAL.mage, 0.3
