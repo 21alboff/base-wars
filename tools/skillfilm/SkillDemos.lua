@@ -387,61 +387,73 @@ S["mage.R.A"] = { time = 4.8, wide = 25, play = function(t, s)
 end }
 
 -- Арумагус: маг сжался и стал сгустком (hero.alpha = 0), дальше луч, волна, нити и взрыв
-S["mage.R.B"] = { time = 5, wide = 28, play = function(t, s)
-	local p, x0, y0 = PAL.mage, -3, 3.2
+-- Арумагус: маг взлетает и собирается в шар маны, из него вырастает исполин. Бежит к волкам, бьёт лучом из груди,
+-- кулаками поднимает волну, выкачивает силу, втягивается обратно в шар и взрывается; на землю падает маг.
+-- s.giant — { движение, секунда в нём, вес, x, z } и то же для движения, из которого он переходит
+local ARUMAGUS = { x = -9, stand = -1.5, form = 0.55, run = 2.05, beam = 3.2, nova = 5.0, drain = 6.15, boom = 8.1 }
+ARUMAGUS.blast = ARUMAGUS.boom + 0.45
+SkillDemos.ARUMAGUS = ARUMAGUS
+local FLOCK = { { 8.6, 0.2 }, { 9.6, -3.4 }, { 9.2, 3.6 }, { 12, -1.6 }, { 12.2, 2.4 } }
+function ARUMAGUS.at(t)
+	return lerp(ARUMAGUS.x, ARUMAGUS.stand, part(t, ARUMAGUS.run, ARUMAGUS.beam))
+end
+S["mage.R.B"] = { time = 9.9, wide = 30, play = function(t, s)
+	local G, p = ARUMAGUS, PAL.mage
+	local x0 = G.at(t)
 	s.hero.x = x0
 	cast(s, t, 0.3, "mage", "R", "B")
-	burst(s, t, 0.42, x0, 0, 5, p)
-	local on = t >= 0.55 and t < 4.05
+	local on = t >= G.form and t < G.blast + 0.03
 	s.hero.alpha = on and 0 or 1
-	local push, pull = out(part(t, 1.9, 2.15)), soft(part(t, 3.65, 4.05))
-	local gone = out(part(t, 4.07, 4.4))
-	local spots = { { 5, 0.3 }, { 8.4, -1 }, { -8.5, 3 } }
-	for i, c in ipairs(spots) do
-		local dx, dz = c[1] - x0, c[2]
+	-- после взрыва маг падает с высоты на колено
+	if t >= G.blast then
+		local fall = part(t, G.blast, G.blast + 0.42)
+		local k = soft(part(t, G.blast + 0.3, G.blast + 0.45)) * (1 - soft(part(t, G.blast + 0.8, G.blast + 1.15)))
+		s.hero.y = (s.hero.y or 0) + 5 * (1 - fall * fall)
+		s.hero.pose = { root = { -8 * k, 0, 0, 0, -1.2 * k, 0 }, waist = { -24 * k, 0, 0 }, neck = { 14 * k, 0, 0 }, rs = { 30 + 30 * k, 0, 24 }, ls = { 30 - 10 * k, 0, -40 },
+			rh = { 92 * k, 0, 10 * k }, rk = { -100 * k, 0, 0 }, lh = { 12 * k, 0, 0 }, lk = { -100 * k, 0, 0 } }
+	end
+	local list = { { "Form", G.form }, { "Run", G.run }, { "Beam", G.beam }, { "Idle", G.beam + 1.55 }, { "Nova", G.nova }, { "Drain", G.drain }, { "Idle", G.drain + 1.7 }, { "Boom", G.boom } }
+	s.giant = {}
+	for i, c in ipairs(list) do
+		local after = list[i + 1] and list[i + 1][2] or 99
+		local mix = i >= #list - 1 and 0.1 or 0.16
+		if on and t >= c[2] and t < after + mix then
+			local a = (i == 1 and 1 or part(t, c[2], c[2] + mix)) * (1 - part(t, after, after + mix))
+			table.insert(s.giant, { c[1], t - c[2], a, x0, 0 })
+		end
+	end
+	local push = out(part(t, G.nova + 0.4, G.nova + 0.75))
+	local pull, gone = soft(part(t, G.boom + 0.02, G.blast)), out(part(t, G.blast, G.blast + 0.45))
+	for i, c in ipairs(FLOCK) do
+		local f = foe(s, c[1], c[2])
+		f.x += 12 * (1 - soft(part(t, 1.6 + i * 0.1, 3.3 + i * 0.1))) - 3 * part(t, 3.9, 4.9) * (i > 1 and 1 or 0.4)
+		local dx, dz = f.x - G.stand, f.z
 		local far = sqrt(dx * dx + dz * dz)
-		local d = far + 2.6 * push
-		d = lerp(d, 3.4, pull) + 4 * gone
-		local f = foe(s, x0 + dx / far * d, dz / far * d)
-		f.yaw = dx > 0 and 0 or pi
-		f.y = f.y + 0.9 * sin(pi * push)
-		if i <= 2 then
-			for n = 0, 1 do
-				hurt(f, t, 0.95 + n * 0.45, 0.35)
+		local d = lerp(far + 3 * push, 2.6, pull) + 8 * gone
+		if t >= G.nova + 0.4 then
+			f.x, f.z = G.stand + dx / far * d, dz / far * d
+		end
+		f.y += 1.6 * sin(pi * part(t, G.nova + 0.4, G.nova + 0.8)) + 1.2 * pull * (1 - gone) + 2.6 * sin(pi * gone)
+		if i == 1 or i >= 4 then
+			for n = 0, 3 do
+				hurt(f, t, G.beam + 0.3 + n * 0.35, 0.16)
 			end
 		end
-		hurt(f, t, 1.92, 0.5)
-		for n = 0, 2 do
-			hurt(f, t, 2.4 + n * 0.4, 0.3)
+		hurt(f, t, G.nova + 0.4, 0)
+		for n = 0, 3 do
+			hurt(f, t, G.drain + 0.35 + n * 0.35, -0.12)
 		end
-		hurt(f, t, 4.08, 1.2)
-		local k = part(t, 2.3, 3.4)
-		if k > 0 and k < 1 then
-			local q = (t * 2.4 + i * 0.3) % 1
-			glow(s, lerp(f.x, x0, q), lerp(1.8, y0, q), lerp(f.z, 0, q), 1, p.edge, sin(pi * q))
-			line(s, f.x, 1.8, f.z, x0, y0, 0, 0.16, p.edge, 0.8 * sin(pi * k))
+		if t >= G.drain + 0.2 and t < G.boom then
+			f.tint = p.edge
 		end
+		hurt(f, t, G.blast, 0)
+		die(f, t, G.blast + 0.12)
 	end
 	if on then
-		local r = 1 + 0.06 * sin(t * 9) + 0.25 * part(t, 1, 4) - 0.5 * pull
-		glow(s, x0, y0, 0, 4.2 * r, p.main, 0.9)
-		ball(s, x0, y0, 0, 1.4 * r, p.main, 0.6)
-		ball(s, x0, y0, 0, 0.9 * r, p.core)
-		ring(s, x0, y0, 0, 2.5 * r, 0.16, p.accent, 0.9, 8, t * 4)
+		glow(s, x0, 6.5, 0, 5.5, p.main, 0.7)
 	end
-	if t >= 0.9 and t < 1.7 then
-		line(s, x0 + 1.5, y0, 0, 13, y0 - 0.4, 0, 1.1, p.main, 0.7)
-		line(s, x0 + 1.5, y0, 0, 13, y0 - 0.4, 0, 0.45, p.core)
-	end
-	if t >= 1.88 and t < 2.4 then
-		local k = part(t, 1.88, 2.4)
-		ring(s, x0, 0.4, 0, 10 * out(k), 0.6 * (1 - k) + 0.1, p.accent, 1 - k, 14)
-	end
-	burst(s, t, 4.05, x0, 0, 10, p, 9)
-	say(s, t, 0.95, 5, 4.4, 0, "луч", p.accent, 1.1)
-	say(s, t, 1.9, x0, 7, 0, "волна", p.accent, 1.1)
-	say(s, t, 2.7, x0, 5.4, 0, "+ здоровье", GREEN, 1.1)
-	say(s, t, 4.08, x0, 6, 0, "взрыв", p.edge, 1.3)
+	burst(s, t, G.blast, G.stand, 0, 11, p, 9)
+	say(s, t, G.drain + 0.5, G.stand, 11.5, 0, "+ здоровье", GREEN, 1.2)
 end }
 
 -- все шары бьют ближайшего моба, как на сервере (Skills: eclipse)

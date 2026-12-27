@@ -103,22 +103,6 @@ local CUES = {
 	["mage.W.C.orb"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 4 }) }, shots[4]),
 	["mage.R.A"] = join({ cast(0.4, "mage.R.A", { places = { { 5, 1 }, { -5, 1 }, { -9.5, 3 } } }),
 		cast(2.9, "mage.W.B", { from = V3(-7, 3, 0), to = V3(16, 3, 0) }) }, blows("mage", { 1.5, 2.1 })),
-	["mage.R.B"] = { cast(0.3, "mage.R.B", { dur = 3.75, energy = function()
-		return math.clamp((clock - 0.9) / 3, 0, 1)
-	end, alive = function()
-		return clock < 4.06
-	end }), { 0.9, function()
-		Show.play("mage.R.B.beam", { dur = 0.8, from = function()
-			return hero().Position + V3(1.6, 0.3, 0)
-		end, to = function()
-			return V3(13, 3, 0)
-		end, alive = function()
-			return clock < 1.7
-		end })
-	end }, cast(1.88, "mage.R.B.nova", { center = G(-3), r = 10 }),
-		cast(2.3, "mage.R.B.field", { r = 10, dur = 1.1, alive = function()
-			return clock < 3.45
-		end }), cast(3.6, "mage.R.B.pull", { center = G(-3), r = 11, dur = 0.45 }), cast(4.05, "mage.R.B.boom", { center = G(-3), r = 12, power = 1 }) },
 	["mage.E.A"] = { cast(0.5, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), { 0.95, function()
 		for i = -1, 1 do
 			Fx.ribbon({ p0 = foe(1), p1 = V3(2, 8 + i, 3 * i), p2 = V3(-5, 8 - i, 3 * i), p3 = hero().Position, width = 0.7, color = i == 0 and Show.PAL.mage.accent or Show.PAL.mage.edge, life = 0.9, draw = 0.7 })
@@ -251,12 +235,62 @@ for i = 1, 3 do
 		Show.play("mage.R.A.end", { center = G(at.X, at.Z) })
 	end })
 end
-for n = 0, 2 do
-	for i = 1, 3 do
-		table.insert(CUES["mage.R.B"], { 2.35 + n * 0.35, function()
-			Show.play("mage.R.B.drain", { from = foe(i), to = hero().Position + V3(0, 0.5, 0) })
+do -- Арумагус
+	local D = Demos.ARUMAGUS
+	local x = D.stand
+	local function body() -- середина груди исполина
+		return V3(D.at(clock), 6.9, 0)
+	end
+	local function alive()
+		return clock < D.blast
+	end
+	local cues = { { 0.3, function()
+		Show.play("mage.R.B.gather", { center = G(D.x), at = V3(D.x, 5, 0), dur = 0.6 })
+	end }, { D.form, function()
+		Show.play("mage.R.B", { body = true, dur = D.blast - D.form, alive = alive, follow = function()
+			return V3(D.at(clock), 3, 0)
+		end, energy = function()
+			return math.clamp((clock - D.beam) / 4, 0, 1)
+		end })
+	end }, { D.form + 0.36, function()
+		Show.play("mage.R.B.grow", { at = V3(D.x, 7.4, 0) })
+	end }, { D.form + 0.95, function()
+		Show.play("mage.R.B.land", { center = G(D.x), r = 6 })
+	end }, { D.beam + 0.2, function()
+		Show.play("mage.R.B.beam", { dur = 1.4, size = 1.7, from = function()
+			return body() + V3(1.1, -0.6, 0)
+		end, to = function()
+			return V3(15, 1.6, 0)
+		end, alive = function()
+			return clock < D.beam + 1.6
+		end })
+	end }, { D.nova + 0.4, function()
+		Show.play("mage.R.B.land", { center = G(x + 3.6), r = 5 })
+		Show.play("mage.R.B.nova", { center = G(x), r = 14 })
+	end }, { D.drain + 0.1, function()
+		Show.play("mage.R.B.field", { r = 13, dur = 1.7, follow = function()
+			return V3(x, 3, 0)
+		end, alive = function()
+			return clock < D.boom
+		end })
+	end }, { D.boom, function()
+		Show.play("mage.R.B.pull", { center = G(x), r = 14, dur = 0.45 })
+	end }, { D.blast, function()
+		Show.play("mage.R.B.boom", { center = G(x), r = 14, power = 1 })
+	end } }
+	for i = 0, 3 do
+		table.insert(cues, { D.run + 0.06 + i * 0.34, function()
+			Show.play("mage.R.B.step", { center = G(D.at(clock) + 1.4, i % 2 == 0 and 1.8 or -1.8) })
 		end })
 	end
+	for n = 0, 3 do
+		for i = 1, 5 do
+			table.insert(cues, { D.drain + 0.25 + n * 0.35 + i * 0.02, function()
+				Show.play("mage.R.B.drain", { from = foe(i), to = body() + V3(1.4, 0, 0) })
+			end })
+		end
+	end
+	CUES["mage.R.B"] = cues
 end
 for i = 0, 5 do
 	table.insert(CUES["necro.W.B"], { 0.75 + i * 0.4, function()

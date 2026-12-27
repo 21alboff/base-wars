@@ -318,7 +318,9 @@ cast["mage.R.B"] = function(c)
 	local p = PAL.mage
 	local ground = Fx.ground(c.follow())
 	if not c.late then -- увидел облик посреди срока: вспышки превращения уже не было
-		burst(ground, 6, p, 0.12, 0.7)
+		if not c.body then
+			burst(ground, 6, p, 0.12, 0.7)
+		end
 		column(ground, 18, 2.8, p.accent, 0.05, 0.7)
 		Fx.helix({ a = ground, b = up(ground, 9), r = 3.4, r1 = 0.6, turns = 2, width = 0.7, color = p.edge, life = 0.7, draw = 0.5 })
 	end
@@ -330,18 +332,21 @@ cast["mage.R.B"] = function(c)
 	end
 	local function at()
 		local t = os.clock() - start
-		return CFrame.new(c.follow() + Vector3.new(0, 0.6 + 0.35 * math.sin(t * 2.6), 0))
+		return CFrame.new(c.follow() + Vector3.new(0, (c.body and 3.6 or 0.6) + 0.35 * math.sin(t * 2.6), 0))
 	end
+	local wide = c.body and 1.7 or 1 -- с телом исполина всё вокруг него шире
 	local function solid(material, color, d, alpha, wave)
 		Fx.solid({ shape = Enum.PartType.Ball, material = material, color = color, life = c.dur, delay = 0.12, alive = c.alive, step = function(_, t)
 			return at(), Vector3.one * (d * size() * Fx.out(t / 0.25) * (1 + 0.06 * math.sin(t * wave))), alpha
 		end })
 	end
-	solid(Enum.Material.Neon, p.core, 2.3, 0, 9)
-	solid(Enum.Material.Neon, p.main, 3.2, 0.72, 7)
-	solid(Enum.Material.ForceField, p.edge, 4.6, 0.05, 5)
+	if not c.body then -- модель исполина не приехала: вместо тела шар с кольцами
+		solid(Enum.Material.Neon, p.core, 2.3, 0, 9)
+		solid(Enum.Material.Neon, p.main, 3.2, 0.72, 7)
+		solid(Enum.Material.ForceField, p.edge, 4.6, 0.05, 5)
+	end
 	-- кольца крутятся в трёх плоскостях
-	for i = 0, 2 do
+	for i = 0, c.body and -1 or 2 do
 		Fx.arc({ at = at, r = 2.7 + i * 0.35, from = 0, to = 250, tilt = 25 + i * 60, pitch = i * 40, spin = (i % 2 == 0 and 1 or -1) * (260 - i * 40) * c.dur, width = 0.5 - i * 0.08,
 			color = i == 1 and p.edge or p.accent, life = c.dur, delay = 0.15, hold = true, thin = i > 0, alive = c.alive })
 	end
@@ -350,25 +355,68 @@ cast["mage.R.B"] = function(c)
 		local phase = i * 1.7
 		Fx.solid({ shape = Enum.PartType.Block, color = i % 2 == 0 and p.accent or p.edge, life = c.dur, delay = 0.2, alive = c.alive, step = function(_, t)
 			local a = phase + t * (2.2 + i * 0.3)
-			local r = 3.4 * size()
-			return at() * CFrame.new(math.cos(a) * r, math.sin(a * 1.3 + i) * 1.4, math.sin(a) * r) * CFrame.Angles(t * 4, t * 3, 0), Vector3.one * 0.42 * Fx.out(t / 0.3), 0
+			local r = 3.4 * wide * size()
+			return at() * CFrame.new(math.cos(a) * r, math.sin(a * 1.3 + i) * 1.4 * wide, math.sin(a) * r) * CFrame.Angles(t * 4, t * 3, 0), Vector3.one * 0.42 * Fx.out(t / 0.3), 0
 		end })
 	end
 	Fx.swirl({ at = function()
 		local pos = c.follow()
 		return CFrame.new(pos.X, pos.Y - 2.7, pos.Z)
-	end, r = 4.4, color = p.main, life = c.dur, delay = 0.15, speed = 150, alpha = 0.7, alive = c.alive })
+	end, r = 4.4 * wide, color = p.main, life = c.dur, delay = 0.15, speed = 150, alpha = 0.7, alive = c.alive })
 	-- разряды в землю: с полным запасом вдвое чаще
 	local function spark()
 		if c.alive() then
 			local from = at().Position
 			local a = Fx.rand(0, 6.28)
-			Fx.lightning({ a = from, b = Fx.ground(around(from, a, Fx.rand(2.5, 4.5))), n = 4, width = 0.4, color = Fx.rand(0, 1) < 0.5 and p.accent or p.edge, life = 0.22, thin = true })
+			Fx.lightning({ a = from, b = Fx.ground(around(from, a, Fx.rand(2.5, 4.5) * wide)), n = 4, width = 0.4 * wide, color = Fx.rand(0, 1) < 0.5 and p.accent or p.edge, life = 0.22, thin = true })
 			Fx.leaves({ center = from, pal = p, count = 3, points = 1, speed = 4, rise = 1, size = 0.5, spread = 1.5 })
 			Fx.after(0.55 - 0.3 * c.energy(), spark)
 		end
 	end
 	Fx.after(0.5, spark)
+end
+
+-- Мана стекается к магу отовсюду и закручивается вокруг него. c.center на земле, c.at — где соберётся шар
+cast["mage.R.B.gather"] = function(c)
+	local p = PAL.mage
+	Fx.swirl({ cf = Fx.plane(c.center, 7), r = 7, color = p.edge, life = c.dur + 0.5, speed = -320, alpha = 0.4 })
+	Fx.ring({ center = c.center, r = 9, r1 = 1.5, width = 0.9, color = p.accent, life = c.dur })
+	for i = 1, Fx.n(12) do
+		local a = i * 0.524
+		local from = up(around(c.center, a, 9), 0.6 + (i % 3) * 1.6)
+		Fx.ribbon({ p0 = from, p1 = up(around(c.center, a + 0.9, 7), 2 + i % 3), p2 = up(around(c.center, a + 1.8, 3.6), 4.5), p3 = c.at, width = 0.9, color = i % 3 == 0 and p.core or i % 2 == 0 and p.accent or p.edge, life = c.dur, delay = (i % 4) * 0.05, draw = 0.7, tail = 0.45 })
+	end
+	flash(c.at, p, 3.4, c.dur * 0.7)
+end
+
+-- Шар раскрывается, из него вылетают руки и ноги: вспышка, кольцо стоймя и молнии во все стороны
+cast["mage.R.B.grow"] = function(c)
+	local p = PAL.mage
+	flash(c.at, p, 2.8)
+	Fx.ring({ center = Fx.ground(c.at), r = 1, r1 = 9, width = 1.1, color = p.edge, core = p.core, life = 0.6 })
+	Fx.fountain({ center = Fx.ground(c.at), r = 7, count = 9, width = 0.7, colors = { p.accent, p.edge, p.main }, life = 0.8 })
+	for i = 1, Fx.n(8) do
+		local a = i * 0.785 + Fx.rand(-0.2, 0.2)
+		Fx.lightning({ a = c.at, b = c.at + Vector3.new(math.sin(i * 2.4) * 2.5, math.sin(a) * 5.5, math.cos(a) * 6.5), n = 6, width = 0.6, color = i % 2 == 0 and p.accent or p.edge, life = 0.34, delay = (i % 3) * 0.07 })
+	end
+	Fx.leaves({ center = c.at, pal = p, count = 22, spread = 2.5, speed = 15, rise = 2 })
+	Fx.light(c.at, p.main, 34, 0.7)
+end
+
+-- Исполин встал на землю или ударил по ней кулаками
+cast["mage.R.B.land"] = function(c)
+	local p = PAL.mage
+	impact(c.center, c.r, p)
+	Fx.debris({ center = c.center, r = c.r, count = 12, color = rgb(84, 70, 58), up = 1.1 })
+	Fx.smoke(up(c.center, 0.6), rgb(168, 152, 124), 7, c.r, 8)
+end
+
+-- Шаг: искры маны из-под стопы
+cast["mage.R.B.step"] = function(c)
+	local p = PAL.mage
+	Fx.ring({ center = c.center, r = 0.5, r1 = 3, width = 0.5, color = p.accent, life = 0.45 })
+	Fx.leaves({ center = up(c.center, 0.4), pal = p, count = 6, spread = 1, speed = 6, rise = 3 })
+	Fx.debris({ center = c.center, r = 1.6, count = 4, color = rgb(84, 70, 58) })
 end
 
 -- Луч сгустка: держится, пока герой бьёт, концы едут за ним. c.from(), c.to()
@@ -382,9 +430,10 @@ cast["mage.R.B.beam"] = function(c)
 			return CFrame.lookAt(a:Lerp(tip, 0.5), b) * CFrame.Angles(0, 0, t * 5), Vector3.new(w, w, math.max(0.1, (tip - a).Magnitude)), alpha
 		end })
 	end
-	rod(p.core, 0.55, 0, 31)
-	rod(p.accent, 1.15, 0.45, 23)
-	rod(p.main, 1.9, 0.75, 17)
+	local k = c.size or 1
+	rod(p.core, 0.55 * k, 0, 31)
+	rod(p.accent, 1.15 * k, 0.45, 23)
+	rod(p.main, 1.9 * k, 0.75, 17)
 	-- две ленты вьются вокруг луча и бегут вперёд
 	for i = 0, 1 do
 		Fx.stroke({ f = function(s, k)
@@ -393,7 +442,7 @@ cast["mage.R.B.beam"] = function(c)
 			local cf = CFrame.lookAt(a, b)
 			local turns = d.Magnitude / 7 * 2 * math.pi
 			local w = i * math.pi + turns * s - k * c.dur * 16
-			local r = 1.25
+			local r = 1.25 * k
 			return cf * Vector3.new(math.cos(w) * r, math.sin(w) * r, -d.Magnitude * s),
 				cf:VectorToWorldSpace(Vector3.new(-math.sin(w) * r * turns, math.cos(w) * r * turns, -d.Magnitude))
 		end, n = 12, hold = true, flat = true, width = 0.32, color = i == 0 and p.edge or p.accent, life = c.dur, thin = true, core = false, alive = c.alive })
@@ -403,6 +452,9 @@ cast["mage.R.B.beam"] = function(c)
 			local b = c.to()
 			flash(b, p, 1.7)
 			Fx.sparks(b, p.accent, 5, 14)
+			if c.size then -- бьёт исполин: у груди своя вспышка
+				flash(c.from(), p, 1.7)
+			end
 			Fx.after(0.16, tip)
 		end
 	end
