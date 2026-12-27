@@ -24,6 +24,7 @@ local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local Signs = require(Shared:WaitForChild("BossSigns")) -- имена кистью
 local Map = require(Shared:WaitForChild("ArenaMap"))
+local Glass = require(script.Parent:WaitForChild("Glass"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Clips = require(script.Parent:WaitForChild("BossClips")) -- движения из Blender: минотавр
@@ -410,29 +411,28 @@ speech:SetAttribute("NoTheme", true)
 make("UIStroke", { Color = Color3.fromRGB(30, 14, 8), Thickness = 2.5 }, speech)
 
 local bar = make("Frame", { Name = "BossBar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 114),
-	Size = UDim2.new(0, 460, 0, 24), BackgroundColor3 = Color3.fromRGB(24, 14, 14), BackgroundTransparency = 0.1, Visible = false }, gui)
-bar:SetAttribute("NoTheme", true)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, bar)
-make("UIStroke", { Color = Color3.fromRGB(255, 214, 150), Thickness = 2 }, bar)
+	Size = UDim2.new(0, 460, 0, 24), Visible = false }, gui)
+Glass.panel(bar, 12, 0.3)
 local barLag = make("Frame", { Name = "Lag", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6),
 	BackgroundColor3 = Color3.fromRGB(255, 250, 240), BorderSizePixel = 0 }, bar)
-make("UICorner", { CornerRadius = UDim.new(0, 4) }, barLag)
+make("UICorner", { CornerRadius = UDim.new(1, 0) }, barLag)
 local barFill = make("Frame", { Name = "Fill", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6),
-	BackgroundColor3 = Color3.fromRGB(214, 44, 52), BorderSizePixel = 0 }, bar)
-make("UICorner", { CornerRadius = UDim.new(0, 4) }, barFill)
-make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 170, 170)) }, barFill)
+	BackgroundColor3 = Color3.fromRGB(255, 72, 84), BorderSizePixel = 0 }, bar)
+make("UICorner", { CornerRadius = UDim.new(1, 0) }, barFill)
+make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 170, 200), Color3.new(1, 1, 1)) }, barFill)
 local barText = make("TextLabel", { Name = "Numbers", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3,
 	Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "" }, bar)
 make("UIStroke", { Color = Color3.fromRGB(30, 10, 10), Thickness = 1.5 }, barText)
 -- пока босса нельзя ранить (город в воздухе, атрибут Immune): серая полоса поверх с надписью
 local barShield = make("TextLabel", { Name = "Shield", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(104, 112, 128), BackgroundTransparency = 0.1,
 	ZIndex = 4, Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "Неуязвим: уходите из кругов", Visible = false }, bar)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, barShield)
+make("UICorner", { CornerRadius = UDim.new(0, 12) }, barShield)
 
 local skip = make("TextButton", { Name = "Skip", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
-	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = Color3.fromRGB(22, 26, 36), BackgroundTransparency = 0.2,
+	Size = UDim2.fromOffset(150, 48),
 	Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Text = "Пропустить", Visible = false }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
+Glass.button(skip)
+skip.BackgroundColor3, skip.BackgroundTransparency = Glass.DARK, 0.3 -- поверх кадра
 
 local function fitBar()
 	local camera = workspace.CurrentCamera

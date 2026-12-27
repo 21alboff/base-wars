@@ -5580,13 +5580,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
 			local box = pg.TrialUI.Stick
 			check("Арена: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
-				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
+				and box.Size.Y.Offset / 2 + box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
 			local arms, asked = pg.ArmouryUI, nil
 			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", function(_, what, n)
 				asked = what == "look" and n or asked
 			end)
 			State.OnClientEvent:__fire({ inside = true, weapon = 3, look = 0, weaponXp = 1234567, weaponNeed = 3000000 })
-			check("полоска пишет урон: " .. box.Frame.Need.Text, box.Frame.Need.Text == "Урон: 1 234 567 / 3 000 000")
+			check("круг оружия пишет урон: " .. box.Need.Text, box.Need.Text == "1 234 567 / 3 000 000" and box.WeaponLevel.Number.Text == "3")
 			box.Armoury.Activated:__fire()
 			check("оружейная открывается кнопкой", arms.Enabled)
 			arms.Window.Weapon_4.Activated:__fire()
@@ -11958,6 +11958,8 @@ if SCENARIO == "ui" then
 				bad("кнопка магазина не показывает, сколько накоплено: " .. find("ShopRow", "ShopWord").Text)
 			end
 			localPlayer:SetAttribute("Wish", nil)
+			local gunner = localPlayer:GetAttribute("Gunner")
+			localPlayer:SetAttribute("Gunner", nil) -- у пушки на телефоне вещей внизу нет: там её подсказка
 			localPlayer:SetAttribute("Stash", thing.id)
 			local slot
 			for i = 1, Cfg.Goblin.maxItems do
@@ -11969,7 +11971,7 @@ if SCENARIO == "ui" then
 			else
 				inside(slot, "серая вещь")
 				for _, p in ipairs(hud or {}) do
-					if p[1].Parent ~= slot.Parent then
+					if p[1].Parent ~= slot.Parent and shown(p[1]) then
 						apart({ { slot, "серая вещь" }, p })
 					end
 				end
@@ -11977,6 +11979,27 @@ if SCENARIO == "ui" then
 			if not string.find(row.Buy.Text, "базе") then
 				bad("лавка: у купленного вдали не написано, что оно на базе: " .. row.Buy.Text)
 			end
+			-- четыре вещи сразу: ряд целиком на экране и ничего не задевает
+			local all = {}
+			for _, it in ipairs(Cfg.Goblin.items) do
+				if not it.stack and #all < Cfg.Goblin.maxItems then
+					table.insert(all, it.id)
+				end
+			end
+			localPlayer:SetAttribute("Stash", table.concat(all, ","))
+			for i = 1, #all do
+				local s = find("ShopRow", "Slot" .. i)
+				inside(s, "вещь " .. i .. " из " .. #all)
+				for _, p in ipairs(hud or {}) do
+					if p[1].Parent ~= s.Parent and shown(p[1]) then
+						apart({ { s, "вещь " .. i }, p })
+					end
+				end
+				if compact and shown(find("BattleUI", "ArmyNeed")) then
+					apart({ { s, "вещь " .. i }, { find("BattleUI", "ArmyNeed"), "казна у круга армии" }, { find("SkillsUI", "Level"), "уровень героя" } })
+				end
+			end
+			localPlayer:SetAttribute("Gunner", gunner)
 			localPlayer:SetAttribute("Stash", nil)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
