@@ -405,7 +405,11 @@ local function buildAltar(side)
 		local f = facingOf(side)
 		local at = Vector3.new(x, y, z)
 		-- алтарь расы лицом к воротам, как сундук казны
-		dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 })
+		if dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 }) then
+			-- твёрдым остаётся весь стол, а не столбик посередине: иначе герой входит в него
+			pillar.Size = Vector3.new(2.2, 1.6, 4.4)
+			pillar.CFrame = CFrame.new(x + f * 0.3, y + 1.7, z)
+		end
 	end
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)

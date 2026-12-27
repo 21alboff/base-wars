@@ -76,7 +76,7 @@ local function liveFire(k, x, y, z, size)
 		NumberSequenceKeypoint.new(1, 1) })
 	fire.LightEmission = 0.9
 	fire.LightInfluence = 0
-	fire.Rate = 16
+	fire.Rate = 26
 	fire.Lifetime = NumberRange.new(0.5, 0.95)
 	fire.Speed = NumberRange.new(1.3 * s, 2.1 * s)
 	fire.SpreadAngle = Vector2.new(9, 9)
