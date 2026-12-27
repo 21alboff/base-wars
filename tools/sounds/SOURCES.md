@@ -1,0 +1,76 @@
+# Записи в звуках боя
+
+Все с лицензией CC0: оплата и указание авторов не нужны. Папка с файлами задаётся переменной SOUND_REC.
+
+- 118795: «4_Knife_Slash_D.wav», lmbubec, https://freesound.org/s/118795/
+- 118799: «8_Knife_Slash_H.wav», lmbubec, https://freesound.org/s/118799/
+- 127196: «fast simple chop 1.aif», dave.des, https://freesound.org/s/127196/
+- 127197: «fast simple chop 5.aif», dave.des, https://freesound.org/s/127197/
+- 134025: «Necksnap_build.wav», danielrutterfilms, https://freesound.org/s/134025/
+- 13789: «growl.wav», wingz, https://freesound.org/s/13789/
+- 13853: «1.wav», adcbicycle, https://freesound.org/s/13853/
+- 13854: «2.wav», adcbicycle, https://freesound.org/s/13854/
+- 145361: «KleAudio_CrackingBone_msST.wav», kleanthism, https://freesound.org/s/145361/
+- 145363: «KleAudio_CrackingBone2_msST.wav», kleanthism, https://freesound.org/s/145363/
+- 155462: «gong bash high resonance», hiddenpersuader, https://freesound.org/s/155462/
+- 164561: «Clang metallic 2.wav», Adam_N, https://freesound.org/s/164561/
+- 164562: «Clang metallic 1.wav», Adam_N, https://freesound.org/s/164562/
+- 178079: «knife cling», sgarrison2127, https://freesound.org/s/178079/
+- 198385: «ANI - Cocktail Glass - Hard 1a», ani_music, https://freesound.org/s/198385/
+- 206150: «Glassding44-24b.wav», ahill86, https://freesound.org/s/206150/
+- 210613: «Explosion001.wav», klangfabrik, https://freesound.org/s/210613/
+- 244926: «fire-whoosh.wav», hnhnh, https://freesound.org/s/244926/
+- 263595: «swoosh.wav», PorkMuncher, https://freesound.org/s/263595/
+- 332175: «Dog_Bark_Light_Agressive.wav», ivolipa, https://freesound.org/s/332175/
+- 337298: «Explosion008.wav», klangfabrik, https://freesound.org/s/337298/
+- 337520: «tinfoil 04.wav», Anthousai, https://freesound.org/s/337520/
+- 341070: «breaking glass», hifijohn, https://freesound.org/s/341070/
+- 344149: «Thump_001.wav», Brokenphono, https://freesound.org/s/344149/
+- 344150: «Thump_005.wav», Brokenphono, https://freesound.org/s/344150/
+- 344151: «Thump_004.wav», Brokenphono, https://freesound.org/s/344151/
+- 380444: «Explosion (Ambient) 1.wav», FullMetalJedi, https://freesound.org/s/380444/
+- 38245: «thunder2.wav», nednednerb, https://freesound.org/s/38245/
+- 386379: «Torch - Ignite flame on», ldezem, https://freesound.org/s/386379/
+- 394959: «thunder boomer_raw.wav», parabolix, https://freesound.org/s/394959/
+- 403642: «Wood_Bones_Break_Quick_Dry - 04.wav», LamaMakesMusic, https://freesound.org/s/403642/
+- 403644: «Wood_Bones_Break_Quick_Dry - 02.wav», LamaMakesMusic, https://freesound.org/s/403644/
+- 403645: «Wood_Bones_Break_Quick_Dry - 01.wav», LamaMakesMusic, https://freesound.org/s/403645/
+- 405432: «open_bottle_gas_2.wav», joseph.larralde, https://freesound.org/s/405432/
+- 410369: «Eerie Wind», BenjaminNelan, https://freesound.org/s/410369/
+- 412558: «Combust.wav», GrimGrum, https://freesound.org/s/412558/
+- 421094: «Metal pipe Swing-1.wav», Deathscyp, https://freesound.org/s/421094/
+- 426317: «Knife Sharpen.wav», MTJohnson, https://freesound.org/s/426317/
+- 50620: «metal_hissing.wav», vibe_crc, https://freesound.org/s/50620/
+- 60004: «Fast Sword Swing Sound», qubodup, https://freesound.org/s/60004/
+- 82370: «paper crush medium 1.wav», gynation, https://freesound.org/s/82370/
+- 82371: «paper crush medium 2.wav», gynation, https://freesound.org/s/82371/
+- 82373: «paper crush short 2.wav», gynation, https://freesound.org/s/82373/
+- k_impactGlass_heavy_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactGlass_medium_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactGlass_medium_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMetal_heavy_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMetal_heavy_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMetal_heavy_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMetal_heavy_003: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMining_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMining_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMining_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMining_003: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactMining_004: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlank_medium_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlank_medium_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlank_medium_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlank_medium_003: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlank_medium_004: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlate_heavy_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlate_heavy_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactPlate_heavy_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactSoft_heavy_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactSoft_heavy_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactSoft_heavy_003: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactTin_medium_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactWood_heavy_000: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactWood_heavy_001: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactWood_heavy_002: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactWood_heavy_003: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
+- k_impactWood_heavy_004: Kenney, Impact Sounds, https://kenney.nl/assets/impact-sounds
