@@ -3196,12 +3196,14 @@ if SCENARIO == "lobby" then
 				end
 			end
 			A:SetAttribute("Shards", item.price)
+			A:SetAttribute("AtBase", true) -- гоблин стоит на базе: вещь сразу на герое
 			check("покупка у гоблина прошла", Heroes.buy(A, item.id) == nil and A:GetAttribute("Item_" .. item.id) == true and A:GetAttribute("Shards") == 0)
 			local why, refund = Heroes.sell(A, item.id)
 			check(string.format("продажа вернула половину цены (%s, +%s из %d)", tostring(why), tostring(refund), item.price),
 				why == nil and refund == math.floor(item.price / 2) and A:GetAttribute("Shards") == refund and A:GetAttribute("Item_" .. item.id) == nil)
 			check("второй раз то же не продать", Heroes.sell(A, item.id) ~= nil and A:GetAttribute("Shards") == refund)
 			check("Рога в лавке больше нет", Heroes.buy(A, "horn") ~= nil)
+			A:SetAttribute("AtBase", nil)
 			A:SetAttribute("Shards", 0)
 			Heroes.applyStats(A)
 			root.CFrame = was
@@ -3399,51 +3401,49 @@ if SCENARIO == "lobby" then
 				hb:__fire(0.25)
 			end
 			check("после гибели половина золота выпала, остаток сдан дома", left == 10 and gave == 40 and A:GetAttribute("Pocket") == 0)
-			-- список покупок: отметил вдали, у гоблина купилось само. Часы двигаем только для сервера героя: ход матча они не сдвигают
-			local realClock, later = os.clock, 0
-			os.clock = function()
-				return realClock() + later
-			end
+			-- лавка: купить можно вдали, вещь ждёт на базе; в списке один предмет, он покупается сам (правило ilias)
 			local cls, items = A:GetAttribute("HeroClass"), {}
 			for _, it in ipairs(require("Config").Goblin.items) do
 				if it.class == cls then
 					table.insert(items, it)
 				end
 			end
-			A:SetAttribute("Shards", 0)
+			local home = root.CFrame
 			root.CFrame = CFrame.new(0, root.Position.Y, 0)
-			check("предмет отмечен вдали от лавки", Heroes.wish(A, items[3].id) == nil and Heroes.wish(A, items[1].id) == nil
-				and A:GetAttribute("Wish") == items[3].id .. "," .. items[1].id)
-			check("чужой и неизвестный товар в список не берут", Heroes.wish(A, "horn") ~= nil)
-			A:SetAttribute("Shards", items[1].price)
-			hb:__fire(1)
-			later += 1
-			hb:__fire(1)
-			check("вдали от гоблина само не купилось", A:GetAttribute("Item_" .. items[1].id) == nil and A:GetAttribute("Shards") == items[1].price)
-			root.CFrame = CFrame.new(Heroes.goblinPosition(side) + Vector3.new(3, 2, 0))
-			later += 1
-			hb:__fire(1)
-			check("у гоблина куплено то, на что хватило", A:GetAttribute("Item_" .. items[1].id) == true and A:GetAttribute("Shards") == 0 and A:GetAttribute("Wish") == items[3].id)
-			A:SetAttribute("Shards", items[3].price)
-			later += 1
-			hb:__fire(1)
-			check("набралось на второй, список пуст", A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Wish") == nil)
-			check("купленное снова не отметить", Heroes.wish(A, items[1].id) ~= nil)
-			check("повторное нажатие снимает отметку", Heroes.wish(A, items[2].id) == nil and Heroes.wish(A, items[2].id) == nil and A:GetAttribute("Wish") == nil)
-			for i = 2, 6 do
-				if i ~= 3 then
-					Heroes.wish(A, items[i].id)
-				end
+			A:SetAttribute("Shards", 0)
+			hb:__fire(0.2)
+			check("без реликвий не купить", Heroes.buy(A, items[1].id) ~= nil)
+			check("в списке один предмет: новый заменил прежний", Heroes.wish(A, items[3].id) == nil and Heroes.wish(A, items[1].id) == nil
+				and A:GetAttribute("Wish") == items[1].id)
+			check("повторное нажатие снимает отметку", Heroes.wish(A, items[1].id) == nil and A:GetAttribute("Wish") == nil)
+			check("неизвестный товар в список не берут", Heroes.wish(A, "horn") ~= nil)
+			Heroes.wish(A, items[1].id)
+			hb:__fire(0.2)
+			check("реликвий мало: предмет остаётся в списке", A:GetAttribute("Wish") == items[1].id and A:GetAttribute("Stash") == nil)
+			A:SetAttribute("Shards", items[1].price + items[2].price + 1)
+			hb:__fire(0.2)
+			check("реликвий хватило: купилось само и лежит на базе", A:GetAttribute("Wish") == nil and A:GetAttribute("Stash") == items[1].id
+				and A:GetAttribute("Item_" .. items[1].id) == nil and A:GetAttribute("Shards") == items[2].price + 1)
+			check("вдали покупается и второй предмет, и зелье", Heroes.buy(A, items[2].id) == nil and Heroes.buy(A, "potion") == nil and A:GetAttribute("Shards") == 0)
+			A:SetAttribute("Shards", 99)
+			check("купленное на базе второй раз не продают", Heroes.buy(A, items[1].id) ~= nil)
+			local potions = A:GetAttribute("Potions") or 0
+			root.CFrame = home
+			hb:__fire(0.2)
+			check("пришёл на базу: всё на герое", A:GetAttribute("Stash") == nil and A:GetAttribute("Item_" .. items[1].id) == true
+				and A:GetAttribute("Item_" .. items[2].id) == true and A:GetAttribute("Potions") == potions + 1)
+			check("на базе вещь сразу на герое", Heroes.buy(A, items[3].id) == nil and A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Stash") == nil)
+			Heroes.buy(A, items[4].id)
+			check("больше четырёх вещей не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
+			for i = 1, 4 do
+				A:SetAttribute("Item_" .. items[i].id, nil)
 			end
-			check("в списке не больше вещей, чем свободных мест", #string.split(A:GetAttribute("Wish"), ",") == require("Config").Goblin.maxItems - 2)
+			A:SetAttribute("Potions", potions)
+			A:SetAttribute("Shards", 0)
 			Heroes.onDeposit = onDeposit
 			A:SetAttribute("AtBase", nil)
 			A:SetAttribute("Pocket", 0) -- выпавшую половину герой подобрал, проходя мимо
-			A:SetAttribute("Wish", nil)
-			A:SetAttribute("Item_" .. items[1].id, nil)
-			A:SetAttribute("Item_" .. items[3].id, nil)
 			Heroes.applyStats(A)
-			os.clock = realClock
 			root.CFrame = was
 		end
 		Skills.reset(A)
@@ -9969,8 +9969,8 @@ if SCENARIO == "ui" then
 			local shop = find("ShopUI", "Shop")
 			if shown(shop) then
 				local buy = find("ShopUI", "Row_potion"):FindFirstChild("Buy")
-				if not string.find(buy.Text, "В список") and not string.find(buy.Text, "Полно") then
-					bad("вдали от гоблина лавка предлагает купить: " .. buy.Text)
+				if not string.find(buy.Text, "%d") and not string.find(buy.Text, "Полно") then
+					bad("вдали от гоблина у зелья нет цены: " .. buy.Text)
 				end
 				b.Activated:__fire()
 			else
@@ -10956,15 +10956,21 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Pocket", 1)
 			step("grow", "camp2") -- золото на руках: в лавку не зовём
 			localPlayer:SetAttribute("Pocket", 0)
-			step("shop", "goblin")
-			if touch then -- отмеченное в лавке купилось само
-				localPlayer:SetAttribute("AtBase", true)
-				localPlayer:SetAttribute("Shards", 0)
-				localPlayer:SetAttribute("AtBase", nil)
-				localPlayer:SetAttribute("Shards", 1)
-			else
-				pressPrompt("GoblinShop")
+			step("grow", "camp2") -- на вещь ещё не хватает
+			localPlayer:SetAttribute("Shards", 3)
+			step("shop", false)
+			do
+				local ring, button = find("TutorialUI", "TutorialRing"), find("ShopRow", "OpenShop")
+				local bx, by, bw, bh = rect(button)
+				local at, size = button.AbsolutePosition, button.AbsoluteSize
+				button.AbsolutePosition, button.AbsoluteSize = Vector2.new(bx, by), Vector2.new(bw, bh) -- заглушка места не считает
+				rs.RenderStepped:__fire(1 / 30)
+				if not shown(ring) or math.abs(ring.Position.X.Offset + 6 - bx) > 1 or math.abs(ring.Size.X.Offset - 12 - bw) > 1 then
+					bad("урок, шаг shop: кнопка магазина не обведена")
+				end
+				button.AbsolutePosition, button.AbsoluteSize = at, size
 			end
+			localPlayer:SetAttribute("Shards", 0) -- купили, где бы герой ни был
 			step("grow", "camp2")
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
 			localPlayer:SetAttribute("Pocket", 1)
@@ -11907,6 +11913,7 @@ if SCENARIO == "ui" then
 						bad("лавка: покупает вся строка «" .. id .. "»")
 					end
 					finger(row.Buy, "лавка, купить " .. id, 44)
+					finger(row.Wish, "лавка, в список " .. id, 44)
 					for line in string.gmatch(row.Buy.Text, "[^\n]+") do
 						if utf8.len(line) * row.Buy.TextSize * 0.62 > 92 then
 							bad("лавка: не влезает «" .. line .. "»")
@@ -11930,34 +11937,47 @@ if SCENARIO == "ui" then
 				bad("лавка: при двух зельях на кнопке не «Полно»")
 			end
 			localPlayer:SetAttribute("Potions", 0)
-			-- список покупок: реликвий мало — кнопка отмечает, отмеченное снимается той же кнопкой, хватает — покупает
+			-- кнопка из двух частей: цена покупает, значок списка отмечает
 			local thing
 			for _, it in ipairs(Cfg.Goblin.items) do
 				thing = thing or it.class == (localPlayer:GetAttribute("HeroClass") or Cfg.HeroClasses.order[1]) and it or nil
 			end
-			local buy = list["Row_" .. thing.id].Buy
+			local row = list["Row_" .. thing.id]
 			reopen(0)
-			buy.MouseButton1Click:__fire()
-			if sent[#sent] ~= "wish:" .. thing.id or not string.find(buy.Text, "В список") then
-				bad("лавка: без реликвий предмет не отмечается в списке, на кнопке " .. buy.Text)
+			local n = #sent
+			row.Buy.MouseButton1Click:__fire()
+			if #sent ~= n then
+				bad("лавка: без реликвий цена что-то отправила: " .. sent[#sent])
+			end
+			row.Wish.MouseButton1Click:__fire()
+			if sent[#sent] ~= "wish:" .. thing.id then
+				bad("лавка: значок списка не отмечает предмет")
 			end
 			localPlayer:SetAttribute("Wish", thing.id)
-			finger(buy, "лавка, убрать из списка", 44)
-			if not string.find(buy.Text, "Убрать") then
-				bad("лавка: у отмеченного предмета нет «Убрать из списка»: " .. buy.Text)
-			end
-			local white = find("ShopRow", "RelicCount").TextColor3
-			localPlayer:SetAttribute("Shards", 99)
-			if find("ShopRow", "RelicCount").TextColor3 == white then
-				bad("реликвий хватает на список, а число не выделено")
-			end
-			if not string.find(buy.Text, "Купить") then
-				bad("лавка: у гоблина с реликвиями отмеченное нельзя купить сразу: " .. buy.Text)
-			end
-			if not compact and find("ShopRow", "Slot1"):FindFirstChild("ItemPicture").ImageTransparency < 0.5 then
-				bad("отмеченный предмет не виден бледным в слоте")
+			if shown(find("ShopRow", "ShopWord")) and find("ShopRow", "ShopWord").Text ~= "0 / " .. thing.price then
+				bad("кнопка магазина не показывает, сколько накоплено: " .. find("ShopRow", "ShopWord").Text)
 			end
 			localPlayer:SetAttribute("Wish", nil)
+			localPlayer:SetAttribute("Stash", thing.id)
+			local slot
+			for i = 1, Cfg.Goblin.maxItems do
+				local p = find("ShopRow", "Slot" .. i).ItemPicture
+				slot = slot or p.Visible and p.ImageTransparency > 0.2 and find("ShopRow", "Slot" .. i) or nil
+			end
+			if not slot or not shown(slot) then
+				bad("вещь, которая ждёт на базе, не видна серой")
+			else
+				inside(slot, "серая вещь")
+				for _, p in ipairs(hud or {}) do
+					if p[1].Parent ~= slot.Parent then
+						apart({ { slot, "серая вещь" }, p })
+					end
+				end
+			end
+			if not string.find(row.Buy.Text, "базе") then
+				bad("лавка: у купленного вдали не написано, что оно на базе: " .. row.Buy.Text)
+			end
+			localPlayer:SetAttribute("Stash", nil)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
 		end

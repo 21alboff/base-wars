@@ -29,8 +29,8 @@ M.FINISH_TIME = 9 -- столько секунд висит карточка «�
 M.EVENT_TIMEOUT = 30 -- подсказка-событие (кроме выбора бойца) сама уходит, если игрок не сделал действие
 
 -- Золото сдаётся само, как только герой вернулся на свою базу (решение ilias 27.12.2026): кнопки «В казну» нет.
--- target: на что указывает стрелка. Мир: "camp1" — свой лагерь 1 уровня, "treasury", "goblin", "cannon".
--- Экран телефона: "attack", "skillQ", "skillW", "choice", "stick".
+-- target: на что указывает стрелка. Мир: "camp1" — свой лагерь 1 уровня, "treasury", "cannon".
+-- Экран телефона: "attack", "shop", "skillQ", "skillW", "choice", "stick".
 M.STEPS = {
 	intro = {
 		title = "Как победить",
@@ -139,13 +139,13 @@ M.STEPS = {
 		touchTarget = "skillW",
 	},
 	shop = {
-		title = "Лавка гоблина",
-		pc = "У вас есть реликвии. Гоблин у алтаря меняет их на зелья и вещи: подойдите и нажмите E. "
-			.. "Можно отметить вещи в лавке заранее: у гоблина они купятся сами.",
-		pad = "У вас есть реликвии. Гоблин у алтаря меняет их на зелья и вещи: подойдите к нему. "
-			.. "Можно отметить вещи в лавке заранее: у гоблина они купятся сами.",
-		touch = "Есть реликвии! Отметьте вещи в лавке: у гоблина они купятся сами.",
-		target = "goblin",
+		-- покупают из любого места, купленное вдали лежит на базе (решение ilias 27.12.2026)
+		title = "Магазин",
+		pc = "Реликвий хватает на вещь. Откройте магазин под картой или клавишей B и купите её. Купленное вдали ждёт на базе.",
+		pad = "Реликвий хватает на вещь. Откройте магазин под картой и купите её. Купленное вдали ждёт на базе.",
+		touch = "Реликвий хватает: купите вещь в магазине. Она будет ждать на базе.",
+		touchTarget = "shop",
+		pcTarget = "shop",
 	},
 	finish = {
 		-- учебный бой идёт до падения Цитадели, ещё 5–15 минут: без этих слов кажется, что урок завис (отчёт dot 163).
@@ -341,7 +341,7 @@ end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
 --   pocket (золото в кармане), paying (только что сдал, сервер ещё не ответил), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись),
---   strong (есть живой лагерь по силам), cannon (false — свободной целой пушки нет), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   strong (есть живой лагерь по силам), cannon (false — свободной целой пушки нет), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, shopPrice (самая дешёвая вещь), skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -352,7 +352,7 @@ function M.triggered(id, snap)
 	elseif id == "skillF" then
 		return (snap.level or 1) >= (snap.skillWLevel or 3)
 	elseif id == "shop" then
-		return (snap.shards or 0) >= 1
+		return (snap.shards or 0) >= (snap.shopPrice or 1)
 	end
 	return false
 end
@@ -425,8 +425,6 @@ function M.place(config, side, name, lane, laneZ, slot)
 		end
 	elseif name == "treasury" then
 		return altarX, config.Army.treasuryOffset
-	elseif name == "goblin" then
-		return altarX, config.Goblin.offset
 	elseif name == "cannon" and lane and laneZ then
 		-- Пушка стоит на внешней башне, кнопка «Сесть за пушку» — у двери позади башни (Server.LaneDefense).
 		-- Башен на линии две, по обе стороны дороги: slot 1 — со стороны меньшего Z, 2 — большего.
