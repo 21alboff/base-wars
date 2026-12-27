@@ -555,8 +555,11 @@ Config.Creeps = {
 	-- Тот же расчёт в BotBrain.campScale (время зачистки у ботов).
 	scale = { fromTurn = 2, hp = 0.15, dmg = 0.07, maxTurn = 12, teamHp = 0.7, teamDmg = 0.15 },
 	hazardGrowthMax = 1.25,
+	-- earlyXp — опыт кэмпа вместо xp на ходах 1..earlyTurns (решение ilias 27.12.2026): волки и кабаны быстрее
+	-- поднимают новичка до голема, раньше он ходы 2–4 ждал без дела (отчёт dot 389). Считает HeroLevels.campXp
+	earlyTurns = 2,
 	levels = {
-		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
+		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, earlyXp = 100, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
 		-- hazards — опасности кэмпа (Server/Heroes/Creeps, hazardTick), работают, пока кэмп в бою:
 		--   void  — под героями лужи тьмы: метка windup с, потом life с бьёт damage раз в tick с, кто стоит внутри
 		--   orbs  — count огненных сфер кружат вокруг центра (speed рад/с) и ходят между inner и orbit
@@ -566,7 +569,7 @@ Config.Creeps = {
 		--   grace — столько лужа уже видна, но ещё не жжёт; warn — столько сферы бледные и безвредные
 		-- Урон опасностей растёт с dmgMult кэмпа, а рост с ходами ограничен hazardGrowthMax. Числа такие, что
 		-- пара ошибок убивает и на своём уровне, но один удар с полного здоровья — нет.
-		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 },
+		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, earlyXp = 130, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 },
 			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.7, grace = 0.25, life = 5, damage = 9, tick = 0.6 } } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1.1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 },
 			hazards = { orbs = { count = 2, size = 4.5, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
