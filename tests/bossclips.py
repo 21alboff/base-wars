@@ -40,7 +40,12 @@ __M.SoundBank = function() return { at = function(name) SOUNDS[name] = (SOUNDS[n
 local POPPED, STOMPS, BONES = {}, 0, {}
 __M.HitPunch = function() return { bend = function() return nil end, pop = function(m) POPPED[m] = true end } end
 __M.CreepShow = function() return { stomp = function(p) assert(p.X == p.X) STOMPS += 1 end } end
-__M.TrialBosses = function() return { TAG = "TrialCreep", bones = function() return BONES end } end"""]
+__M.TrialBosses = function() return { TAG = "TrialCreep", bones = function(_, _, _, names, some)
+	for n in pairs(names or {}) do
+		if not BONES[n] then return some and table.clone(BONES) or nil end
+	end
+	return table.clone(BONES)
+end } end"""]
 trial = read("src/shared/TrialBosses.lua")
 src += ["__M.Bosses = function()\n%s\nend" % trial, "__M.BossActs = function()\n%s\nend" % re.sub(r'require\(game:GetService.*?"TrialBosses"\)\)', '__req("Bosses")', read("src/client/BossActs.lua"))]
 life = re.sub(r'require\(ReplicatedStorage.*?"TrialBosses"\)\)', '__req("TrialBosses")', fix(read("src/client/BossLife.client.lua")))
