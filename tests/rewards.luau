@@ -187,6 +187,16 @@ do
 	g = MatchRewards.goals(d, MONDAY + 7 * DAY)
 	check(g.firstToday and g.weekIn == 3, "новая неделя начинается заново")
 	d = Schema.migrate(nil)
+	local function first(matches, seals)
+		d.stats.matches, d.currencies.seals = matches, seals
+		return string.match(MatchRewards.goalText(d, MONDAY), "^[^\n]+")
+	end
+	check(first(0, 0) == "За следующий матч: Нашивка новичка.", "новичку — бесплатная нашивка: " .. first(0, 0))
+	check(first(0, 140) == "Можно взять в «Коллекции»: Знамя своей расы.", "хватает печатей — важнее то, что можно взять сейчас")
+	d.unlocks.badges.rookie, d.rewards.track.badge_rookie = true, true
+	check(first(1, 100) == "До награды 40 печатей: Знамя своей расы.", "до бесплатной два матча — цель за печати: " .. first(1, 100))
+	check(first(2, 100) == "За следующий матч: Жест «Приветствие».", "третий матч — жест: " .. first(2, 100))
+	d.stats.matches = 1
 	d.currencies.seals = 250
 	check(string.find(MatchRewards.goalText(d, MONDAY), "^Можно взять в «Коллекции»: Знамя своей расы%.\nСегодня"), "первой строкой — что можно взять")
 	for _, c in ipairs({ { 130, "10 печатей" }, { 138, "2 печати" }, { 139, "1 печать" }, { 129, "11 печатей" }, { 119, "21 печать" } }) do

@@ -311,8 +311,10 @@ end
 function MatchRewards.goalText(data, now)
 	local g = MatchRewards.goals(data, now)
 	local text = ""
-	local item = MatchRewards.nextPaid(data)
-	if item then
+	local item, free = MatchRewards.nextPaid(data), MatchRewards.nextFree(data)
+	if free and free.atMatch - data.stats.matches <= 1 and not MatchRewards.canClaim(data) then
+		text = ("За следующий матч: %s.\n"):format(free.name) -- бесплатная ближе, чем накопить печати (отчёт dot 358)
+	elseif item then
 		local lack = item.price - (data.currencies.seals or 0)
 		text = lack <= 0 and ("Можно взять в «Коллекции»: %s.\n"):format(item.name)
 			or ("До награды %d %s: %s.\n"):format(lack, plural(lack, "печать", "печати", "печатей"), item.name)
