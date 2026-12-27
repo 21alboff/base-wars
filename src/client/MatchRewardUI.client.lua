@@ -224,7 +224,7 @@ local function render()
 	end
 	local s = out.summary or {}
 	local words = { win = "Победа!", lose = "Поражение", draw = "Ничья" }
-	title.Text = string.format("%s  +%d %s", words[out.result] or "Матч окончен", out.seals or 0, plural(out.seals or 0))
+	title.Text = string.format("%s  +%d %s", out.drawText or words[out.result] or "Матч окончен", out.seals or 0, plural(out.seals or 0))
 	local y = 42
 	local m = type(out.match) == "table" and out.match or nil
 	strip.Visible = m ~= nil
