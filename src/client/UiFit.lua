@@ -134,6 +134,7 @@ end
 -- Полоса обучения стоит под плашкой с числами, рядом с мини-картой.
 -- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
 UiFit.PHONE_MAP_W = 138
+UiFit.SHOP_ROW_H = 44 -- ряд под мини-картой: магазин и реликвии (UiFit.miniMap)
 function UiFit.phoneTop(gui)
 	local a = areaOf(gui)
 	local mapW = UiFit.PHONE_MAP_W
@@ -141,7 +142,7 @@ function UiFit.phoneTop(gui)
 	local armyX, armyScale = 8 + mapW + 6, 0.7
 	local armyW, armyH = 300 * armyScale, 96 * armyScale
 	-- поле боя открыто (просьба ilias: строка во весь экран мешала): у карты маленькая плашка с иконками —
-	-- время, золото в кармане, казна; сила армий — тонкая черта под картой; всё остальное по касанию
+	-- время, золото в кармане, казна; всё остальное по касанию
 	local headerX = armyX
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
 	-- под плашкой с числами слева направо: значок пассивного умения и полоса урока или напоминания про казну
@@ -150,13 +151,17 @@ function UiFit.phoneTop(gui)
 	-- полоса урока: справа от мини-карты под плашкой с числами, карта и числа остаются видны (снимок из Studio);
 	-- на самом узком экране места рядом нет, тогда под картой
 	local cardX = buff.x + buff.size + 6
-	-- очки трёх шкал армии, наши и врага (ArmyScore): строка под картой и полосой силы
-	local scores = { x = 8, y = 6 + mapH + 2 + 8 + 3, w = mapW, h = 22 }
+	-- под картой ряд магазина и реликвий (ShopUI), под ним очки трёх шкал армии, наши и врага (ArmyScore):
+	-- их не нажимают, поэтому они ближе к джойстику
+	local shop = { x = 8, y = 6 + mapH + 5, w = mapW, h = UiFit.SHOP_ROW_H }
+	local scores = { x = 8, y = shop.y + shop.h + 5, w = mapW, h = 22 }
 	local card = { x = cardX, y = buff.y, w = math.min(300, skillLeft - cardX - 8) }
 	if card.w < 200 then
-		-- очки тогда на освободившемся месте справа от карты: иначе полоса урока спустится к герою
+		-- очки тогда на освободившемся месте справа от карты, иначе полоса урока спустится к герою, а магазин
+		-- (кнопка без надписи) — в правом верхнем углу над «Зельем» и «В казну»
 		scores.x, scores.y, scores.w = cardX, buff.y + 5, math.clamp(card.w, 120, mapW)
-		card = { x = 8, y = 6 + mapH + 2 + 8 + 4, w = math.clamp(skillLeft - 16, 180, 300) }
+		shop = { x = a.X - 8 - 100, y = 6, w = 100, h = UiFit.SHOP_ROW_H }
+		card = { x = 8, y = 6 + mapH + 6, w = math.clamp(skillLeft - 16, 180, 300) }
 	end
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
@@ -167,12 +172,52 @@ function UiFit.phoneTop(gui)
 		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
 		buff = buff,
-		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
+		shop = shop,
 		scores = scores,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		notice = { w = math.min(440, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки, до двух строк
 		card = card,
 	}
+end
+
+-- Мини-карта, под ней ряд магазина с числом реликвий и ряд слотов для вещей гоблина (просьба ilias): одно место
+-- на все устройства. gunner — игрок у пушки: на узком планшете надпись пушки (360 по центру) дошла бы до карты,
+-- карта встаёт под «Встать». Возвращает прямоугольники { x, y, w, h } в пикселях от левого верхнего угла;
+-- у телефона слотов нет (третий ответ nil): под картой зона джойстика, вещи видны в самой лавке.
+function UiFit.miniMap(gui, gunner)
+	local a = areaOf(gui)
+	local rowH, gap = UiFit.SHOP_ROW_H, 6
+	if UiFit.compact(gui) then
+		local top = UiFit.phoneTop(gui)
+		return top.minimap, top.shop, nil
+	end
+	local w = UiFit.isTouch() and 240 or 300
+	local map = { x = a.X - 10 - w, w = w, h = math.floor(w / 1.91 + 0.5) }
+	map.y = a.Y - 10 - 2 * (rowH + gap) - map.h
+	if UiFit.isTouch() then
+		map.x, map.y = 8, gunner and a.X / 2 - 180 < 8 + 240 + 8 and 208 or 120
+	end
+	local shop = { x = map.x, y = map.y + map.h + gap, w = w, h = rowH }
+	return map, shop, { x = map.x, y = shop.y + rowH + gap, w = w, h = rowH }
+end
+
+-- Рог и зелье на компьютере: справа от трёх способностей (SkillsUI: иконки 62 с шагом 102 по центру экрана), в одном
+-- ряду с ними (просьба ilias). index — 1 ближний к способностям, 2 следующий. Справа стоит мини-карта шириной 300:
+-- на узком окне иконки меньше и вплотную, а кому не хватило места, тот встаёт над полосой здоровья.
+-- Возвращает место и размер круглой иконки.
+UiFit.SKILLS_RIGHT = 102 + 31 -- правый край последней способности от середины экрана; меняется вместе с рядом в SkillsUI
+function UiFit.besideSkills(gui, index)
+	local room = areaOf(gui).X / 2 - 10 - 300 - 8 -- правый край ряда от середины экрана
+	local first = UiFit.SKILLS_RIGHT
+	for _, try in ipairs({ { 62, 40 }, { 62, 12 }, { 52, 6 } }) do
+		local size, gap = try[1], try[2]
+		local step = size + math.max(gap - 28, 8)
+		local x = first + gap + (index - 1) * step
+		if x + size <= room and (index > 1 or gap < 40 or first + gap + step + size <= room) then
+			return UDim2.new(0.5, x, 1, -102 + (62 - size) / 2), size
+		end
+	end
+	return UDim2.new(0.5, 94 - (index - 1) * 64, 1, -248), 56
 end
 
 -- Телефон или компьютер — одно решение на все окна. Сенсорный экран считается телефоном, даже если
@@ -336,13 +381,13 @@ function UiFit.bannerPlace(gui, big, skillsLeft)
 		local w, h = math.min(big and 560 or 360, math.max(a.X - 640, 240)), big and 96 or 44
 		return a.X / 2, math.max(math.floor(a.Y * (big and 0.3 or 0.2) - h / 2), under + 4), w, h, math.min(big and 1.8 or 1.3, a.X / w)
 	end
-	local strip, scores = UiFit.phoneTop(gui).strip, UiFit.phoneTop(gui).scores
+	local scores = UiFit.phoneTop(gui).scores
 	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
 	local col = UiFit.skillColumn(gui)
 	local right = (skillsLeft or a.X + col.right - col.side) - 10
 	local w, h = math.min(big and 320 or 240, right - 4), big and 52 or 28
 	local x = math.min(a.X / 2, right - w / 2)
-	return x, math.max(under, math.max(strip.y + strip.h, scores.y + scores.h) + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
+	return x, math.max(under, scores.y + scores.h + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
 end
 
 function UiFit.scaleTo(frame, value)

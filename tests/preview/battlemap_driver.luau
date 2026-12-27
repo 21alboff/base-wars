@@ -97,7 +97,7 @@ do
 	end
 	if BIG then
 		for _, o in ipairs(all) do
-			if o.Name == "PowerStrip" then
+			if o.ClassName == "TextButton" and o.Parent and o.Parent.Name == "MiniMap" then
 				o.Activated:Fire()
 			end
 		end

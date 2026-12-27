@@ -133,11 +133,7 @@ local healthText = make("TextLabel", {
 }, healthFrame)
 make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, healthText)
 
--- Иконка полосы на её левом краю: чуть выше полосы, края выступают
-local function barIcon(frame, key, size)
-	return Theme.picture(frame, "BarIcon", key, size, UDim2.new(0, 0, 0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
-end
-barIcon(healthFrame, "heart", 28)
+-- Значков сердца и капли у полос нет: ilias попросил убрать (27.12.2026)
 -- деления полосы здоровья: десять клеток, как на выбранном макете (только на сенсорном экране)
 local healthCells = {}
 for i = 1, 9 do
@@ -241,8 +237,6 @@ local manaText = make("TextLabel", {
 	TextStrokeTransparency = 0.5,
 	Text = "",
 }, manaFrame)
-
-local manaIcon = barIcon(manaFrame, "mana", 24)
 
 local function manaNow()
 	local class = player:GetAttribute("HeroClass")
@@ -1426,7 +1420,6 @@ UiFit.onResize(gui, function()
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end
 	iconMode = touch
-	manaIcon.Size = touch and UDim2.fromOffset(20, 20) or UDim2.fromOffset(24, 24) -- полоса телефона тонкая
 	for _, cell in ipairs(healthCells) do
 		cell.Visible = touch
 	end
