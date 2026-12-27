@@ -865,21 +865,32 @@ local function refill(player, slot)
 end
 
 ------------------------------------------------------------------
--- Мана: запас растёт с уровнем героя, у мага больше; копится сама. Атрибуты Mana и MaxMana видит интерфейс.
+-- Чем герой платит за способности: у мага мана (копится сама), у Повелителя мёртвых души павших врагов,
+-- у Лиходея ничем (HeroLevels.resource). Запас любого вида лежит в атрибутах Mana и MaxMana, их видит интерфейс.
 ------------------------------------------------------------------
 local MANA = Config.Hero.mana
+local SOULS = Config.Hero.souls
 
 function Skills.maxMana(player)
-	local mult = MANA.classMult[classOf(player)] or 1
-	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5) + ups(player).mana -- карточки «колодца»
+	return Levels.maxResource(classOf(player), levelOf(player), ups(player)) -- карточки «колодца» и «источника»
 end
 
 function Skills.mana(player)
-	return player:GetAttribute("Mana") or Skills.maxMana(player)
+	local start = Levels.resource(classOf(player)) == "souls" and SOULS.start or math.huge
+	return player:GetAttribute("Mana") or math.min(start, Skills.maxMana(player))
 end
 
-local function manaCost(sk, slot)
-	return sk.mana or MANA.cost[slot] or 0
+-- Враг погиб в точке position: его душу получает каждый живой Повелитель мёртвых рядом.
+-- side — сторона павшего солдата (свои души не отдают); nil — зверь
+function Skills.soulFrom(position, side)
+	for _, player in ipairs(Players:GetPlayers()) do
+		if Levels.resource(classOf(player)) == "souls" and (side == nil or (player:GetAttribute("MatchSide") or side) ~= side) then
+			local _, _, root = charParts(player)
+			if root and flat(root.Position - position).Magnitude <= SOULS.radius then
+				player:SetAttribute("Mana", math.min(Skills.maxMana(player), Skills.mana(player) + 1))
+			end
+		end
+	end
 end
 
 local function manaTick(step)
@@ -889,14 +900,22 @@ local function manaTick(step)
 			player:SetAttribute("MaxMana", max)
 		end
 		local mana = Skills.mana(player)
-		if mana < max then
+		if mana > max then
+			player:SetAttribute("Mana", max)
+		elseif Levels.resource(classOf(player)) == "souls" then
+			-- первые души приходят сами, остальные только от павших
+			local s = stOf(player)
+			s.soulWait = mana < SOULS.start and (s.soulWait or 0) + step or 0
+			if s.soulWait >= SOULS.every then
+				s.soulWait = 0
+				player:SetAttribute("Mana", mana + 1)
+			end
+		elseif mana < max then
 			local mult = MANA.classMult[classOf(player)] or 1
 			local s = state[player]
 			local calm = not s or now() - (s.lastCast or -math.huge) >= MANA.calmAfter
 			local rate = calm and MANA.calmRegen or MANA.regen
 			player:SetAttribute("Mana", math.min(max, mana + rate * mult * step))
-		elseif mana > max then
-			player:SetAttribute("Mana", max)
 		end
 	end
 end
@@ -931,10 +950,10 @@ function Skills.use(player, slot, aim)
 	if not sk or not Cast[cls][slot] then
 		return
 	end
-	local cost = manaCost(sk, slot)
+	local cost = Levels.skillCost(cls, slot)
 	if Skills.mana(player) < cost then
 		if deps.notify then
-			deps.notify(player, root.Position + Vector3.new(0, 3, 0), string.format("мало маны: нужно %d", cost))
+			deps.notify(player, root.Position + Vector3.new(0, 3, 0), string.format("мало %s: нужно %d", Levels.resource(cls) == "souls" and "душ" or "маны", cost))
 		end
 		return
 	end
@@ -962,7 +981,9 @@ function Skills.use(player, slot, aim)
 		end
 	end
 	if ok then
-		player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
+		if cost > 0 then
+			player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
+		end
 		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
 			if it.castHaste then
@@ -1046,6 +1067,7 @@ end
 
 -- Существо убито: сброс рывка, прыжок метки, «Армия павших»
 function Skills.onCreepKilled(killer, model, position)
+	Skills.soulFrom(position, nil)
 	table.insert(recentDeaths, { pos = position, time = now() })
 	while #recentDeaths > 30 do
 		table.remove(recentDeaths, 1)
@@ -1115,7 +1137,7 @@ function Skills.reset(player, keepFirst)
 	end
 	player:SetAttribute("Upgrades", nil)
 	player:SetAttribute("Cards", nil)
-	player:SetAttribute("Mana", nil) -- полный запас
+	player:SetAttribute("Mana", nil) -- запас как в начале
 	player:SetAttribute("HasteUntil", nil)
 	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)

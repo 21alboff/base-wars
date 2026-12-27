@@ -59,6 +59,42 @@ function HeroLevels.new(Config)
 		return M.sword(level).kind .. " " .. (HC[class] and HC[class].weaponWord or "меч")
 	end
 
+	-- Чем класс платит за способности: "mana", "souls" или nil (Лиходей: только перезарядка)
+	function M.resource(class)
+		return HC[class] and HC[class].resource
+	end
+
+	-- Полный запас на уровне героя; bonus — прибавка карточек (HeroUpgrades.totals)
+	function M.maxResource(class, level, bonus)
+		local kind = M.resource(class)
+		if kind == "mana" then
+			local mana = Config.Hero.mana
+			return math.floor((mana.base + mana.perLevel * (level - 1)) * (mana.classMult[class] or 1) + 0.5) + (bonus and bonus.mana or 0)
+		elseif kind == "souls" then
+			return Config.Hero.souls.max + (bonus and bonus.souls or 0)
+		end
+		return 0
+	end
+
+	-- Цена способности slot ("Q" или "W")
+	function M.skillCost(class, slot)
+		local kind = M.resource(class)
+		return kind and Config.Hero[kind].cost[slot] or 0
+	end
+
+	-- «30 маны», «1 душа», «2 души», «5 душ»; у Лиходея nil
+	function M.costText(class, slot)
+		local kind, n = M.resource(class), M.skillCost(class, slot)
+		if not kind or n == 0 then
+			return nil
+		elseif kind == "mana" then
+			return n .. " маны"
+		end
+		local tail, tens = n % 10, n % 100
+		local many = tail == 0 or tail > 4 or (tens > 10 and tens < 15)
+		return n .. (many and " душ" or tail == 1 and " душа" or " души")
+	end
+
 	-- Ранг навыка slot ("Q","W","E","R") на уровне героя: 0 — ещё закрыт
 	function M.rank(slot, level)
 		local r = 0

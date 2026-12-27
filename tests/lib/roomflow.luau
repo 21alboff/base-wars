@@ -1274,7 +1274,8 @@ SCENARIOS["способности не достают с крыши"] = function
 	local function hurt(class, slot, variant, up, ahead)
 		a:SetAttribute("HeroClass", class)
 		a:SetAttribute("Skill_" .. slot, variant)
-		a:SetAttribute("Mana", 500)
+		a:SetAttribute("Mana", nil)
+		a:SetAttribute("CD_" .. slot, nil)
 		local hum = a.Character:FindFirstChildOfClass("Humanoid")
 		hum.MaxHealth, hum.Health = 1e6, 1e6 -- стая кусается, а проверяем не её
 		c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
@@ -1295,7 +1296,7 @@ SCENARIOS["способности не достают с крыши"] = function
 				hits += 1
 			end
 		end
-		check(class .. " " .. slot .. " " .. variant .. " применилась", a:GetAttribute("Mana") < 500)
+		check(class .. " " .. slot .. " " .. variant .. " применилась", a:GetAttribute("CD_" .. slot) ~= nil or class == "necro" and up > 25) -- нити без цели нет
 		advance(60) -- перезарядка, мана, конец длительных умений
 		return hits
 	end
@@ -1350,14 +1351,13 @@ SCENARIOS["скелеты погибшего хозяина не бьют скв
 	a:SetAttribute("HeroLevel", 10)
 	a:SetAttribute("HeroClass", "necro")
 	a:SetAttribute("Skill_W", "A")
-	a:SetAttribute("Mana", 500)
 	local hum = a.Character:FindFirstChildOfClass("Humanoid")
 	hum.MaxHealth, hum.Health = 1e6, 1e6
 	a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, 0, 3), at)
 	for _, f in ipairs(remotes.Parent:FindFirstChild("HeroRemotes").Skill.OnServerEvent.handlers) do
 		task.spawn(f, a, "use", "W", at)
 	end
-	check("скелеты встали", a:GetAttribute("Mana") < 500)
+	check("скелеты встали", a:GetAttribute("CD_W") ~= nil)
 	local Damage, hits = Creeps.damage, 0
 	Creeps.damage = function(model, amount, player, dir, knock, sprint, opts)
 		if model == wolf and opts and opts.taunt then
@@ -1460,6 +1460,61 @@ SCENARIOS["вещи гоблина: плащ ветра и кинжал тене
 	hit(soldier, false)
 	check("оба удара по солдату прошли", #taken == 2)
 	check("первый удар по солдату двойной", #taken == 2 and math.abs(taken[1] / taken[2] - 2) < 0.01)
+end
+
+SCENARIOS["чем платит каждый класс"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Skills, Levels = require("Skills"), require("HeroLevels").new(Config)
+	local function tick(seconds)
+		for _ = 1, seconds * 10 do
+			advance(0.1)
+			fire(game:GetService("RunService").Heartbeat, 0.1)
+		end
+	end
+	local function use(slot)
+		a:SetAttribute("CD_" .. slot, nil)
+		Skills.use(a, slot, a.Character.PrimaryPart.Position + Vector3.new(0, 0, -5))
+		return a:GetAttribute("CD_" .. slot) ~= nil
+	end
+	local function become(class)
+		a:SetAttribute("HeroClass", class)
+		Skills.reset(a)
+		a:SetAttribute("HeroLevel", 10)
+		tick(1)
+	end
+	a.Character:FindFirstChildOfClass("Humanoid").MaxHealth = 1e6
+	a.Character:FindFirstChildOfClass("Humanoid").Health = 1e6
+	local here = a.Character.PrimaryPart.Position
+	become("necro")
+	check("в начале три души из десяти", Skills.mana(a) == 3 and a:GetAttribute("MaxMana") == 10)
+	check("стена стоит одну душу", use("Q") and Skills.mana(a) == 2)
+	check("скелеты стоят две души", use("W") and Skills.mana(a) == 0)
+	tick(50)
+	check("сами копятся только три души", Skills.mana(a) == 3)
+	Skills.soulFrom(here + Vector3.new(20, 0, 0), nil)
+	check("душа зверя рядом", Skills.mana(a) == 4)
+	Skills.soulFrom(here + Vector3.new(40, 0, 0), nil)
+	check("далёкая душа не считается", Skills.mana(a) == 4)
+	a:SetAttribute("MatchSide", 1)
+	Skills.soulFrom(here, 1)
+	check("свой солдат души не даёт", Skills.mana(a) == 4)
+	Skills.soulFrom(here, 2)
+	check("вражеский солдат даёт душу", Skills.mana(a) == 5)
+	for _ = 1, 20 do
+		Skills.soulFrom(here, 2)
+	end
+	check("больше десяти душ не бывает", Skills.mana(a) == 10)
+	a:SetAttribute("MatchSide", nil)
+	become("rogue")
+	check("у Лиходея запаса нет", a:GetAttribute("MaxMana") == 0 and Levels.skillCost("rogue", "Q") == 0)
+	a:SetAttribute("Skill_Q", "B") -- рывку на стенде нет пола
+	check("Лиходей применяет способности без маны", use("Q") and use("W"))
+	Skills.soulFrom(here, nil)
+	check("Лиходею души не идут", (a:GetAttribute("Mana") or 0) == 0)
+	become("mage")
+	check("у мага мана прежняя", a:GetAttribute("MaxMana") == 247)
 end
 
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()

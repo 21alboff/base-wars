@@ -1172,6 +1172,10 @@ local function playMatch(m)
 	m.waveIndex = 0
 	m.onSpawn = onSpawn
 	m.onKill = function(e)
+		if e.kind ~= "building" and e.part then
+			local x, z = Sim.viewPoint(e)
+			Heroes.soulFrom(Vector3.new(x, 0, z), e.side) -- душа солдата — Повелителю мёртвых рядом
+		end
 		onKill(e)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
