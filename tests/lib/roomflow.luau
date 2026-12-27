@@ -1098,6 +1098,7 @@ SCENARIOS["«Выйти из матча» после падения Цитаде
 	check("вышедший видит победу", seen.message == "Победа!")
 	check("и слышит: в сообщении итог и номер матча", seen.result == "win" and seen.matchId == match.id)
 	check("и карточку наград", cards[a] == 1)
+	check("бота на решённый матч не зовут", not BotHero.has(1, 1) and not string.find(match.messages[2], "бот", 1, true))
 	check("в лобби не увезли раньше, чем он прочитал", movesOf(a) == 0)
 	advance(10)
 	check("потом увезли один раз", movesOf(a) == 1)

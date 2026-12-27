@@ -2095,13 +2095,13 @@ local function dropFromMatch(m, player, stillOnline)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true
-	elseif m.messages then
+	elseif m.messages and not decided then -- матч решён, идёт празднование: замена уже ни к чему (проверка dot на 68b84ee)
 		if #teamOf(m, side) > 0 then
 			m.messages[side] = "Напарник вышел из матча. Его место занял бот."
 		else
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
-		if m.built and m.phase ~= "ended" then -- до постройки боты встанут сами
+		if m.built then -- до постройки боты встанут сами
 			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)
