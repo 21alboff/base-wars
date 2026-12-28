@@ -8025,6 +8025,42 @@ if SCENARIO == "ui" then
 			front.Enabled, back.Enabled = false, false
 		end
 
+		-- На Арене SkillsUI спрятан целиком (HomeBaseRules.LobbyGuis), а здоровье героя видно (Studio, b3c5d36)
+		do
+			local LP = localPlayer
+			local bar = find("SkillsUI", "Health")
+			local host = LP.PlayerGui:FindFirstChild("HeroHealth")
+			LP:SetAttribute("InTrials", true)
+			local away = require("HomeBaseRules").LobbyGuis
+			local alive = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid") ~= nil -- на первом экране герой ещё не появился
+			if bar.Parent ~= host or not host.Enabled or alive and not shown(bar) or table.find(away, host.Name) then
+				bad("Арена: здоровья героя не видно")
+			end
+			inside(bar, "здоровье на Арене")
+			if not require("UiFit").isTouch() then
+				local x, y, w, h = rect(bar)
+				if math.abs(x + (w + 46) / 2 - W / 2) > 1 or y + h > H - 90 then
+					bad(string.format("Арена: здоровье не по центру над подсказкой (%d,%d)", x, y))
+				end
+			end
+			for _, a in ipairs({ { "BossIntro", true }, { "TrialBusy", "pad" } }) do
+				LP:SetAttribute(a[1], a[2])
+				if host.Enabled then
+					bad("Арена: здоровье поверх, " .. a[1])
+				end
+				LP:SetAttribute(a[1], nil)
+			end
+			LP:SetAttribute("MatchSide", 1)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: в матче здоровье не вернулось на панель героя")
+			end
+			LP:SetAttribute("MatchSide", nil)
+			LP:SetAttribute("InTrials", nil)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: после выхода здоровье осталось")
+			end
+		end
+
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
 		-- лавка торговца открыта, игрок дошёл до круга: окна закрываются и не лежат поверх выбора замка
 		for _, name in ipairs({ "Collection", "Stats", "LobbyShop" }) do
