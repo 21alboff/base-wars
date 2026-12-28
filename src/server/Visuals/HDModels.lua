@@ -19,6 +19,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Parent.Kit)
 local Solids = require(script.Parent:WaitForChild("Solids"))
+local KeepWalls = require(script.Parent:WaitForChild("KeepWalls"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Grounding = require(Shared:WaitForChild("Grounding"))
 local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
@@ -271,7 +272,9 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 			lo, hi = lo - dy, hi - dy
 		end
 		HDModels.room(model, ro, interior, m, parts, lo, hi)
-		if not roof then
+		if roof then
+			KeepWalls.add(model, string.match(template.Name, "^(%a+)_Citadel"), origin * CFrame.new((lo.X + hi.X) / 2, 0, (lo.Z + hi.Z) / 2))
+		else
 			Solids.add(model, template.Name, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi.Y - lo.Y)
 		end
 	else
