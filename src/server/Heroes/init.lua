@@ -314,6 +314,7 @@ end
 
 -- Земля под точкой (Ground.floor не видит ботов, бойцов, существ и сами алтари)
 local groundY = require(script.Parent:WaitForChild("Ground")).floor
+local ViewBlock = require(script.Parent:WaitForChild("Visuals"):WaitForChild("ViewBlock"))
 
 -- HD-модель вместо старой из деталей (алтарь расы, казна с монетами): старые детали остаются невидимыми,
 -- на них держатся столкновения, PrimaryPart, подписи и места, к которым привязаны другие скрипты.
@@ -421,6 +422,8 @@ local function buildAltar(side)
 			pillar.CFrame = CFrame.new(x - f * top[3], y + 2, z)
 		end
 	end
+	-- камера может оказаться и за алтарём (её поворот игрок выбирает сам): тогда он прозрачен, как постройки у лагерей
+	ViewBlock.mark(model, CFrame.new(x, y, z))
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
 	Heroes.buildGoblin(side)
@@ -552,7 +555,18 @@ function Heroes.buildGoblin(side)
 	model.PrimaryPart = counter
 	-- пустая лавка-навес из облака вместо прилавка из деталей; гоблин из деталей стоит внутри за её прилавком
 	-- (Counter остаётся невидимым: на нём кнопка «Лавка» и оси движений GoblinLife)
-	dressHD(model, "Shop_Goblin_Empty", cf, { 7.7, 7, 7.7 }, { Counter = true, Cloth = true })
+	if dressHD(model, "Shop_Goblin_Empty", cf, { 7.7, 7, 7.7 }, { Counter = true, Cloth = true }) then
+		-- прилавок навеса ниже и глубже, чем у лавки из деталей: её товар висел над ним кубами (Studio, 552366b).
+		-- Вместо него две склянки на досках прилавка (верх 2.0); модели реликвии в игре нет
+		model.Relic:Destroy()
+		model.Potion:Destroy()
+		for _, b in ipairs({ { 1.9, 1.1, -14 }, { 1.05, 0.8, 20 } }) do -- x, рост, поворот
+			local flask = HDModels.fitNamed("Reward_Elixir", cf * CFrame.new(b[1], 2.02, -1.7) * CFrame.Angles(0, math.rad(b[3]), 0), { 2, b[2], 2 }, model)
+			if flask then
+				flask.Name = "Flask"
+			end
+		end
+	end
 	-- HD-продавец со скелетом (Goblin_Merchant, tools/hdcloud/goblin-rig.json) вместо гоблина из деталей:
 	-- стоит за прилавком лицом к покупателю, руки, голову и уши двигает клиент (GoblinLife) через кости.
 	-- Не загрузился — остаётся гоблин из деталей.
@@ -1127,11 +1141,14 @@ function Heroes.teleport(player, cf, stillValid)
 	end
 end
 
--- slot — место героя на стороне (атрибут MatchSlot): в «2 на 2» напарник встаёт на 6 стадов в стороне
+-- Герой встаёт впереди и сбоку от алтаря: камера в 12 стадах за спиной, и прямо перед алтарём он закрывал героя.
+-- slot — место героя на стороне (атрибут MatchSlot): в «2 на 2» напарник встаёт по другую сторону
+-- и чуть дальше: там у алтаря стоит знамя игрока (Cosmetics.matchBanners)
 local function altarSpawn(side, slot)
 	local x, z = altarPosition(side)
 	local f = facingOf(side)
-	local px, pz = x + f * 5, z + ((slot == 2) and 6 or 0)
+	local second = slot == 2
+	local px, pz = x + f * (second and 14 or 10), z + (second and 7 or -7)
 	local p = Vector3.new(px, groundY(px, pz) + 3.5, pz)
 	return CFrame.lookAt(p, p + Vector3.new(f, 0, 0))
 end
@@ -2037,7 +2054,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if side and hum and root then
 			local st = stateOf(p)
 			bankGold(p, st, side, home, step)
-			if home and p:GetAttribute("Stash") then
+			if home and p:GetAttribute("Stash") and not workspace:GetAttribute("MatchOver") then
 				takeStash(p)
 			end
 		elseif p:GetAttribute("Depositing") then

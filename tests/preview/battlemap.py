@@ -146,7 +146,7 @@ def draw_text(img, it):
     size = it["ts"]
     while True:
         f = font(size)
-        lines = layout_lines(runs, f, w if (it["scaled"] or "\n" in it["text"] or True) else 0)
+        lines = layout_lines(runs, f, 0 if it.get("nowrap") else w)
         lh = f.getbbox("Ay")[3] + 2 * SS
         if not it["scaled"] or len(lines) * lh <= h or size <= 8:
             break

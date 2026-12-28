@@ -779,8 +779,12 @@ function BattleSim.new(Config)
 		-- толкучка у стены замка не вдавливает крайнего бойца в стену (отчёт dot 172)
 		for i, u in ipairs(m.units) do
 			local x, z = from[i][1], from[i][2]
-			if (u.x ~= x or u.z ~= z) and Sim.walled(m, u.lane, x, z, u.x, u.z) then
-				u.x, u.z = x, z
+			if u.x ~= x or u.z ~= z then
+				if Sim.walled(m, u.lane, x, z, u.x, u.z) then
+					u.x, u.z = x, z
+				else
+					Sim.keepOut(m, u, x, z)
+				end
 			end
 		end
 
@@ -963,6 +967,26 @@ function BattleSim.new(Config)
 	function Sim.pushUnits(m, side, x, z, radius, dirX, dirZ, dist)
 		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius, true)) do
 			Sim.pushUnit(m, u, dirX, dirZ, dist)
+		end
+	end
+
+	-- Толкучка не вдавливает бойца в стоящую постройку: он скользит вдоль её края (отчёт dot 404).
+	-- x, z — где он стоял до сдвига. Кто уже касался края внутри, глубже не уходит.
+	function Sim.keepOut(m, u, x, z)
+		for _, b in ipairs(m.buildings) do
+			if b.hp > 0 then
+				local hx, hz = b.hx + u.hx, b.hz + u.hz
+				if math.abs(u.x - b.x) < hx and math.abs(u.z - b.z) < hz then
+					local inX, inZ = hx - math.abs(x - b.x), hz - math.abs(z - b.z) -- насколько он был внутри; не больше 0 — снаружи
+					if inX <= inZ then
+						if hx - math.abs(u.x - b.x) > math.max(inX, 0) then
+							u.x = inX > 0 and x or b.x + (x < b.x and -hx or hx)
+						end
+					elseif hz - math.abs(u.z - b.z) > math.max(inZ, 0) then
+						u.z = inZ > 0 and z or b.z + (z < b.z and -hz or hz)
+					end
+				end
+			end
 		end
 	end
 

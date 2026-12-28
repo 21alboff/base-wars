@@ -1701,8 +1701,10 @@ SCENARIOS["призыв копий"] = function()
 	check("герой погиб, копии ушли", a:GetAttribute("ClonesUntil") == nil)
 	a:SetAttribute("HeroClass", "rogue")
 	Skills.reset(a)
-	Skills.pick(a, "R", "A")
-	check("у класса без ультимейта выбирать нечего", a:GetAttribute("Skill_R") == nil)
+	Skills.pick(a, "R", "B")
+	check("второго ультимейта у Лиходея нет", a:GetAttribute("Skill_R") == nil)
+	wait_(0.3)
+	check("единственный ультимейт достаётся сам", a:GetAttribute("Skill_R") == "A")
 end
 
 -- Ультимейт мага «Арумагус»: облик со своими способностями и взрывом в конце
@@ -1936,6 +1938,54 @@ SCENARIOS["ультимейты мага видят другие"] = function()
 	a:SetAttribute("ClonesUntil", nil)
 	live(0.5)
 	check("срок вышел: тело вернулось", body:GetAttribute("FormHidden") == nil and body.PrimaryPart.LocalTransparencyModifier == 0)
+	-- «Танец теней» и «Костяной исполин»: сервер ставит детали и атрибуты, тела рисует UltShow
+	__CACHE.SkillShow.PAL = { rogue = { main = Color3.new(), dark = Color3.new() } }
+	require("UltShow")
+	local shades, fx = workspace:FindFirstChild("UltBodies"), workspace:FindFirstChild("SkillFx")
+	local D = Config.HeroClasses.rogue.R.A
+	copies = 0
+	a:SetAttribute("DanceUntil", workspace:GetServerTimeNow() + D.wait + D.beat * D.strikes)
+	check("танец: тени готовы, на слабом телефоне две", copies == 2 and #shades:GetChildren() == 2)
+	live(0.6)
+	check("танец: героя не видно", body:GetAttribute("FormHidden") == true and body.PrimaryPart.LocalTransparencyModifier == 1)
+	local hit = Instance.new("Part")
+	hit.Size, hit.CFrame = Vector3.new(0.5, 0.5, 4), CFrame.new(body.PrimaryPart.Position)
+	hit:SetAttribute("Fx", "rogue.R.A.hit")
+	hit:SetAttribute("FxOwner", a.UserId)
+	hit.Parent = fx
+	fx.ChildAdded:__fire(hit)
+	live(0.2)
+	local seen = 0
+	for _, m in ipairs(shades:GetChildren()) do
+		seen += m:FindFirstChild("Head").Transparency < 0.5 and 1 or 0
+	end
+	check("танец: у жертвы видна одна тень", seen == 1)
+	live(3)
+	check("танец кончился: тени ушли, герой виден", #shades:GetChildren() == 0 and body:GetAttribute("FormHidden") == nil and body.PrimaryPart.LocalTransparencyModifier == 0)
+	local giant = Instance.new("Part")
+	giant.Name, giant.CFrame = "BoneGiant", CFrame.new(body.PrimaryPart.Position)
+	local function act(name)
+		giant:SetAttribute("Act", name)
+		giant:SetAttribute("ActAt", workspace:GetServerTimeNow())
+	end
+	act("Rise")
+	giant.Parent = fx
+	fx.ChildAdded:__fire(giant)
+	live(2.9)
+	check("исполин: камни пять раз и один рёв", played["necro.R.A.crack"] == 5 and played["necro.R.A.roar"] == 1)
+	act("Walk")
+	live(2)
+	check("исполин: четыре шага за две секунды", played["necro.R.A.crack"] == 9)
+	act("Slam")
+	live(1.7)
+	act("Sweep")
+	live(1.6)
+	check("исполин: по одному удару и взмаху", played["necro.R.A.slam"] == 1 and played["necro.R.A.sweep"] == 1)
+	act("Sink")
+	live(2)
+	check("исполин ушёл в землю один раз", played["necro.R.A.end"] == 1)
+	giant:Destroy()
+	live(0.3)
 end
 
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()

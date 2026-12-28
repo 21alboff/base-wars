@@ -57,7 +57,7 @@ local function readGraphics()
 	limitBeams = lite and 90 or 280
 	reserveBeams = lite and 16 or 32
 	limitParts = lite and 40 or 170
-	limitPuffs = lite and 60 or 160 -- вспышки искр, дыма и листьев
+	limitPuffs = lite and 70 or 240 -- вспышки искр, дыма и листьев
 end
 readGraphics()
 LiteMode.Changed:Connect(readGraphics)
@@ -263,12 +263,64 @@ function Fx.step(now)
 end
 
 -- Что сейчас рисуется: для проверки без Studio
+local puffsOut = 0 -- сколько частиц и шлейфов сейчас в воздухе
 function Fx.count()
-	return beamsOut, partsOut, #live
+	return beamsOut, partsOut, #live, puffsOut
+end
+
+-- Картинки лучей держим в кадре всё время: крошечные, почти прозрачные квадратики рядком у нижнего края экрана.
+-- Без этого движок выгружает картинку, которой давно не видно, и первый луч с ней выходит сплошным белым.
+-- В запас лучей они не входят.
+local WARM_AT, WARM_SIZE, WARM_STEP = 5, 0.08, 0.1 -- студы: расстояние от камеры, сторона квадратика, шаг в ряду
+local warmPart
+local warmed = {}
+function Fx.warm(list)
+	if not warmPart then
+		warmPart = Instance.new("Part")
+		warmPart.Name = "WarmTextures"
+		warmPart.Anchored, warmPart.CanCollide, warmPart.CanQuery, warmPart.CanTouch, warmPart.CastShadow = true, false, false, false, false
+		warmPart.Transparency = 1
+		warmPart.Size = Vector3.new(0.05, 0.05, 0.05)
+		warmPart.Parent = folder
+	end
+	for _, texture in ipairs(list) do
+		if not warmed[texture] then
+			local a0, a1, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+			a0.Parent, a1.Parent = warmPart, warmPart
+			beam.Attachment0, beam.Attachment1 = a0, a1
+			beam.FaceCamera, beam.Segments = false, 1
+			beam.CurveSize0, beam.CurveSize1 = 0, 0
+			beam.TextureMode, beam.TextureLength, beam.TextureSpeed = Enum.TextureMode.Stretch, 1, 0
+			beam.Width0, beam.Width1 = WARM_SIZE, WARM_SIZE
+			beam.LightInfluence, beam.LightEmission = 0, 0
+			beam.Transparency = NumberSequence.new(0.98)
+			beam.Texture = texture
+			beam.Parent = warmPart
+			warmed[texture] = { a0, a1 }
+		end
+	end
+	local count, i = 0, 0
+	for _ in pairs(warmed) do
+		count += 1
+	end
+	for _, pair in pairs(warmed) do -- ряд по центру
+		local x = (i - (count - 1) / 2) * WARM_STEP
+		pair[1].Position, pair[2].Position = Vector3.new(x - WARM_SIZE / 2, 0, 0), Vector3.new(x + WARM_SIZE / 2, 0, 0)
+		i += 1
+	end
+end
+
+local function carryWarm()
+	local camera = workspace.CurrentCamera
+	if warmPart and camera then
+		local low = math.tan(math.rad(camera.FieldOfView / 2)) * WARM_AT * 0.95
+		warmPart.CFrame = camera.CFrame * CFrame.new(0, -low, -WARM_AT)
+	end
 end
 
 if RunService:IsClient() then
 	RunService:BindToRenderStep("StrikeFx", Enum.RenderPriority.Last.Value + 1, function()
+		carryWarm()
 		if #live > 0 then
 			Fx.step(os.clock())
 		end
@@ -473,7 +525,8 @@ function Fx.lightning(o)
 end
 
 -- Светящаяся картинка в плоскости: вихрь на земле, цветок, сияние.
--- o: tex, color, life, delay, alive, emission; step(k, t) -> CFrame (ось Y — нормаль картинки), сторона, непрозрачность 0..1
+-- o: tex, color, life, delay, alive, emission, bright (яркость), wide (во сколько раз поперёк шире, чем вдоль);
+-- step(k, t) -> CFrame (ось Y — нормаль картинки), сторона, непрозрачность 0..1
 function Fx.quad(o)
 	local b = nil
 	local e = { alive = o.alive }
@@ -492,14 +545,14 @@ function Fx.quad(o)
 			b.beam.Texture = o.tex
 			b.beam.Color = ColorSequence.new(o.color)
 			b.beam.LightEmission = o.emission or 0.6
-			b.beam.Brightness = 1.8
+			b.beam.Brightness = o.bright or 1.8
 			b.beam.ZOffset = o.z or 0
 		end
 		local cf, size, alpha = o.step(k, t)
 		local x, across = cf.RightVector, cf.LookVector
 		b.a0.WorldCFrame = CFrame.fromMatrix(cf.Position - x * (size / 2), x, across)
 		b.a1.WorldCFrame = CFrame.fromMatrix(cf.Position + x * (size / 2), x, across)
-		b.beam.Width0, b.beam.Width1 = size, size
+		b.beam.Width0, b.beam.Width1 = size * (o.wide or 1), size * (o.wide or 1)
 		b.beam.Transparency = NumberSequence.new(1 - math.clamp(alpha, 0, 1))
 		b.beam.Enabled = true
 	end
@@ -620,16 +673,20 @@ function Fx.light(pos, color, range, life)
 	end }, 0, life or 0.5)
 end
 
-local puffsOut = 0
 local function nothing() end
-local function emit(pos, props, count)
+-- pos — точка или рамка (частицы летят вдоль её оси Y); life — сколько живёт самая долгая частица
+local function emit(pos, props, count, life)
 	if puffsOut >= limitPuffs then
 		return
 	end
 	puffsOut += 1
 	local a = Instance.new("Attachment")
-	a.WorldPosition = pos
 	a.Parent = workspace.Terrain
+	if typeof(pos) == "CFrame" then
+		a.WorldCFrame = pos
+	else
+		a.WorldPosition = pos
+	end
 	local pe = Instance.new("ParticleEmitter")
 	pe.Rate = 0
 	pe.LightInfluence = 0
@@ -642,7 +699,56 @@ local function emit(pos, props, count)
 	add({ step = nothing, stop = function()
 		puffsOut -= 1
 		a:Destroy()
-	end }, 0, 1.8) -- дольше 1,6 с не живёт ни одна искра
+	end }, 0, life and life + 0.1 or 1.8) -- без life дольше 1,6 с не живёт ни одна искра
+end
+Fx.emit = emit
+
+-- Шлейф: источник частиц едет за at(t) и сыплет every раз в секунду, потом последние частицы догорают.
+-- o: at(t) -> точка, props, every, life, tail (сколько живёт частица), delay, alive
+function Fx.stream(o)
+	local a, pe = nil, nil
+	local done, last = 0, nil
+	local e = {}
+	local tail = o.tail or 1
+	function e.stop()
+		if a then
+			puffsOut -= 1
+			a:Destroy()
+			a = nil
+		end
+	end
+	function e.step(_, t)
+		if not a then
+			if done < 0 or puffsOut >= limitPuffs then
+				done = -1 -- места не нашлось: с середины шлейф не начинаем
+				return
+			end
+			puffsOut += 1
+			a = Instance.new("Attachment")
+			a.Parent = workspace.Terrain
+			pe = Instance.new("ParticleEmitter")
+			pe.Rate = 0
+			pe.LightInfluence = 0
+			pe.SpreadAngle = Vector2.new(180, 180)
+			for k, v in pairs(o.props) do
+				pe[k] = v
+			end
+			pe.Parent = a
+		end
+		if t > o.life or (o.alive and not o.alive()) then
+			return
+		end
+		local pos = o.at(t)
+		-- на низкой частоте кадров клубы ложатся вдоль всего пройденного пути, а не кучками
+		local want = math.floor(t * Fx.n(o.every or 30))
+		local n = math.min(want - done, 6)
+		for i = 1, n do
+			a.WorldPosition = last and last:Lerp(pos, i / n) or pos
+			pe:Emit(1)
+		end
+		done, last = want, pos
+	end
+	return add(e, o.delay, o.life + tail)
 end
 
 -- Искры, которые разлетаются и падают
@@ -955,10 +1061,12 @@ end
 -- Рисованный серп: вырастает за grow секунд, держится и истончается, рвётся на полосы и пропадает.
 -- Лента одна на всю дугу, поэтому картинка ложится без стыков; дуга не больше 170 градусов.
 -- o: как у Fx.arc (cf, r, r1, y, from, to, tilt, pitch) или a и b (прямой разрез); width, color, core, dust, colors
---    (цвета крошки, false — без неё), life, delay, grow
+--    (цвета крошки, false — без неё), life, delay, grow; tex — четыре свои готовые картинки по стадиям (тогда слой один),
+--    bright — яркость, emission
 function Fx.slash(o)
 	local life, grow = o.life or 0.46, o.grow or 0.1
 	local path
+	local layers = o.tex and 1 or 2
 	if o.a then
 		local d = o.b - o.a
 		path = function(s)
@@ -985,15 +1093,15 @@ function Fx.slash(o)
 		set = {}
 	end
 	function e.step(k, t)
-		if #set < 2 and k < 0.56 then -- дальше серп уже рвётся
-			for i = #set + 1, 2 do
+		if #set < layers and k < 0.56 then -- дальше серп уже рвётся
+			for i = #set + 1, layers do
 				if not room(1, o.main) then
 					break
 				end
 				local b = takeBeam()
 				b.beam.Color = ColorSequence.new(i == 1 and o.color or o.core or WHITE)
-				b.beam.LightEmission = i == 1 and 0.05 or 0.3
-				b.beam.Brightness = i == 1 and 1.3 or 1.7
+				b.beam.LightEmission = o.emission or i == 1 and 0.05 or 0.3
+				b.beam.Brightness = o.bright or i == 1 and 1.3 or 1.7
 				b.beam.ZOffset = (i - 1) * 0.08
 				b.beam.Segments = lite and 12 or 24
 				b.beam.TextureMode = Enum.TextureMode.Stretch
@@ -1021,7 +1129,7 @@ function Fx.slash(o)
 			lever = ang > 0.01 and 4 / 3 * math.tan(ang / 4) / ang * s1 or s1 / 3
 		end
 		local stage = k < 0.56 and 1 or k < 0.7 and 2 or k < 0.85 and 3 or 4
-		local width = o.width * (1.12 - 0.5 * k)
+		local width = o.width * (o.tex and 1 + 0.06 * k or 1.12 - 0.5 * k)
 		for i, b in ipairs(set) do
 			if flip then
 				b.a0.WorldCFrame, b.a1.WorldCFrame = frameOf(q, -dq), frameOf(p, -dp)
@@ -1032,7 +1140,7 @@ function Fx.slash(o)
 			end
 			if b.stage ~= stage or b.beam.Texture == "" then
 				b.stage = stage
-				b.beam.Texture = Fx.TEX[(i == 1 and "slash" or "edge") .. stage]
+				b.beam.Texture = o.tex and o.tex[stage] or Fx.TEX[(i == 1 and "slash" or "edge") .. stage]
 			end
 			b.beam.Width0, b.beam.Width1 = width, width
 			b.beam.Transparency = NumberSequence.new(k > 0.85 and 0.35 or 0)
@@ -1040,7 +1148,7 @@ function Fx.slash(o)
 		end
 	end
 	-- пыль и крошка срываются с внешнего края вслед за клинком
-	local spots = Fx.n(o.spots or 7)
+	local spots = o.spots == 0 and 0 or Fx.n(o.spots or 7)
 	for i = 1, spots do
 		local s = (i - 0.5) / spots
 		Fx.after((o.delay or 0) + grow * s * 0.8, function()

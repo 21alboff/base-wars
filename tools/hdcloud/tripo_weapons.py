@@ -23,6 +23,12 @@ BLADES = {
     "Weapon_Dagger": {"fist": 0.84, "scale": 1.08, "grip": (0.5, 1.2), "blade": (1.86, 1.62, 0.2), "rim": 0.05},
     "Weapon_Longsword": {"fist": 1.28, "scale": 1.06, "grip": (0.85, 1.72), "blade": (2.75, 2.5, 0.25), "rim": 0.075, "horns": (0.47, 3.4)},
 }
+# Свечение на рисунке перекрашено под цвета способностей (StrikeFx/BlazeFx): меч зелёный, кинжал фиолетовый.
+# hue — какие оттенки менять, to — новый; тёмная ткань и кожа (ярче dark не светятся) остаются как были
+GLOW = {
+    "Weapon_Dagger": {"hue": (0.22, 0.45), "to": 0.755, "dark": 0.5},
+    "Weapon_Longsword": {"hue": (0.70, 0.88), "to": 0.42, "dark": 0.52},
+}
 STAFF = {"fist": 2.07, "crystal": (5.62, 0.44, 7.5)}  # низ, радиус и верх кристалла
 rows = {}
 
@@ -35,6 +41,29 @@ def load(path):
     o.parent, o.matrix_world = None, Matrix.Identity(4)
     o.data.transform(m)
     return o
+
+
+def recolor(name):
+    """Меняет оттенок светящихся мест на картинке оружия."""
+    conf = GLOW[name]
+    img = next(i for i in bpy.data.images if "basecolor" in i.name)
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(-1, 4)
+    rgb = px[:, :3]
+    hi, lo = rgb.max(1), rgb.min(1)
+    d = np.maximum(hi - lo, 1e-5)
+    r, g, b = rgb.T
+    hue = np.where(hi == r, (g - b) / d % 6, np.where(hi == g, (b - r) / d + 2, (r - g) / d + 4)) / 6
+    sat = (hi - lo) / np.maximum(hi, 1e-5)
+    mask = np.clip((hi - conf["dark"]) / 0.12, 0, 1) * np.clip((sat - 0.25) / 0.2, 0, 1) * ((hue > conf["hue"][0]) & (hue < conf["hue"][1]))
+    pure = np.clip(np.abs((conf["to"] * 6 + np.array([0, 4, 2])) % 6 - 3) - 1, 0, 1)
+    new = hi[:, None] * (1 - sat[:, None] * (1 - pure))
+    px[:, :3] = rgb + (new - rgb) * mask[:, None]
+    img.pixels.foreach_set(px.ravel())
+    img.update()
+    img.pack()
 
 
 def save(bm, name, out, move, mat=None, smooth=True):
@@ -116,6 +145,7 @@ def cut(bm, faces, value):
 
 def blade(name, conf, src, out):
     o = load("%s/%s.glb" % (src, name))
+    recolor(name)
     mat = o.data.materials[0]
     bm = bmesh.new()
     bm.from_mesh(o.data)

@@ -321,7 +321,7 @@ function Friends:refresh(lobby)
 		self.inviteGame.Position = UDim2.fromOffset(12 + 180, y + 38)
 		y += 38 + 50
 	else
-		self.partyLine.Text = "Позовите игрока в группу, чтобы играть вместе: вдвоём против ботов, в одной команде 2 на 2 или друг против друга."
+		self.partyLine.Text = "Позовите игрока в группу: играйте вместе против ботов, 2 на 2 или друг против друга."
 		self.partyLine.Visible = true
 		self.leaveParty.Visible = false
 		self.inviteGame.Size = UDim2.fromOffset(W - 24, 44)

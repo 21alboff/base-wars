@@ -61,6 +61,7 @@ end
 local act, leave = button("Act", 10, 160, GREEN), button("Leave", 178, 112, RED)
 leave.Text = "Выйти"
 -- Четыре кнопки в ряд: рычаги, свитки, ингредиенты
+-- красный, синий, зелёный, янтарный: у «Порядка свитков» стихии стоят в этом же порядке (TempleHome)
 local PAD_COLORS = { Color3.fromRGB(150, 60, 60), Color3.fromRGB(52, 96, 160), Color3.fromRGB(56, 122, 72), Color3.fromRGB(150, 108, 36) }
 local pads = {}
 for i = 1, 4 do

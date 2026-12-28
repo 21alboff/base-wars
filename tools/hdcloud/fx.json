@@ -1,10 +1,15 @@
 {
- "comment": "Камни, клык и осколок для эффектов ударов. Лепит fx_sculpt.py (без Meshy и кредитов), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/fx.json --out ПАПКА",
+ "comment": "Камни, клык и осколок для эффектов ударов. Лепят fx_sculpt.py и tools/effects/fx_models.py (руки, призрак, череп), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/fx.json --out ПАПКА",
  "items": [
   {"name": "Fx_Rock1"},
   {"name": "Fx_Rock2"},
   {"name": "Fx_Rock3"},
   {"name": "Fx_Fang"},
-  {"name": "Fx_Shard"}
+  {"name": "Fx_Shard"},
+  {"name": "Fx_Hand1"},
+  {"name": "Fx_Hand2"},
+  {"name": "Fx_Hand3"},
+  {"name": "Fx_Wraith"},
+  {"name": "Fx_Skull"}
  ]
 }

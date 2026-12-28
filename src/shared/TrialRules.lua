@@ -75,7 +75,7 @@ TrialRules.Levels = {
 		slow = "Бейте волка, пока он стоит после укуса.",
 	},
 	{
-		name = "Могильщик", weapon = 2, time = 55, might = 0.9, work = 1.15, seals = 15, repeatSeals = 3, boss = true,
+		name = "Могильщик", weapon = 2, time = 55, might = 1.35, work = 1.2, seals = 15, repeatSeals = 3, boss = true,
 		pack = { { "Gravedigger", 0, 8 } },
 		skin = { class = "Cavalry", variant = "graveyard", name = "Ночной дозор" },
 		tip = "Красная метка идёт за вами. Вспыхнула: сразу шаг вбок или прочь из круга. После удара бейте.",
@@ -113,7 +113,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Стив", weapon = 6, time = 80, might = 0.58, work = 0.83, seals = 45, repeatSeals = 7, boss = true,
+		name = "Стив", weapon = 6, time = 80, might = 0.8, work = 0.84, seals = 45, repeatSeals = 7, boss = true,
 		pack = { { "Troll", 0, 8 } },
 		skin = { class = "Cavalry", variant = "troll", name = "Гроза мостов" },
 		tip = "Стив вспыхнул: сразу отбегайте. Поймал — жмите часто, чтобы вырваться. Бросил трость — самое время бить.",
@@ -129,7 +129,7 @@ TrialRules.Levels = {
 		slow = "После трёх ударов робот перегревается: бейте его тогда.",
 	},
 	{
-		name = "Минотавр", weapon = 7, time = 90, might = 0.67, work = 0.92, seals = 55, repeatSeals = 9, boss = true,
+		name = "Минотавр", weapon = 7, time = 90, might = 0.97, work = 1.03, seals = 55, repeatSeals = 9, boss = true,
 		pack = { { "Minotaur", 0, 8 } },
 		skin = { class = "Archer", variant = "labyrinth", name = "Страж лабиринта" },
 		tip = "Уйдите с красной полосы: рог застрянет в стене, тогда бейте. От взмаха за спину, трещины обходите.",
@@ -162,7 +162,7 @@ TrialRules.Levels = {
 		slow = "Бейте кабана, который только что промахнулся.",
 	},
 	{
-		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, might = 1.65, work = 1.52, seals = 72, repeatSeals = 13,
+		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, might = 1.5, work = 1.42, seals = 72, repeatSeals = 13,
 		pack = { { "WolfLeader", -5, 8 }, { "WolfLeader", 5, 8 }, { "Wolf", -9, 4 }, { "Wolf", 9, 4 } },
 		skin = { class = "Cavalry", variant = "packleader", name = "Вожак стаи" },
 		tip = "Держите всю стаю с одной стороны и сначала уберите вожаков.",
@@ -170,7 +170,7 @@ TrialRules.Levels = {
 		slow = "Сначала победите обоих крупных вожаков.",
 	},
 	{
-		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, might = 1.2, work = 1.62, seals = 85, repeatSeals = 14,
+		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, might = 1.1, work = 1.56, seals = 85, repeatSeals = 14,
 		pack = { { "Golem", 0, 10 }, { "Wolf", -8, 4 }, { "Wolf", 8, 4 } },
 		skin = { class = "Spear", variant = "stone", name = "Каменный" },
 		tip = "Сначала волки, потом голем. После удара о землю он открыт.",
@@ -178,7 +178,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Король троллей", weapon = 10, time = 100, might = 0.9, work = 0.82, seals = 100, repeatSeals = 15, boss = true,
+		name = "Король троллей", weapon = 10, time = 100, might = 0.85, work = 0.8, seals = 100, repeatSeals = 15, boss = true,
 		pack = { { "TrollKing", 0, 8 }, { "Boar", 0, 14 } },
 		skin = { class = "Siege", variant = "troll", name = "Гроза мостов" },
 		tip = "Увидели полосу, бегите вбок сразу. При широком замахе уходите королю за спину.",
@@ -255,10 +255,16 @@ function TrialRules.ahead(bx, bz, hx, hz, vx, vz, t)
 	end
 	dx, dz = dx / r, dz / r
 	local away, side = vx * dx + vz * dz, vz * dx - vx * dz
-	local a = math.clamp(side * t / math.max(r, 4), -1.4, 1.4)
+	local a = math.clamp(side * t / math.max(r, 4), -2.2, 2.2)
 	local far = math.max(1, r + away * t)
 	local c, s = math.cos(a), math.sin(a)
 	return bx + (dx * c - dz * s) * far, bz + (dz * c + dx * s) * far
+end
+
+-- На сколько секунд сервер видит героя позади того, что у игрока на экране: пинг и сглаживание чужого движения (замер в Studio
+-- 28.12: игрок уже вышел из метки, а сервер засчитывал удар)
+function TrialRules.lag(ping)
+	return math.clamp((ping or 0) + 0.15, 0.15, 0.35)
 end
 
 -- Оружие какого уровня нужно залу
@@ -404,9 +410,17 @@ function TrialRules.prevHall(level)
 	return math.max(level, 1)
 end
 
--- Можно ли начать уровень: открыт ли он (reached — самый дальний открытый)
+-- Самая дальняя открытая арка. Если на её месте босса ещё делают, открыта следующая: повреждённый профиль мог остановиться
+-- на закрытой арке, и дальше его никто не пускал (отчёт dot 408)
+function TrialRules.reached(trials)
+	local reached = trials.reached or 1
+	local def = TrialRules.Levels[reached]
+	return def and def.soon and TrialRules.nextHall(reached) or reached
+end
+
+-- Можно ли начать уровень: открыт ли он
 function TrialRules.canStart(trials, level)
-	return TrialRules.Levels[level] ~= nil and not TrialRules.Levels[level].soon and level >= 1 and level <= (trials.reached or 1)
+	return TrialRules.Levels[level] ~= nil and not TrialRules.Levels[level].soon and level >= 1 and level <= TrialRules.reached(trials)
 end
 
 -- Насколько зал труден для этого оружия: "ok" | "hard" (на уровень ниже) | "veryHard"
@@ -451,7 +465,7 @@ function TrialRules.recordWin(trials, level, seconds, unlocks, raceId, now)
 		trials.best[key] = seconds
 		result.record = not first
 	end
-	local reached = trials.reached or 1
+	local reached = TrialRules.reached(trials)
 	local next = TrialRules.nextHall(level)
 	if level >= reached and next then
 		trials.reached = next

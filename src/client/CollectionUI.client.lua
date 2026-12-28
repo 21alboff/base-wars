@@ -1,6 +1,7 @@
 -- LocalScript "CollectionUI" -> StarterPlayerScripts.Client
--- Окно «Инвентарь» (до 27.12 «Коллекция»): 12 наград пути (Shared.MatchRewards.Collection) и бусты Арены,
+-- Окно «Инвентарь» (до 27.12 «Коллекция»): награды пути и облики из наборов (Shared.MatchRewards.Collection) и бусты Арены,
 -- разложены по разделам. Предмет на карточке — объёмная модель (ItemStage), внизу действие или цена в печатях.
+-- Награды за печати берутся по порядку: следующая помечена и берётся прямо со своей карточки, её вкладка с «!».
 -- «Надеть» и «Снять» просит сервер (CosmeticsRemotes.Equip), жест — CosmeticsRemotes.Emote; сервер проверяет сам.
 -- Открыть из другого скрипта: PlayerGui.Collection.Open:Fire(). Окно помещается на телефон 640×360.
 
@@ -11,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local Economy = require(ReplicatedStorage.Shared:WaitForChild("Economy"))
+local Products = require(ReplicatedStorage.Shared:WaitForChild("ShopProducts"))
 local TrialRules = require(ReplicatedStorage.Shared:WaitForChild("TrialRules"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
@@ -96,19 +98,12 @@ local function button(parent, name, size, position, color)
 end
 
 ------------------------------------------------------------------
--- Шапка: название, печати, следующая награда пути, закрытие
+-- Шапка: название, печати, закрытие
 ------------------------------------------------------------------
 text(window, { Name = "Title", Text = "Инвентарь", Size = UDim2.fromOffset(150, 24), Position = UDim2.fromOffset(PAD + 46, 7), TextSize = 18, TextColor3 = GOLD })
 Theme.picture(window, "TitleIcon", "chest", 42, UDim2.fromOffset(PAD - 3, 8))
 Theme.picture(window, "SealIcon", "seal", 20, UDim2.fromOffset(PAD + 46, 32))
 local balanceText = text(window, { Name = "Balance", Size = UDim2.fromOffset(120, 20), Position = UDim2.fromOffset(PAD + 70, 32), TextSize = 15 })
--- Следующая награда пути за печати (берутся строго по очереди): та же покупка, что на карточке итога,
--- но всегда под рукой в лобби и на базе (отчёт dot 72)
-local BUY_X = PAD + 200
-local buyButton = button(window, "BuyNext", UDim2.fromOffset(W - PAD - 48 - 8 - BUY_X, 48), UDim2.fromOffset(BUY_X, 6), GREEN)
-local buyName = text(buyButton, { Name = "NextName", Size = UDim2.new(1, -104, 1, 0), Position = UDim2.fromOffset(12, 0), TextSize = 14 })
-local buyPrice = SealPrice.new(make("Frame", { Name = "NextPrice", BackgroundTransparency = 1, Size = UDim2.new(0, 84, 1, 0), Position = UDim2.new(1, -88, 0, 0) }, buyButton),
-	{ text = 17, icon = 26 })
 local claimNote = nil -- ответ сервера на последнюю покупку: показывается в нижней строке
 local closeButton = button(window, "Close", UDim2.fromOffset(48, 48), UDim2.fromOffset(W - PAD - 48, 6), Color3.fromRGB(110, 60, 60)) -- 48: под палец и после уменьшения окна
 closeButton.TextSize = 16
@@ -138,11 +133,6 @@ local BOOSTS = {
 		icon = "star", stage = "Reward_Power", forever = true, count = function(trials) return trials.power2 and 1 or 0 end },
 }
 local RACE_ICON = { Kingdom = "race_kingdom", Midnight = "race_midnight", Temple = "race_lotus", Pirates = "race_brotherhood" }
-local STAGE = { badge_rookie = "Reward_Badge", frame_guard = "Reward_FrameGuard", frame_veteran = "Reward_FrameVeteran", parade = "Parade" }
-local function stageKey(c)
-	return c.stage or c.slot == "banner" and "Reward_Banner_" .. c.id or c.slot == "sword" and "Sword_" .. c.id
-		or c.slot == "emote" and c.id or STAGE[c.track]
-end
 
 local cards = {} -- все карточки всех разделов
 local group = GROUPS[1]
@@ -159,7 +149,7 @@ local function newCard(g, c, i, n)
 	t.stroke = make("UIStroke", { Color = MINT, Thickness = 2, Transparency = 1 }, frame)
 	-- в разделе «Мечи» незачем писать «Меч …»: остаётся имя в кавычках
 	t.name = text(frame, { Name = "ItemName", Text = string.match(c.name, "«(.-)»") or c.name, Size = UDim2.fromOffset(w - 8, 18), Position = UDim2.fromOffset(4, STAGE_H + 4),
-		TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center })
+		TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false }) -- «Знамя Королевства» почти во всю ширину: пусть не рвётся на две строки
 	t.action = make("TextLabel", {
 		Name = "Action",
 		Size = UDim2.fromOffset(w - 16, 28),
@@ -173,7 +163,9 @@ local function newCard(g, c, i, n)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, t.action)
 	t.note = text(frame, { Name = "ItemNote", Size = UDim2.fromOffset(w - 10, 30), Position = UDim2.fromOffset(5, CARD_H - 35), Font = Enum.Font.GothamMedium,
 		TextSize = 12, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center })
-	t.priceBox = make("Frame", { Name = "PriceBox", BackgroundTransparency = 1, Size = UDim2.fromOffset(w - 16, 28), Position = UDim2.fromOffset(8, CARD_H - 34) }, frame)
+	t.priceBox = make("Frame", { Name = "PriceBox", BackgroundColor3 = GREEN, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromOffset(w - 16, 28), Position = UDim2.fromOffset(8, CARD_H - 34) }, frame)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, t.priceBox)
+	t.nextTag = text(frame, { Name = "NextTag", Text = "Следующая", Size = UDim2.fromOffset(74, 16), Position = UDim2.fromOffset(5, 3), TextSize = 11, TextColor3 = MINT, ZIndex = 4 })
 	t.price = SealPrice.new(t.priceBox, { text = 15, icon = 22 })
 	t.lock = Theme.picture(frame, "Lock", "lock", 24, UDim2.fromOffset(w - 30, 6), { ZIndex = 4 })
 	t.count = text(frame, { Name = "Count", Size = UDim2.fromOffset(60, 22), Position = UDim2.fromOffset(w - 68, 6), TextSize = 16, TextColor3 = MINT,
@@ -189,6 +181,12 @@ for i, g in ipairs(GROUPS) do
 	tab.TextYAlignment = Enum.TextYAlignment.Bottom
 	tab:SetAttribute("StackIcon", g.icon)
 	g.tab = tab
+	-- «!» как на кнопке инвентаря в лобби: здесь лежит награда, на которую хватает печатей
+	g.mark = make("TextLabel", { Name = "ClaimMark", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = Color3.fromRGB(255, 210, 100), TextColor3 = Color3.fromRGB(40, 30, 10), Font = Enum.Font.GothamBold, TextSize = 14, Text = "!",
+		ZIndex = 5, Visible = false }, tab)
+	g.mark:SetAttribute("NoTheme", true)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, g.mark)
 	tab.Activated:Connect(function()
 		group = g
 		claimNote = nil
@@ -196,7 +194,7 @@ for i, g in ipairs(GROUPS) do
 	end)
 	local items = {}
 	for _, c in ipairs(g.slots.boost and BOOSTS or MatchRewards.Collection) do
-		if g.slots[c.slot] then
+		if g.slots[c.slot] and (not c.set or Products[c.set] ~= 0) then -- облик из набора виден, когда набор продаётся
 			table.insert(items, c)
 		end
 	end
@@ -213,7 +211,7 @@ local function placeStages()
 	for _, t in ipairs(cards) do
 		local wanted = gui.Enabled and t.group == group
 		if wanted and not t.stage then
-			t.stage = ItemStage.new(t.frame, stageKey(t.c), t.icon, { Size = UDim2.fromOffset(t.w - 8, STAGE_H), Position = UDim2.fromOffset(4, 3) })
+			t.stage = ItemStage.new(t.frame, t.c.stage or ItemStage.keyOf(t.c), t.icon, { Size = UDim2.fromOffset(t.w - 8, STAGE_H), Position = UDim2.fromOffset(4, 3) })
 		elseif t.stage and not wanted then
 			t.stage.destroy()
 			t.stage = nil
@@ -253,6 +251,12 @@ local function isOn(profile, c)
 	return e[c.slot] == c.id
 end
 
+-- Следующая награда за печати: карточка, сама награда и хватает ли на неё печатей
+local function nextReward(profile)
+	local c, item = MatchRewards.nextCard(profile, player:GetAttribute("Race") or profile.lastRace)
+	return c, item, item ~= nil and (profile.currencies.seals or 0) >= item.price
+end
+
 refresh = function()
 	for _, g in ipairs(GROUPS) do
 		g.tab:SetAttribute("Selected", g == group or nil) -- тема красит выбранную вкладку целиком
@@ -264,9 +268,12 @@ refresh = function()
 	local profile = ProfileClient.profile
 	if not profile then
 		foot.Text = "Профиль ещё загружается…"
-		buyButton.Visible = false
 		placeStages()
 		return
+	end
+	local nextCard, nextItem, can = nextReward(profile)
+	for _, g in ipairs(GROUPS) do
+		g.mark.Visible = can and g.slots[nextCard.slot] == true
 	end
 	for _, t in ipairs(cards) do
 		local c = t.c
@@ -275,11 +282,13 @@ refresh = function()
 		local on = got and not boost and c.slot ~= "emote" and isOn(profile, c)
 		t.closed = not got
 		t.frame.BackgroundColor3 = got and Color3.fromRGB(40, 48, 66) or Color3.fromRGB(30, 32, 40)
-		t.frame.AutoButtonColor = got and not boost
+		local isNext = c == nextCard and not got
+		t.frame.AutoButtonColor = got and not boost or isNext and can
+		t.nextTag.Visible = isNext
 		t.name.TextColor3 = got and Color3.new(1, 1, 1) or MUTED
 		t.stroke.Transparency = on and 0.1 or 1
 		t.stroke.Thickness = on and 2 or 0
-		t.lock.Visible = not got and not boost
+		t.lock.Visible = not got and not boost and not (isNext and can)
 		t.action.Visible = got and not boost
 		t.note.Visible = boost
 		t.count.Visible = boost
@@ -289,8 +298,10 @@ refresh = function()
 			t.count.Text = c.forever and (got and "Есть" or "Нет") or string.format("%d шт.", c.count(profile.trials))
 			t.count.TextColor3 = got and MINT or MUTED
 		elseif not got then
-			local price = MatchRewards.priceOf(c)
-			t.price.set(price and tostring(price) or MatchRewards.howToGet(profile, c), nil, not price and c.slot ~= "banner")
+			local price = isNext and nextItem.price or MatchRewards.priceOf(c)
+			t.priceBox.BackgroundTransparency = isNext and can and 0 or 1
+			t.price.dim(price ~= nil and not isNext)
+			t.price.set(price and (isNext and can and "Взять " or "") .. price or MatchRewards.howToGet(profile, c), nil, not price and c.slot ~= "banner")
 		elseif c.slot == "emote" then
 			t.action.Text = "Показать"
 			t.action.BackgroundColor3 = BLUE
@@ -302,22 +313,30 @@ refresh = function()
 	foot.Text = claimNote or group.about
 	local balance = profile.currencies and profile.currencies.seals or 0
 	balanceText.Text = tostring(balance)
-	local nextItem = MatchRewards.nextPaid(profile)
-	buyButton.Visible = nextItem ~= nil
-	if nextItem then
-		local can = balance >= nextItem.price
-		buyName.Text = (can and "Взять: " or "Дальше: ") .. nextItem.name
-		buyPrice.set(tostring(nextItem.price))
-		buyButton.BackgroundColor3 = can and GREEN or GREY
-		buyButton.AutoButtonColor = can
-	end
 	placeStages()
 end
 
+local claimNext -- взять следующую награду пути (ниже)
 for _, t in ipairs(cards) do
 	t.frame.Activated:Connect(function()
 		local profile = ProfileClient.profile
-		if not profile or t.c.slot == "boost" or not owned(profile, t.c) then
+		if not profile or t.c.slot == "boost" then
+			return
+		end
+		if not owned(profile, t.c) then
+			local c, item, can = nextReward(profile)
+			if c == t.c and can then
+				claimNext(item)
+			elseif c == t.c then
+				claimNote = string.format("Не хватает печатей: ещё %d. Их дают за матчи и на Арене", item.price - (profile.currencies.seals or 0))
+				refresh()
+			elseif t.c.set then
+				claimNote = "Эта рамка лежит в наборе у гоблина в лавке, раздел «Наборы»"
+				refresh()
+			elseif c and (t.c.slot == "banner" or MatchRewards.priceOf(t.c)) then
+				claimNote = "Награды берутся по порядку. Следующая: " .. c.name
+				refresh()
+			end
 			return
 		end
 		if t.c.slot == "emote" then
@@ -334,10 +353,8 @@ local buying = false -- id награды, за которую ждём отве
 -- Окно инвентаря считает с 500000, карточка итога — с 1: номера не пересекаются.
 local requestSeq = 500000
 local pending = nil
-buyButton.Activated:Connect(function()
-	local profile = ProfileClient.profile
-	local nextItem = profile and MatchRewards.nextPaid(profile)
-	if buying or not nextItem or (profile.currencies.seals or 0) < nextItem.price then
+claimNext = function(nextItem)
+	if buying then
 		return
 	end
 	buying = nextItem.id
@@ -358,7 +375,7 @@ buyButton.Activated:Connect(function()
 			refresh()
 		end
 	end)
-end)
+end
 -- ответ сервера на «Взять» (тот же, что получает карточка итога)
 RewardEvent.OnClientEvent:Connect(function(out)
 	-- ответ на чужой или прошлый запрос (например, с карточки итога) не считаем ответом на этот (отчёт dot 84)
@@ -383,6 +400,16 @@ end)
 
 local function open()
 	claimNote = nil
+	-- печатей хватает на награду: открываем сразу её раздел (на кнопке в лобби горел «!»)
+	local profile = ProfileClient.profile
+	if profile then
+		local c, _, can = nextReward(profile)
+		for _, g in ipairs(GROUPS) do
+			if can and g.slots[c.slot] then
+				group = g
+			end
+		end
+	end
 	gui.Enabled = true
 	refresh()
 end

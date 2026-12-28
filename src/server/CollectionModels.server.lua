@@ -1,5 +1,5 @@
 -- Script "CollectionModels" -> ServerScriptService.Server
--- Объёмные предметы для окна «Инвентарь» (клиент: ItemStage). Модели из облака лежат в ServerStorage, игроки их не
+-- Объёмные предметы для окна «Инвентарь» и лавки гоблина в лобби (клиент: ItemStage). Модели из облака лежат в ServerStorage, игроки их не
 -- видят, поэтому сюда, в ReplicatedStorage.CollectionModels, кладутся копии: нашивка, рамки, знамёна и бусты
 -- (Reward_*, лепит tools/hdcloud/collection_blender.py), два облика меча и боец с парадным флажком.
 -- У каждой модели подошва в нуле, лицом в -Z; Pieces — сколько в ней частей: по нему клиент видит, что она доехала.
@@ -11,10 +11,14 @@ local Server = script.Parent
 local Cosmetics = require(Server:WaitForChild("Cosmetics"))
 local Visuals = require(Server:WaitForChild("Visuals"))
 local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
+local ArenaHD = require(Server:WaitForChild("Trials"):WaitForChild("ArenaHD"))
+local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
 local Kit = require(Server.Visuals:WaitForChild("Kit"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Races = require(Shared:WaitForChild("Races"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
+local LookRooms = require(Shared:WaitForChild("LookRooms"))
 local WeaponShapes = require(Shared:WaitForChild("WeaponShapes"))
 
 local out = Instance.new("Folder")
@@ -33,7 +37,8 @@ local function publish(name, model)
 end
 
 -- Рост как у моделей из генератора: по нему ItemStage ставит камеру
-local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6 }
+local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_FrameConqueror = 3.106, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6,
+	Reward_Seals_1 = 1.691, Reward_Seals_2 = 3.006, Reward_Seals_3 = 3.359 }
 for _, race in ipairs(Races.Order) do
 	HEIGHTS["Reward_Banner_" .. race] = Cosmetics.BANNER_HEIGHT
 end
@@ -86,7 +91,30 @@ local function parade()
 	return model
 end
 
-local MAKE = { Parade = parade }
+-- Товары лавки: манекен с Арены и уменьшенные постройки базы. Box — габарит, по нему ItemStage ставит камеру
+local function dummy()
+	local model = Instance.new("Model")
+	for _, piece in ipairs({ "Dummy", "DummyTint", "DummyBoss" }) do
+		if not ArenaHD.put(model, piece, CFrame.new()) then
+			model:Destroy()
+			return nil
+		end
+	end
+	return model
+end
+local GOODS = { Work_Sawmill = 6, Work_Quarry = 6, Plaza_Treasure = 4, Midnight_Garrison = 8, Temple_Garrison = 8, Pirates_Garrison = 8 }
+
+local MAKE = { Parade = parade, Dummy = dummy }
+for name, height in pairs(GOODS) do
+	MAKE[name] = function()
+		LobbyHD.skin(ServerStorage.HDModels) -- картинку постройкам накладывает игра: без неё сетка белая
+		local model = HDModels.actor(name, CFrame.new(), { height = height })
+		if model then
+			model:SetAttribute("Box", model:GetExtentsSize())
+		end
+		return model
+	end
+end
 for name, height in pairs(HEIGHTS) do
 	MAKE[name] = function()
 		return HDModels.actor(name, CFrame.new(), { height = height })
@@ -100,8 +128,24 @@ for id in pairs(Cosmetics.SwordStyles) do
 	end
 end
 
+-- Облики зданий своей базы на карточках лавки: дом целиком или главный предмет комнаты. Вместе с миром эти модели
+-- не грузятся (их берёт LookStock, когда построен замок расы), поэтому каждую просим отдельно
+local function lookPiece(name)
+	if not HDModels.fetch(name) then
+		return
+	end
+	local model = HDModels.actor(name, CFrame.new(), { height = 8 })
+	if model then
+		model:SetAttribute("Box", model:GetExtentsSize())
+		publish(name, model)
+	end
+end
+
 -- Модели из облака подъезжают по одной уже после старта: пробуем снова, пока не соберём все
 if ServerStorage:WaitForChild("HDModels", 60) then
+	for _, l in ipairs(Looks.list(Races.Order)) do
+		task.spawn(lookPiece, LookRooms.showpiece(l.part, l.race, l.building))
+	end
 	for _ = 1, 60 do
 		for name, make in pairs(MAKE) do
 			local ok, model = pcall(make)

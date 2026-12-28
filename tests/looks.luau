@@ -5,6 +5,7 @@ local Products = require("../src/shared/ShopProducts")
 local Races = require("../src/shared/Races")
 local Schema = require("../src/shared/ProfileSchema")
 local Rooms = require("../src/shared/LookRooms")
+local Assets = require("../src/shared/HDAssets")
 
 local failed = 0
 local function check(ok, text)
@@ -24,6 +25,8 @@ for id in pairs(Looks.Extra) do
 	check(part ~= nil, "вариант с непонятным id: " .. id)
 	check(part ~= "interior" or Looks.building(race, building).room, "интерьер у здания без комнаты: " .. id)
 	check(Products[id] ~= nil, "нет строки в ShopProducts: " .. id)
+	local show = Rooms.showpiece(part, race, building)
+	check(show ~= nil and Assets[show] ~= nil, "на карточке лавки нечего показать: " .. id)
 end
 -- Обстановка: у каждого интерьера есть комната, предметы внутри, не стоят друг в друге, вход свободен и от двери
 -- можно дойти до любого места, где хватает места стоять

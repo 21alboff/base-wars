@@ -870,6 +870,8 @@ Theme.Icons = {
 	sk_spellblade = "rbxassetid://140452955878862",
 	sk_clones = "rbxassetid://90584256820035",
 	sk_anigmus = "rbxassetid://97129687885788",
+	sk_dance = "rbxassetid://124634802323511",
+	sk_giant = "rbxassetid://99331404646850",
 	sk_nova = "rbxassetid://80252153128142",
 	sk_drain = "rbxassetid://79352560981718",
 	sk_collapse = "rbxassetid://118143658134829",
@@ -931,8 +933,8 @@ Theme.Icons = {
 Theme.SkillIcons = {
 	mage = { Q = { A = "sk_blink", B = "sk_shield" }, W = { A = "sk_warp", B = "sk_arrow", C = "sk_eclipse" }, E = { A = "sk_refund", B = "sk_resonance", C = "sk_spellblade" }, R = { A = "sk_clones", B = "sk_anigmus" },
 		form = { Q = "sk_nova", W = "sk_drain", R = "sk_collapse" } }, -- «Арумагус»: кнопки в облике
-	rogue = { Q = { A = "sk_dash", B = "sk_smoke" }, W = { A = "sk_poison", B = "sk_kick", C = "sk_mark" }, E = { A = "sk_backstab", B = "sk_luck", C = "sk_lightfeet" } },
-	necro = { Q = { A = "sk_bonewall", B = "sk_deadgrip" }, W = { A = "sk_skeletons", B = "sk_lifesteal", C = "sk_fallen" }, E = { A = "sk_decay", B = "sk_undying", C = "sk_heavystep" } },
+	rogue = { Q = { A = "sk_dash", B = "sk_smoke" }, W = { A = "sk_poison", B = "sk_kick", C = "sk_mark" }, E = { A = "sk_backstab", B = "sk_luck", C = "sk_lightfeet" }, R = { A = "sk_dance" } },
+	necro = { Q = { A = "sk_bonewall", B = "sk_deadgrip" }, W = { A = "sk_skeletons", B = "sk_lifesteal", C = "sk_fallen" }, E = { A = "sk_decay", B = "sk_undying", C = "sk_heavystep" }, R = { A = "sk_giant" } },
 }
 Theme.ClassIcons = { mage = "hat", rogue = "class_rogue", necro = "class_necro" }
 Theme.UnitIcons = { Archer = "unit_archer", Spear = "unit_spear", Cavalry = "unit_cavalry", Siege = "unit_siege" }

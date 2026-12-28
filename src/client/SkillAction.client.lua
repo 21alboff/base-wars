@@ -25,11 +25,13 @@ local Config = require(Shared:WaitForChild("Config"))
 local Poses = require(Shared:WaitForChild("SkillPoses"))
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Sight = require(Shared:WaitForChild("Sight"))
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 local Show = require(script.Parent:WaitForChild("SkillShow"))
 local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
+task.spawn(require(script.Parent:WaitForChild("BlazeFx")).preload)
 
 local player = Players.LocalPlayer
 local rng = Random.new()
@@ -170,6 +172,74 @@ local function flatFrame(root)
 	return CFrame.lookAt(root.Position, root.Position + (flat.Magnitude > 0.05 and flat.Unit or Vector3.zAxis))
 end
 
+-- Кого накрыла зона: из-под этих мобов вырываются костяные руки. Список собираем, только когда он нужен постановке
+local function foesNear(center, radius)
+	return function()
+		local list = {}
+		local function add(m)
+			local part = m:IsA("Model") and (m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart)
+			local hum = part and m:FindFirstChildOfClass("Humanoid")
+			local d = part and part.Position - center
+			if hum and hum.Health > 0 and math.abs(d.Y) < 10 and Vector3.new(d.X, 0, d.Z).Magnitude <= radius + 1 then
+				table.insert(list, part.Position)
+			end
+		end
+		local camp = workspace:FindFirstChild("Creeps")
+		for _, m in ipairs(camp and camp:GetChildren() or {}) do
+			add(m)
+		end
+		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+			add(m)
+		end
+		return list
+	end
+end
+
+-- Хватка мёртвых: где сейчас на экране зверь, которого сервер видел в точке p, и не за стеной ли место для руки
+local function holdFor(c, a, owner)
+	local used = {}
+	function c.prey(p)
+		local best, bestD = nil, 9
+		local function look(m)
+			local part = m:IsA("Model") and not used[m] and (m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart)
+			local d = part and (part.Position - p).Magnitude or bestD
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+		local camp = workspace:FindFirstChild("Creeps")
+		for _, m in ipairs(camp and camp:GetChildren() or {}) do
+			look(m)
+		end
+		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+			look(m)
+		end
+		if not best then
+			return nil
+		end
+		used[best] = true
+		local part, hum = best:FindFirstChild("HumanoidRootPart") or best.PrimaryPart, best:FindFirstChildOfClass("Humanoid")
+		return function()
+			return part and part.Parent and hum and hum.Health > 0 and part.Position or nil
+		end
+	end
+	function c.clear(at)
+		local from = a and a.root.Position or c.center + Vector3.new(0, 3, 0)
+		return Sight.clear(from, at + Vector3.new(0, 3, 0), { a and a.character }, owner and owner:GetAttribute("MatchSide"), true)
+	end
+end
+
+-- То же по списку сервера "x,y,z;x,y,z": он знает точно, кого достала способность
+local function foesFrom(text)
+	local list = {}
+	for x, y, z in string.gmatch(text, "([^,;]+),([^,;]+),([^,;]+)") do
+		table.insert(list, Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
+	end
+	return function()
+		return list
+	end
+end
+
 -- Силуэт героя: крупные части тела цветом класса, тают на месте
 local GHOST = { "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg" }
 local GHOST_LITE = { "Head", "UpperTorso", "LowerTorso" }
@@ -198,39 +268,6 @@ local function speedLines(from, to, color)
 			frame * CFrame.new(rng:NextNumber(-1.8, 1.8), rng:NextNumber(-2, 2.4), -z), color:Lerp(Color3.new(1, 1, 1), i % 2 * 0.5), nil, 0.2)
 		tween(p, 0.4, { Transparency = 1, Size = Vector3.new(0.04, 0.04, len * 0.6) })
 		Debris:AddItem(p, 0.45)
-	end
-end
-
--- Из земли в зоне способности вырываются шипы: кристаллы мага или кости Повелителя мёртвых
-local BONE = Color3.fromRGB(226, 218, 196)
-local function eruption(center, radius, color, bones)
-	local count = amount(10)
-	for i = 1, count do
-		local a = i / count * 2 * math.pi + rng:NextNumber(-0.2, 0.2)
-		local r = radius * (i % 2 == 0 and rng:NextNumber(0.65, 0.9) or rng:NextNumber(0.2, 0.55))
-		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
-		local h = rng:NextNumber(2.2, 4) * (bones and 0.85 or 1.15)
-		local lean = CFrame.new(Fx.ground(Vector3.new(x, center.Y, z))) * CFrame.Angles(0, -a, 0) * CFrame.Angles(0, 0, math.rad(bones and 16 or -16))
-		local size = bones and Vector3.new(0.45, h, 0.45) or Vector3.new(0.8, h, 0.8)
-		local low, high = lean * CFrame.new(0, -h * 0.6, 0), lean * CFrame.new(0, h * 0.42, 0)
-		local pieces = { { fxPart(Enum.PartType.Block, size, low, bones and BONE or color, bones and Enum.Material.Slate or nil, bones and 0 or 0.1), CFrame.new() } }
-		if bones then
-			-- костяная рука: три пальца, загнутых к центру
-			for f = -1, 1 do
-				local rel = CFrame.new(-0.18, h / 2 + 0.3, f * 0.32) * CFrame.Angles(math.rad(f * 14), 0, math.rad(28))
-				table.insert(pieces, { fxPart(Enum.PartType.Block, Vector3.new(0.18, 0.85, 0.18), low * rel, BONE, Enum.Material.Slate), rel })
-			end
-		end
-		for _, piece in ipairs(pieces) do
-			local p, rel = piece[1], piece[2]
-			tween(p, 0.16, { CFrame = high * rel }, Enum.EasingStyle.Back)
-			task.delay(0.65, function()
-				if p.Parent then
-					tween(p, 0.35, { CFrame = low * rel, Transparency = bones and 0 or 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-				end
-			end)
-			Debris:AddItem(p, 1.05)
-		end
 	end
 end
 
@@ -368,6 +405,9 @@ end
 local function strikeFx(a)
 	local skill, root = a.skill, a.root
 	if skill.strike then
+		if a.character:GetAttribute("FormHidden") then
+			return -- бьёт тень, а не он
+		end
 		if near(root.Position) then
 			Show.strike(classOf(a), a.strike, flatFrame(root))
 		end
@@ -417,13 +457,14 @@ end
 
 -- Удар серии. Способность важнее: пока она не дошла до своего удара, взмах её не перебивает.
 local strikes = {}
-local function startStrike(a, index, late)
+-- shade — «Танец теней»: героя не видно, но серию он бьёт, с него берут позы тени (UltShow)
+local function startStrike(a, index, late, shade)
 	local class = classOf(a) or "mage"
 	local base = Poses.strikeOf(class, index)
-	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") then
+	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") and not shade then
 		return -- «Арумагус»: тела нет, вместо взмаха луч (FormShow)
 	end
-	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
+	if not shade and a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
 		return
 	end
 	local skill = strikes[base]
@@ -769,6 +810,20 @@ local function botFx(a, slot, variant, at)
 		c.to = me + look * math.min(d.Magnitude, cfg.length or cfg.distance)
 	elseif tag == "rogue.Q.B" or tag == "necro.Q.B" or tag == "necro.W.C" then
 		c.center = Fx.ground(me) -- эти способности встают вокруг самого героя
+		c.cf, c.foes = flatFrame(a.root), foesNear(c.center, c.r)
+		if tag == "necro.Q.B" then
+			local all = c.foes
+			holdFor(c, a, a.holder)
+			c.foes = function() -- списка сервера у бота нет: стену проверяем сами
+				local list = {}
+				for _, p in ipairs(all()) do
+					if c.clear(p - Vector3.new(0, 3, 0)) then
+						table.insert(list, p)
+					end
+				end
+				return list
+			end
+		end
 	elseif tag == "rogue.W.C" then
 		c.cf, c.dur, c.follow = flatFrame(a.root), 1.5, function()
 			return at
@@ -822,10 +877,6 @@ end)
 ------------------------------------------------------------------
 -- Зоны способностей: сервер рисует кольцо в workspace.SkillFx, мы поднимаем из него шипы
 ------------------------------------------------------------------
-local ERUPT = { -- шипы из костей: их цвет и радиус
-	["necro.Q.B"] = Color3.fromRGB(120, 200, 120),
-	["necro.W.C"] = Color3.fromRGB(190, 110, 200),
-}
 -- Сервер подписывает детали способностей атрибутом Fx ("mage.W.A"). Саму деталь прячем и рисуем вместо неё
 -- постановку из SkillShow. Подписи нет (предметы, пассивки) — деталь остаётся как была.
 local function heroAt(userId)
@@ -859,16 +910,31 @@ local function onSkillPart(obj)
 			return obj.Position
 		end
 	end
+	if a then
+		c.cf = flatFrame(a.root)
+	end
+	if tag == "necro.Q.B" then
+		local held = obj:GetAttribute("FxSpots")
+		c.foes, c.root = held and foesFrom(held) or foesNear(c.center, c.r), obj:GetAttribute("FxTime")
+		holdFor(c, a, Players:GetPlayerByUserId(obj:GetAttribute("FxOwner") or 0))
+	elseif tag == "necro.W.B" and a then
+		a.souls = (a.souls or 0) + 1
+		c.n = a.souls
+	end
 	if tag == "necro.W.C" then
 		c.dur = Config.HeroClasses.necro.W.C.window -- столько секунд убитые в круге встают скелетами
 	end
 	if a and tag == "mage.W.A" then
 		c.from = a.root.Position
 	end
-	Show.play(tag, c)
-	if ERUPT[tag] then
-		eruption(c.center, math.min(c.r, 14), ERUPT[tag], true)
+	c.n = obj:GetAttribute("FxCount") or c.n -- какой по счёту удар «Танца теней»
+	if a and tag == "rogue.R.A.hit" then
+		startStrike(a, (c.n - 1) % 3 + 1, 0.05, true)
+	elseif a and tag == "rogue.R.A.end" then
+		stopSkill(a)
+		startSkill(a, "R", "B") -- вышел из тени на колено
 	end
+	Show.play(tag, c)
 end
 task.spawn(function()
 	workspace:WaitForChild("SkillFx").ChildAdded:Connect(function(obj)

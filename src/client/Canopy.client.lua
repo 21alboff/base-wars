@@ -22,7 +22,7 @@ local nearIn, checkIn = 0, 0
 
 local function addCrown(part)
 	if part:IsA("BasePart") then
-		plants[part] = { root = part, parts = { part }, start = Rules.start(part.Name), goal = 0, now = 0 }
+		plants[part] = { root = part, parts = { part }, start = part:GetAttribute("CrownStart") or Rules.start(part.Name), goal = 0, now = 0 }
 	end
 end
 local function addBlock(root)

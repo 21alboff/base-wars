@@ -122,15 +122,19 @@ local function finish(m, now, heroes, api, tools)
 	if move == "sweep" then
 		tools.clear(m)
 		for _, h in ipairs(heroes) do
-			local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-			if R.inSweep(p.X, p.Z) then
+			if tools.caught(h, function(at)
+				local p = m.strikeAt:PointToObjectSpace(at)
+				return R.inSweep(p.X, p.Z)
+			end) then
 				tools.hit(m, h, spec.damage, api)
 			end
 		end
 	else
 		for _, h in ipairs(heroes) do
-			local p = m.slamAt:PointToObjectSpace(h.root.Position)
-			if R.onCrack(m.cracks, p.X, p.Z, p.Y - 3) then -- корень героя в 3 стадах над ногами
+			if tools.caught(h, function(at)
+				local p = m.slamAt:PointToObjectSpace(at)
+				return R.onCrack(m.cracks, p.X, p.Z, p.Y - 3)
+			end) then -- корень героя в 3 стадах над ногами
 				tools.hit(m, h, spec.damage * spec.slamMult, api, m.slamAt.Position)
 			end
 		end
@@ -163,8 +167,11 @@ local function dash(m, now, heroes, api, tools)
 	local done = math.max(m.dashDone, Combat.dashSeen(m.dashSeen, now, m.dashNow))
 	for _, h in ipairs(heroes) do
 		local d = h.root.Position - m.dashFrom
-		local along, side = d:Dot(dir), math.abs(d.X * dir.Z - d.Z * dir.X)
-		if not m.dashHit[h.player] and side <= R.LANE / 2 + R.TOUCH * 0.5 and along >= math.max(0, m.dashDone - 1.5) and along <= math.min(done + R.NOSE * 0.6, m.dashLen + R.NOSE) then
+		local along = d:Dot(dir)
+		if not m.dashHit[h.player] and tools.caught(h, function(at)
+			local o = at - m.dashFrom
+			return math.abs(o.X * dir.Z - o.Z * dir.X) <= R.LANE / 2 + R.TOUCH * 0.5
+		end) and along >= math.max(0, m.dashDone - 1.5) and along <= math.min(done + R.NOSE * 0.6, m.dashLen + R.NOSE) then
 			m.dashHit[h.player] = true
 			local out = dir:Cross(Vector3.yAxis) * (d:Dot(dir:Cross(Vector3.yAxis)) >= 0 and 1 or -1)
 			tools.hit(m, h, m.spec.damage * m.spec.chargeMult, api, h.root.Position - out * 3 - dir) -- отбрасывает вбок с дороги, а не к стене

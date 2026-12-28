@@ -8,6 +8,7 @@
 -- выбираются по месту. Модель смотрит в -Z (поправка — атрибут Yaw у шаблона).
 -- При замене остаются невидимыми твёрдые детали (столкновения те же) и детали со светом или огнём.
 
+local CanopyRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CanopyRules"))
 local HDModels = require(script.Parent:WaitForChild("HDModels"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Solids = require(script.Parent:WaitForChild("Solids"))
@@ -87,8 +88,13 @@ local function dress(site, folder)
 		stretch(model, frame, box)
 	end
 	local shadow = site:GetAttribute("shadow") == true
+	local crown = CanopyRules.homeStart(name)
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
+			if crown then -- крона прозрачна, когда закрывает героя или камера внутри неё (Canopy.client.lua)
+				d:SetAttribute("CrownStart", crown)
+				d:AddTag(CanopyRules.TAG)
+			end
 			d.CastShadow = shadow
 			d:SetAttribute("LobbyCastle", true)
 		end

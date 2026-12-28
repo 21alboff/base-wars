@@ -200,6 +200,10 @@ do
 	for level = 3, #Config.Creeps.levels do
 		check(utf8.len(T.text("strong", true, { camp = level, name = Config.Creeps.levels[level].name })) <= 75, "«Лагерь по силам» коротко: " .. level)
 	end
+	for _, t in ipairs({ T.text("defense", true), T.text("defense", false), T.text("defense", false, nil, true, true) }) do
+		check(string.find(t, "пушк", 1, true) ~= nil and string.find(t, "крепить", 1, true) ~= nil, "«Защитите башню»: и пушка, и укрепление: " .. t)
+	end
+	check(utf8.len(T.text("defense", true)) <= 75, "«Защитите башню» на телефоне коротко")
 	check(utf8.len(T.text("fortify", true)) <= 75, "«Укрепите башню» на телефоне коротко")
 	check(at(paid, { campsEmpty = true, pocket = 5 }) == "deposit", "звери побеждены, золото на руках — сначала казна")
 end
@@ -255,7 +259,10 @@ do
 	check(T.tip(lazy, { forest = true }) == "help" and T.tip(lazy, { forest = true, help = true }) == nil, "в лес не пошёл — к пушке, раз в ход")
 	check(T.tip(snapOf({ lootIdle = 20, back = 5 }), {}) == "forest" and T.tip(snapOf({ lootIdle = 20, back = 4 }), {}) == nil,
 		"звери вернулись — зовём в лес, не дожидаясь 45 секунд")
-	check(T.campHintRead("golem") > 4 and T.campHintRead("wolves") < 3, "длинную подсказку лагеря читают дольше")
+	check(T.campHintRead("golem") > 6 and T.campHintRead("wolves") >= 4 and T.campHintRead("wolves") < 5, "длинную подсказку лагеря читают дольше")
+	for kind in pairs(T.CAMP_HINTS) do
+		check(T.campHintRead(kind) < 10, "подсказку лагеря успевают прочесть, пока она на экране: " .. kind)
+	end
 	lazy.refuse = 44
 	check(T.tip(lazy, { forest = true }) == nil, "после совета про лес даём 45 секунд")
 	check(T.tip(snapOf({ lootIdle = 90, pause = true }), {}) == nil and T.tip(snapOf({ lootIdle = 9, camp = false, next = 3, pause = true }), {}) == nil,

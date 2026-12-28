@@ -44,6 +44,7 @@ Rooms.Size = {
 -- lights: { x, y, z, цвет, дальность, яркость }, fires: { x, y, z, размер } — живой огонь
 -- fixed: чего от обычной комнаты не убрать { x, z, ширина, глубина }: колонны, помост, стол архитектора
 local FIRE, CANDLE = { 255, 150, 70 }, { 255, 200, 130 }
+-- Первым в items — самый заметный предмет: он же на карточке в лавке гоблина (Rooms.showpiece)
 Rooms.List = {
 	-- «Удачливый охотник»: та же харчевня, обставленная как охотничий дом
 	Kingdom_Tavern = {
@@ -121,6 +122,15 @@ Rooms.List = {
 		lights = { { -3.9, 7, 6.2, CANDLE, 13, 1.1 }, { 0, 7.5, 0, CANDLE, 16, 0.8 }, { -3, 4.6, -1.7, CANDLE, 8, 0.7 } },
 	},
 }
+
+-- Чем показать облик на карточке лавки: фасад целым домом, интерьер его главным предметом, он в списке первый
+function Rooms.showpiece(part, race, building)
+	if part == "facade" then
+		return "Look_House_" .. race .. "_" .. building
+	end
+	local room = Rooms.List[race .. "_" .. building]
+	return room and room.items[1][1] or nil
+end
 
 -- Модели, которые нужны обликам расы
 function Rooms.models(race)

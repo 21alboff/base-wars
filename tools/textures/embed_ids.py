@@ -4,6 +4,7 @@
 картинкам, что стоят в свойствах объектов места, а номера внутри скриптов не замечает: в Studio картинка есть,
 в опубликованной игре пусто. Поэтому каждый такой номер ставим ещё и в свойство объекта SurfaceAppearance
 в ServerStorage.ImagePermits. Папка остаётся на сервере, телефон её не получает.
+Свои звуки (HeroSounds, SoundBank) закрыты так же: их номера ставим в свойство объекта Sound.
 
 Запуск:  python3 tools/textures/embed_ids.py          записать assets/ImagePermits.model.json
          python3 tools/textures/embed_ids.py --check  только проверить, что в файле есть все номера
@@ -12,7 +13,8 @@ import json, os, re, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "ImagePermits.model.json")
-SKIP = {"HDAssets.lua", "SoundBank.lua"}  # модели (их грузит сервер) и звуки (общие, из библиотеки Roblox)
+SKIP = {"HDAssets.lua"}  # модели: их грузит сервер
+SOUNDS = {"HeroSounds.lua", "SoundBank.lua"}  # звуки: длинный номер у своих и новых, старые из библиотеки Roblox короче
 ID = re.compile(r"(?<!\d)\d{13,16}(?!\d)")  # у наших картинок 14–15 цифр, у библиотечных звуков 10
 
 
@@ -34,8 +36,8 @@ def main():
         "children": [
             {
                 "name": "%s_%s" % (ids[n].split(".")[0], n),
-                "className": "SurfaceAppearance",
-                "properties": {"ColorMap": "rbxassetid://" + n},
+                "className": "Sound" if ids[n] in SOUNDS else "SurfaceAppearance",
+                "properties": {"SoundId" if ids[n] in SOUNDS else "ColorMap": "rbxassetid://" + n},
             }
             for n in sorted(ids)
         ],
@@ -52,12 +54,12 @@ def main():
             sys.exit("ImagePermits не подключён в default.project.json")
         if missing:
             sys.exit("запустите python3 tools/textures/embed_ids.py")
-        print("ок: %d картинок из скриптов лежат в файле игры" % len(ids))
+        print("ок: %d картинок и своих звуков из скриптов лежат в файле игры" % len(ids))
         return
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(model, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    print("записано картинок:", len(ids))
+    print("записано картинок и звуков:", len(ids))
 
 
 if __name__ == "__main__":

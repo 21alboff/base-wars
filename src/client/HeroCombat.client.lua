@@ -531,18 +531,24 @@ local function ownImpact(power, ranged)
 end
 
 -- from — откуда бьют (nil — неизвестно), attacker — игрок, чей это удар
-local function impact(target, position, from, power, attacker, ranged)
-	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
+-- skill — попала способность: у неё своя постановка, вспышка клинка не нужна
+local function impact(target, position, from, power, attacker, ranged, skill)
+	if not SoundBank.heroHit({ attacker = attacker, position = position, power = power, ranged = ranged, skill = skill })
+		and not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
 		playSound(position, power)
 	end
 	if target and target.Parent then
-		local mage = ranged and Show.PAL.mage
+		local pal = attacker and Show.PAL[attacker:GetAttribute("HeroClass")]
 		Punch.hit(target, position, {
 			dir = from and position - from,
 			power = power,
-			colors = mage and { mage.core, mage.accent } or nil,
+			colors = pal and { pal.core, pal.accent } or nil,
 			stiff = target:GetAttribute("Soldier") and 1 or target:FindFirstChild("ArmR") and 0.3 or 0.7, -- зверя ещё толкает сервер
 		})
+	end
+	local cam = workspace.CurrentCamera
+	if not ranged and not skill and attacker and cam and (cam.CFrame.Position - position).Magnitude < 160 then
+		Show.bladeHit(attacker:GetAttribute("HeroClass"), position, from, power)
 	end
 	if ranged and target and target.Parent then
 		local troot = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
@@ -591,7 +597,9 @@ local STAFF_SPEED = Show.STAFF_SPEED
 -- power — номер удара серии: третий крупнее и ярче; miss — цели нет, заряд гаснет в воздухе
 -- forks — точки остальных задетых: к ним от заряда отходят нити
 local function staffShot(from, to, power, miss, forks)
-	SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
+	if not SoundBank.heroCast(from, power) then
+		SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
+	end
 	local cam = workspace.CurrentCamera
 	if cam and (cam.CFrame.Position - from).Magnitude < 220 then
 		Show.staffShot(from, to, power, miss)
@@ -709,6 +717,9 @@ local function lightAttack()
 	end
 	if not alive() or now < busyUntil or now < stunUntil or choosing() or player:GetAttribute("Held") then
 		return
+	end
+	if (player:GetAttribute("DanceUntil") or 0) > workspace:GetServerTimeNow() then
+		return -- «Танец теней»: за героя бьют тени
 	end
 	attackQueued = false
 	local index = series.swing(now)
@@ -1150,17 +1161,27 @@ local function placeTouchButton(name)
 end
 
 -- Зелье — товар лавки гоблина: кнопка на экране появляется, только когда зелья куплены, и показывает запас
-local potionBound = false
+-- На сенсорном экране касание пьёт, удержание показывает описание, как у способностей
+local HintTip = require(script.Parent:WaitForChild("HintTip"))
+local potionBound, potionTip = false, nil
+local function aboutPotion()
+	return "Зелье лечения: " .. (player:GetAttribute("Potions") or 0), string.format("Сразу возвращает %d%% здоровья. Раз в %d с.", Config.Goblin.potionHeal * 100, Config.Goblin.potionCooldown)
+end
 local function refreshPotionButton()
 	local n = player:GetAttribute("Potions") or 0
 	if n > 0 and not potionBound then
 		potionBound = true
-		ContextActionService:BindAction("HeroPotion", touchAction(function(down)
-			if down then
-				ActionEvent:FireServer("potion")
-			end
-		end), true, Enum.KeyCode.ButtonX)
+		ContextActionService:BindAction("HeroPotion", function(action, inputState, input)
+			local finger = input and input.UserInputType == Enum.UserInputType.Touch
+			return touchAction(function(down, cancelled)
+				if finger and not down and not cancelled and not (potionTip and potionTip.held()) or not finger and down then
+					ActionEvent:FireServer("potion")
+				end
+			end)(action, inputState, input)
+		end, true, Enum.KeyCode.ButtonX)
 		placeTouchButton("HeroPotion")
+		local ok, button = pcall(ContextActionService.GetButton, ContextActionService, "HeroPotion")
+		potionTip = ok and button and HintTip.attach(button, aboutPotion, { hold = true }) or nil
 	elseif n <= 0 and potionBound then
 		potionBound = false
 		ContextActionService:UnbindAction("HeroPotion")
@@ -1382,7 +1403,7 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local from = aroot and aroot.Position
 	local function show()
 		if not already then
-			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged)
+			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged, label == "skill")
 		end
 		if isNumber then
 			damageNumber(data, text)

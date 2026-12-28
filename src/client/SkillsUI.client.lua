@@ -152,6 +152,15 @@ local function barNumber(parent, size)
 	}, parent)
 end
 local healthText = barNumber(healthFrame, 15)
+-- На Арене окно SkillsUI спрятано целиком (AwayFromLobby), а здоровье нужно: его полоска переходит в своё окно
+local arenaGui = make("ScreenGui", { Name = "HeroHealth", ResetOnSpawn = false, Enabled = false }, player.PlayerGui)
+local ARENA_Y = -100 -- низ полоски: над строкой цели и подсказкой о боссе (ArenaGuide, TrialUI)
+local arenaPlate = pill(make("Frame", { Name = "Plate", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(BAR_W + 78, 28), Position = UDim2.new(0.5, 0, 1, ARENA_Y - 5),
+	BackgroundColor3 = Color3.fromRGB(11, 15, 18), BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 0 }, arenaGui))
+arenaPlate:SetAttribute("ThemeRole", "deco")
+local function onArena()
+	return player:GetAttribute("InTrials") ~= nil and player:GetAttribute("MatchSide") == nil
+end
 -- Значков сердца и капли у полос нет: ilias попросил убрать (27.12.2026)
 -- число бежит вместе с полоской
 local function writeHealth(share)
@@ -179,6 +188,18 @@ end })
 local healthMax = nil -- предел здоровья сменился (уровень, вещь): доля другая, но это не удар и не лечение
 local healthOf = nil -- чьё здоровье на полоске: у нового героя она полная сразу, без спада и искр
 
+-- Стандартная полоска здоровья Roblox в углу лишняя: здоровье показывает наша
+task.spawn(function()
+	for _ = 1, 10 do
+		if pcall(function()
+			game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+		end) then
+			return
+		end
+		task.wait(1)
+	end
+end)
+
 local healthConn = {}
 local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
 local function refreshHealth()
@@ -187,7 +208,7 @@ local function refreshHealth()
 		healthFrame.Visible = false
 		return
 	end
-	healthFrame.Visible = not lobbyHides
+	healthFrame.Visible = onArena() or not lobbyHides
 	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
 	local k = math.clamp(hp / max, 0, 1)
 	if healthOf ~= hum or healthMax ~= max or not healthFrame.Visible then
@@ -374,8 +395,10 @@ local function layoutSlotIcon(ui, hasIcon, chosen)
 	ui.icon.ImageTransparency = chosen and 0 or 0.35
 end
 -- Пока картинка не загрузилась, название видно: иначе на телефоне пустая кнопка (отчёт dot 162)
-local function pictureReady(img, key)
-	return Theme.setPicture(img, key) and img.IsLoaded ~= false
+local function pictureReady(ui, key)
+	local has = Theme.setPicture(ui.icon, key)
+	ui.waiting = has and ui.icon.IsLoaded == false
+	return has and not ui.waiting
 end
 
 local function hasSlot(slot)
@@ -399,7 +422,7 @@ local function refreshSlots()
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if form and form[slot] then
-			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon("mage", "form", slot)), true)
+			layoutSlotIcon(ui, pictureReady(ui, skillIcon("mage", "form", slot)), true)
 			ui.name.Text = form[slot].name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			ui.rank.Text = ""
@@ -418,7 +441,7 @@ local function refreshSlots()
 			ui.rank.Text = ""
 			ui.stroke.Color, ui.stroke.Transparency = Color3.fromRGB(255, 220, 120), 0
 		else
-			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
+			layoutSlotIcon(ui, pictureReady(ui, skillIcon(className(), slot, v)), true)
 			ui.name.Text = sk.name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
@@ -1268,6 +1291,18 @@ UiFit.fit(pickFrame, { y = 0.45 })
 for _, ui in pairs(slotUi) do
 	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
 end
+-- О загрузке картинки Roblox сообщает не всегда (Studio, 6940589): пока на кнопке название вместо картинки, проверяем сами
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, ui in pairs(slotUi) do
+			if ui.waiting and ui.icon.IsLoaded then
+				refreshSlots()
+				break
+			end
+		end
+	end
+end)
 
 -- Способности: на сенсорном экране колесом вокруг «Удара» (UiFit.touchLayout), на компьютере в ряд на панели героя
 local WHEEL = { Q = "Q", W = "W", R = "HeroUlt" }
@@ -1357,8 +1392,13 @@ placeBars = function()
 	end
 	local p = UiFit.heroPanel(gui)
 	healthFrame.AnchorPoint, manaFrame.AnchorPoint = Vector2.zero, Vector2.zero
-	healthFrame.Position = UiFit.heroPoint(p, HERO.barsX, mana and 13 or 16)
-	healthFrame.Size = UDim2.fromOffset(HERO.barW * p.s, 10)
+	if onArena() then
+		mana = false
+		healthFrame.Position, healthFrame.Size = UDim2.new(0.5, -(BAR_W + 46) / 2, 1, ARENA_Y - 10), UDim2.fromOffset(BAR_W, 10)
+	else
+		healthFrame.Position = UiFit.heroPoint(p, HERO.barsX, mana and 13 or 16)
+		healthFrame.Size = UDim2.fromOffset(HERO.barW * p.s, 10)
+	end
 	manaFrame.Position = UiFit.heroPoint(p, HERO.barsX, 28)
 	manaFrame.Size = UDim2.fromOffset(HERO.barW * p.s, 4)
 	-- души: два числа друг под другом, у остальных одно
@@ -1425,6 +1465,20 @@ UiFit.onResize(gui, function()
 	refreshSlots()
 	refreshHealth()
 end)
+
+-- Арена: полоска в своём окне. Показ босса и окно платформы её прячут
+local function hostHealth()
+	local arena = onArena()
+	healthFrame.Parent = arena and arenaGui or gui
+	arenaPlate.Visible = not isTouch()
+	arenaGui.Enabled = arena and player:GetAttribute("BossIntro") == nil and player:GetAttribute("TrialBusy") ~= "pad"
+	placeBars()
+	refreshHealth()
+end
+for _, attr in ipairs({ "InTrials", "MatchSide", "BossIntro", "TrialBusy" }) do
+	player:GetAttributeChangedSignal(attr):Connect(hostHealth)
+end
+UiFit.onResize(arenaGui, hostHealth)
 
 -- Телефон в лобби: правый столбик рамки лобби (выбор режима и кнопки боя) лежит там же, где умения,
 -- мана и здоровье. Пока рамка лобби на экране (DraftUI LobbyBox), они спрятаны; на своей базе,

@@ -248,5 +248,13 @@ function SoundBank.at(_name, _pos, _opts) end
 function SoundBank.staffHit(_data)
 	return false
 end
+-- Звуки классов (HeroAudio): попадание { attacker, position, power, ranged, skill } и выстрел посоха.
+-- true — сыграно своим звуком класса, прежний не нужен
+function SoundBank.heroHit(_data)
+	return false
+end
+function SoundBank.heroCast(_from, _power)
+	return false
+end
 
 return SoundBank

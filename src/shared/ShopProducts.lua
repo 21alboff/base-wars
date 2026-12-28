@@ -19,6 +19,13 @@ return {
 	base_Pirates = 0,
 	stone = 0,
 	elixir = 0,
+	-- печати (Economy.SealPacks) и наборы (Economy.Sets): состав и цены утвердил ilias 28.12.2026
+	seals_100 = 0,
+	seals_500 = 0,
+	seals_1500 = 0,
+	set_arena = 0,
+	set_base = 0,
+	set_all = 0,
 	facade_Kingdom_Tavern = 0,
 	interior_Kingdom_Tavern = 0,
 	interior_Kingdom_Citadel = 0,

@@ -147,7 +147,7 @@ local timerFrame = make("Frame", {
 	Size = UDim2.new(0, 260, 0, 70),
 	Visible = false,
 }, gui)
-Glass.panel(timerFrame, 16, 0.4)
+Glass.panel(timerFrame, 16, 0.22) -- темнее прочих: красные секунды читаются и на снегу
 local timerText = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, 0, 0, 44),
@@ -364,6 +364,7 @@ local function fitToScreen()
 	tipText.TextSize = low and 15 or 18
 	placeResult()
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
+	local PANEL_W = UiFit.compact(gui) and PANEL_W or 380 -- на большом экране строка с печатями целиком (Studio, 6940589)
 	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
 	local wide = fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, PANEL_W) or PANEL_W
 	panel.Size = UDim2.new(0, wide, 0, PANEL_H)

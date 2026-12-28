@@ -5,7 +5,7 @@
 -- Правила (решения ilias, 22.12):
 --   * главный доход это матчи (MatchRewards); Арена и база приносят намного меньше;
 --   * манекены и бусты работают только на Арене, в матчах все равны; уровни оружия не продаются (ilias, 23.12);
---   * печати за Robux не продаются, случайных наборов нет;
+--   * печати продаются и за Robux (просьба ilias, 28.12), случайных наборов нет;
 --   * базы рас, кроме Королевства, покупаются; играть любой расой в матче можно сразу.
 --
 -- Все функции, которые меняют data, зовите внутри Profiles.update. now — os.time().
@@ -385,7 +385,7 @@ item({
 		return { key = "storage" .. rank, name = "Склад на " .. hours .. " часов",
 			note = string.format("Монеты замков копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
 			price = Economy.StoragePrice[rank], robux = Economy.StorageRobux[rank],
-			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Сначала поставьте лесопилку или каменоломню" or nil }
+			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Нужна лесопилка или каменоломня" or nil }
 	end,
 	give = function(data, now)
 		settle(data, now)
@@ -536,6 +536,66 @@ end
 ------------------------------------------------------------------
 -- Покупки за Robux
 ------------------------------------------------------------------
+-- Наборы: постоянный состав, только за Robux, случайного внутри нет. part.key — ключ обычного товара.
+-- mode: для Арены, для базы или для всех режимов. cover — живая обложка (SetCover): чем дороже набор, тем эпичнее. Уровней оружия тут нет, и силы в матчах набор не даёт.
+-- part.key из MatchRewards.SetOnly — облик, которого отдельно не купить. Состав и цены утвердил ilias 28.12.2026. Пока номер набора в ShopProducts 0, вкладки «Наборы» в лавке нет.
+------------------------------------------------------------------
+Economy.SetModes = { { id = "weapon", name = "Только для Арены" }, { id = "base", name = "Только для базы" }, { id = "all", name = "Для всех режимов" } }
+Economy.Sets = {
+	{ id = "set_arena", mode = "weapon", name = "Набор гладиатора", robux = 199, cover = "arena", parts = { { key = "dummy2" }, { key = "dummy4" }, { key = "stone", n = 5 } } },
+	{ id = "set_base", mode = "base", name = "Набор хозяина", robux = 249, cover = "base", parts = { { key = "sawmill2" }, { key = "quarry2" }, { key = "storage2" } } },
+	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, cover = "night", parts = { { key = "power2" }, { key = "base_Midnight" }, { key = "frame_conqueror" } } },
+}
+
+-- Печати за Robux. Одна печать тут не дешевле, чем в товарах с ценой в Robux: напрямую брать никогда не дороже (tests/economy.luau).
+Economy.SealPacks = {
+	{ id = "seals_100", seals = 100, robux = 49, name = "Горсть печатей", stage = "Reward_Seals_1", cover = "seals1" },
+	{ id = "seals_500", seals = 500, robux = 199, name = "Мешочек печатей", stage = "Reward_Seals_2", cover = "seals2" },
+	{ id = "seals_1500", seals = 1500, robux = 559, name = "Сундук печатей", stage = "Reward_Seals_3", cover = "seals3" },
+}
+
+-- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности (без обликов, которые есть только в наборе),
+-- owned — всё постоянное уже есть, locked — есть часть: второй раз за неё платить не предлагаем.
+function Economy.setView(data, set)
+	local v = { id = set.id, name = set.name, robux = set.robux, full = 0, parts = {} }
+	local have, lasting = 0, 0
+	local fresh = {}
+	for _, p in ipairs(Economy.robuxList()) do
+		fresh[p.key] = p
+	end
+	for _, part in ipairs(set.parts) do
+		local good, n = fresh[part.key] or MatchRewards.SetOnly[part.key], part.n or 1
+		v.full += (good.robux or 0) * n -- облик только из набора отдельной цены не имеет
+		local owned = Economy.hasPaid(data, part.key)
+		if owned ~= nil then
+			lasting += 1
+			have += owned and 1 or 0
+		end
+		table.insert(v.parts, { key = part.key, name = good.name, n = n, owned = owned == true })
+	end
+	v.owned = lasting > 0 and have == lasting
+	v.locked = have > 0 and not v.owned and "Часть набора у вас уже есть" or nil
+	return v
+end
+
+-- Есть ли у игрока купленное навсегда; nil — товар расходуется (камень, эликсир)
+function Economy.hasPaid(data, key)
+	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
+	local storage = tonumber(string.match(key, "^storage(%d+)$"))
+	local look = MatchRewards.SetOnly[key]
+	if look then
+		return Schema.isUnlocked(data, look.kind, look.unlock)
+	elseif mult then
+		return data.trials.dummy >= (table.find(TrialRules.DummyMults, mult) or math.huge)
+	elseif storage then
+		return data.shop.storage >= storage
+	elseif key == "stone" or key == "elixir" then
+		return nil
+	end
+	return byId[key].state(data).owned == true
+end
+
+------------------------------------------------------------------
 -- Все ключи товаров, которые можно продавать за Robux: { key, name, robux } по порядку.
 -- По этому списку создаются товары в кабинете (Shared.ShopProducts).
 function Economy.robuxList()
@@ -560,13 +620,29 @@ function Economy.robuxList()
 end
 
 -- Выдать оплаченное. Деньги уже списаны Roblox, поэтому товар выдаётся всегда: если игрок за это время
--- получил его сам, вместо товара приходят точильные камни на ту же сумму Robux (печати за Robux не выдаём никогда).
+-- получил его сам, вместо товара приходят точильные камни на ту же сумму Robux (печати приходят только за покупку печатей).
 -- Предел запаса бустов здесь не действует: оплаченное не должно пропасть. Возвращает true и текст, или false.
 function Economy.grantPaid(data, key, now)
 	local function instead(robux)
 		local n = math.max(1, math.ceil(robux / Economy.STONE_ROBUX))
 		data.trials.stones += n
 		return true, string.format("Это у вас уже было, вместо покупки: точильных камней %d", n)
+	end
+	for _, pack in ipairs(Economy.SealPacks) do
+		if pack.id == key then
+			Schema.addCurrency(data, "seals", pack.seals)
+			return true, string.format("%s, %d шт.", pack.name, pack.seals)
+		end
+	end
+	for _, set in ipairs(Economy.Sets) do
+		if set.id == key then
+			for _, part in ipairs(set.parts) do
+				for _ = 1, part.n or 1 do
+					Economy.grantPaid(data, part.key, now)
+				end
+			end
+			return true, set.name
+		end
 	end
 	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
 	local dummyRank = mult and table.find(TrialRules.DummyMults, mult)
@@ -585,6 +661,15 @@ function Economy.grantPaid(data, key, now)
 		settle(data, now)
 		data.shop.storage = storage
 		return true, "Склад на " .. Economy.StorageHours[storage] .. " часов"
+	end
+	local look = MatchRewards.SetOnly[key]
+	if look then
+		if Schema.isUnlocked(data, look.kind, look.unlock) then
+			return instead(1) -- своей цены у облика нет
+		end
+		Schema.unlock(data, look.kind, look.unlock)
+		MatchRewards.equip(data, look.slot, look.unlock) -- куплено только что: сразу видно над героем
+		return true, look.name
 	end
 	local it = byId[key]
 	if not it or not it.give or it.id == "storage" then

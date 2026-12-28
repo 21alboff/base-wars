@@ -208,6 +208,9 @@ local armyPanel = make("Frame", {
 }, gui)
 armyPanel:SetAttribute("ThemeRole", "deco")
 make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, armyPanel)
+UiFit.onResize(gui, function()
+	armyPanel.Position = UDim2.new(0, UiFit.armyLeft(), 1, -10)
+end)
 local armyGlow = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(255, 211, 107), Thickness = 2, Transparency = 1 }, armyPanel)
 -- уровень только что вырос: панель (на телефоне круг) мигает ARMY_FLASH секунд, отдельной надписи нет (просьба ilias)
 local ARMY_FLASH = 3
@@ -879,7 +882,7 @@ armyOrb.frame.Activated:Connect(function(input)
 end)
 local function layoutArmyOrb(on)
 	local a = state and state.army
-	on = on and a ~= nil
+	on = on and a ~= nil and not (player:GetAttribute("Gunner") ~= nil and UiFit.phoneTop(gui).army.yields)
 	armyOrb.frame.Visible, armyWord.Visible, armyNeed.Visible = on, on, on
 	if on then
 		local t = UiFit.phoneTop(gui).army
@@ -992,6 +995,11 @@ local function newsClock()
 	end
 	return (pausedAt or now) - newsPaused
 end
+local scoresCovered = false
+local function placeScores() -- раскрытая плашка закрывает карту и всё под ней
+	local scored = inMatch and state ~= nil and state.army ~= nil
+	score.layout(scored and not headerOpen and not scoresCovered and "row" or nil, UiFit.phoneTop(gui).scores)
+end
 local function layoutPhoneLine()
 	local notice = newsClock() < noticeUntil
 	if (player:GetAttribute("BattleNotice") == true) ~= notice then
@@ -1001,6 +1009,13 @@ local function layoutPhoneLine()
 	headerText.Visible = headerOpen or notice
 	showPlate(headerOpen or notice)
 	layoutArmyOrb(inMatch and not headerOpen)
+	-- самый низкий экран: строка вожака и подсказка лагеря вместе достают до очков армий, очки на эти секунды уходят
+	local phone = UiFit.phoneTop(gui)
+	local covered = phone.low and select(1, UiFit.slotPlace(gui)) > phone.scores.y or false
+	if covered ~= scoresCovered then
+		scoresCovered = covered
+		placeScores()
+	end
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
@@ -1031,7 +1046,7 @@ layoutHeader = function()
 	refreshScore()
 	local scored = inMatch and state ~= nil and state.army ~= nil
 	if compact then
-		score.layout(scored and not headerOpen and "row" or nil, UiFit.phoneTop(gui).scores) -- раскрытая плашка закрывает карту и всё под ней
+		placeScores()
 	else
 		score.layout(scored and "wide" or nil, { d = TURN_D, y = TURN_Y })
 	end

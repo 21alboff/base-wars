@@ -1,0 +1,122 @@
+{
+ "FxMage_Blast": {
+  "id": 118782755353306,
+  "sha": "151643792dc1d81f"
+ },
+ "FxMage_Crack": {
+  "id": 135632045740437,
+  "sha": "3d4b61f9c990431f"
+ },
+ "FxMage_Flame": {
+  "id": 105759421734056,
+  "sha": "3fc1e08bb9cfaf51"
+ },
+ "FxMage_Groove": {
+  "id": 106331656646852,
+  "sha": "b8c33011d01d90e4"
+ },
+ "FxMage_Slash1": {
+  "id": 86922240564102,
+  "sha": "3440eba0ab58b441"
+ },
+ "FxMage_Slash2": {
+  "id": 91577381653917,
+  "sha": "6c0842e15c964b62"
+ },
+ "FxMage_Slash3": {
+  "id": 133285778088219,
+  "sha": "6343d9cb898283c6"
+ },
+ "FxMage_Slash4": {
+  "id": 133849351824485,
+  "sha": "0d0791b3ff2b744d"
+ },
+ "FxNecro_Blast": {
+  "id": 129647872860117,
+  "sha": "eef8a47b3c91fad9"
+ },
+ "FxNecro_Crack": {
+  "id": 111510315345235,
+  "sha": "403ff45e23dc91a6"
+ },
+ "FxNecro_Flame": {
+  "id": 132204299922278,
+  "sha": "a65a600937c87660"
+ },
+ "FxNecro_Groove": {
+  "id": 89620380129965,
+  "sha": "b5b63eeeb0c9e804"
+ },
+ "FxNecro_Slash1": {
+  "id": 118701398841867,
+  "sha": "71b860be80f31bc1"
+ },
+ "FxNecro_Slash2": {
+  "id": 124856285926475,
+  "sha": "d0f56428f60a7625"
+ },
+ "FxNecro_Slash3": {
+  "id": 71845079365352,
+  "sha": "277a44977fcad285"
+ },
+ "FxNecro_Slash4": {
+  "id": 88012105753867,
+  "sha": "c61699a5145cba02"
+ },
+ "FxRogue_Blast": {
+  "id": 123545078408717,
+  "sha": "b2aeb56e5b2e89c0"
+ },
+ "FxRogue_Crack": {
+  "id": 99895737751149,
+  "sha": "a5260390af5b3fa3"
+ },
+ "FxRogue_Flame": {
+  "id": 134951413426497,
+  "sha": "18ee307e7c5c6ead"
+ },
+ "FxRogue_Groove": {
+  "id": 89688588082157,
+  "sha": "3009d07cbe7f458f"
+ },
+ "FxRogue_Slash1": {
+  "id": 71845190196587,
+  "sha": "4de754db924fd972"
+ },
+ "FxRogue_Slash2": {
+  "id": 75101489571892,
+  "sha": "868f841cd7ff61ed"
+ },
+ "FxRogue_Slash3": {
+  "id": 120640512991400,
+  "sha": "31fa9697b810d52d"
+ },
+ "FxRogue_Slash4": {
+  "id": 72667791958480,
+  "sha": "2140e31482240c5b"
+ },
+ "Fx_Dust": {
+  "id": 130308088098338,
+  "sha": "5582a99d0d4aee65"
+ },
+ "Fx_Glow": {
+  "id": 122993611459765,
+  "sha": "5602d79a35d6d628"
+ },
+ "Fx_Ring": {
+  "id": 100557144064249,
+  "sha": "4ddeea20c34a4872"
+ },
+ "Fx_SootCrack": {
+  "id": 140225948537805,
+  "sha": "5fed6b1fe307347d"
+ },
+ "Fx_SootGroove": {
+  "id": 107459554891057,
+  "sha": "1caa1adaaf5d94d6"
+ },
+ "Fx_Star": {
+  "id": 128258818366419,
+  "sha": "3ff618485f93e16a"
+ }
+}
