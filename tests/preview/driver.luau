@@ -4349,6 +4349,26 @@ if SCENARIO == "castledecor" then
 			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
 				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
 			end
+			-- удар и заряд посоха сквозь дверь: сервер не знает, что створка у игрока открыта, поэтому на луче в проёме
+			-- не должно быть ничего твёрдого (отчёт dot 403)
+			for _, dx in ipairs({ -1, 0, 1 }) do
+				local from = frame:PointToWorldSpace(Vector3.new(at.X + dx, 4, at.Z - 3))
+				local to = frame:PointToWorldSpace(Vector3.new(at.X + dx, 4, at.Z + 2))
+				for _, p in ipairs(solidParts) do
+					local u, v, h = p.CFrame:PointToObjectSpace(from), p.CFrame:PointToObjectSpace(to), p.Size / 2
+					local t0, t1 = 0, 1
+					for _, i in ipairs({ "X", "Y", "Z" }) do
+						local d = v[i] - u[i]
+						if math.abs(d) < 1e-6 then
+							t1 = math.abs(u[i]) > h[i] and -1 or t1
+						else
+							t0 = math.max(t0, math.min((-h[i] - u[i]) / d, (h[i] - u[i]) / d))
+							t1 = math.min(t1, math.max((-h[i] - u[i]) / d, (h[i] - u[i]) / d))
+						end
+					end
+					assert(t0 >= t1, string.format("луч в проёме двери упирается в %s < %s", p.Name, p.Parent.Name))
+				end
+			end
 			local rise, what = climb(frame, at.X, at.Z - 9, -size.Z / 2 + 2.5, math.min(0, Map.BaseHeight - frame.Position.Y))
 			assert(rise < 0.08, string.format("у двери ступенька %.2f (%s): герой с короткими ногами застрянет", rise, what))
 			local area, lost, where = walk(m:FindFirstChild("Interior"), frame, size, at, 1.3)
