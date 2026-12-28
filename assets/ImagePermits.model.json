@@ -268,6 +268,13 @@
    }
   },
   {
+   "name": "ArenaHub_108564312090851",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://108564312090851"
+   }
+  },
+  {
    "name": "Theme_109065559795112",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1549,6 +1556,13 @@
    }
   },
   {
+   "name": "ArenaHub_139440913129892",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://139440913129892"
+   }
+  },
+  {
    "name": "SkillFilms_139513688075556",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2694,6 +2708,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://93713495589410"
+   }
+  },
+  {
+   "name": "ArenaHub_93879243623150",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93879243623150"
    }
   },
   {

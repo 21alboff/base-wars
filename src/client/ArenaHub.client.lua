@@ -138,18 +138,35 @@ local function loadSkins(skins)
 	preload("hall", hall)
 	preload("arena", arena)
 end
--- Песок арены — картинки материала, в образцах сеток их нет: без этого первый показ шёл на гладком жёлтом полу (Studio, a2af9ced).
--- Просим через ImageLabel, как небо в LightDirector
+-- Песок арены — картинки материала, в образцах сеток их нет: без этого первый показ шёл на гладком полу (Studio, a2af9ced).
+-- Прочитать их у самого MaterialVariant скрипту нельзя (нет права Plugin), поэтому номера здесь; что они те же, что в
+-- assets/materials/ArenaSand.model.json, проверяет tests/arenasand.py. Просим через ImageLabel, как небо в LightDirector
+local SAND = { 108564312090851, 139440913129892, 93879243623150 }
 task.spawn(function()
-	local sand = game:GetService("MaterialService"):WaitForChild("ArenaSand", 30)
 	local list = {}
-	for _, map in ipairs(sand and { "ColorMap", "NormalMap", "RoughnessMap" } or {}) do
+	for _, id in ipairs(SAND) do
 		local image = Instance.new("ImageLabel")
-		image.Image = sand[map]
+		image.Image = "rbxassetid://" .. id
 		table.insert(list, image)
 	end
 	pcall(ContentProvider.PreloadAsync, ContentProvider, list)
 end)
+-- Босс спит в клетке за аркой: его сетки и картинки просим вне очереди, пока игрок внизу, иначе на первом показе он силуэт
+local asked = setmetatable({}, { __mode = "k" })
+local function askBoss(hall)
+	local h = hub()
+	local folder = h and h:FindFirstChild("Sleepers")
+	local def = Rules.Levels[hall or 0]
+	for _, entry in ipairs(folder and def and def.pack or {}) do
+		for _, m in ipairs(folder:GetChildren()) do
+			local hd = m.Name == Rules.Monsters[entry[1]].name and m:FindFirstChild("HD")
+			if hd and not asked[hd] then
+				asked[hd] = true
+				task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { hd })
+			end
+		end
+	end
+end
 -- Папку сервер кладёт, когда сам скачает модели: может и через несколько минут
 local early = ReplicatedStorage:FindFirstChild("ArenaSkins")
 if early then
@@ -203,6 +220,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if s.inside then
 		dress()
+		askBoss(s.pad and s.pad.hall)
+		askBoss(s.reached or 1)
 	end
 end)
 

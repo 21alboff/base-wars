@@ -5536,7 +5536,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.Parent = skins
 			skins.Parent = nil -- папка приедет позже
 			CP.GetAssetFetchStatus = function() return bad and Enum.AssetFetchStatus.Failure or Enum.AssetFetchStatus.Success end
+			local sand = 0
 			CP.PreloadAsync = function(_, list, cb)
+				if not cb then -- песок и спящие боссы: ответа не ждут
+					sand += list[1]:IsA("ImageLabel") and #list or 0
+					return
+				end
 				during, asked = during or wall.Transparency, asked + #list
 				for _, p in ipairs(list) do
 					if p:IsA("MeshPart") then
@@ -5547,6 +5552,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			require("ArenaHub")
 			step(3)
 			check("папки сеток ещё нет: простые стены видны", wall.Transparency == 0 and asked == 0)
+			check("три картинки песка запрошены заранее", sand == 3)
 			skins.Parent = RS
 			RS.ChildAdded:__fire(skins)
 			step(2)
