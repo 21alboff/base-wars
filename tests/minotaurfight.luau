@@ -26,6 +26,9 @@ local function fight(seconds, how, startAt)
 	local log = { hits = {}, moves = {}, far = 0, stuck = 0, gaps = {} }
 	local push
 	local tools = {}
+	function tools.caught(h, inside)
+		return inside(h.root.Position)
+	end
 	function tools.show(_, name, value)
 		log[name] = value
 	end

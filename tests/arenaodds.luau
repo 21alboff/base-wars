@@ -1,6 +1,6 @@
 -- Пробные бои Арены: сколько раз из ста побеждает игрок разного умения с оружием своего уровня, на один и на два ниже.
 -- Боссы настоящие (Server.Trials.Monsters и их бои), герой — кукла: видит опасное место, через время реакции уходит кратчайшим
--- путём, часть ударов просыпает. Собирает и запускает tests/arenaodds.py. HALL, FIGHTS, MIGHTS, WORKS задаёт он.
+-- путём, часть ударов просыпает. Сеть настоящая: вспышку он видит на VIEW секунд позже, а сервер видит его на LATE позади. Собирает и запускает tests/arenaodds.py. HALL, FIGHTS, MIGHTS, WORKS задаёт он.
 --
 -- Цель (решение ilias 27.12.2026): опытный со своим боссом почти всегда, средний примерно в двух боях из трёх; на два уровня
 -- выше опытный примерно в 3 из 10. Новому боссу нужна своя ветка в hazards: где сейчас опасно и с какого мига это видно.
@@ -15,6 +15,7 @@ local SKILLS = { -- react — реакция, miss — доля проспанн
 }
 local HEALTH, SPEED, SWING, EDGE = 120, 16, 0.45, 46
 local MULT = { 1, 1, 1.5 } -- серия ударов
+local VIEW, LATE = 0.1, 0.2
 local PUSH = { weak = 1.8, medium = 3.2, strong = 5.8, none = 0 } -- на сколько стадов относит удар
 local rnd = Random.new(7)
 local jobs = {}
@@ -190,6 +191,7 @@ local function fight(weapon, skill)
 	local mons, pack, goals, decoys = {}, {}, {}, {}
 	local hp, t, stunned, lastHit = HEALTH, 0, 0, {}
 	local pos, shove = Vector3.new(0, 3, -14), Vector3.zero
+	local path = {} -- где герой был: сервер получает его место с опозданием
 	local api = { broadcast = function() end }
 	function api.damageHero(_, amount, model, from, opts)
 		if (lastHit[model] or 0) + 0.3 > __NOW then
@@ -269,7 +271,7 @@ local function fight(weapon, skill)
 						awake[id] = rnd:NextNumber() >= skill.miss
 					end
 					if visible and not noticed[id] then
-						noticed[id] = __NOW + (rnd:NextNumber() - 0.5) * 0.2
+						noticed[id] = __NOW + VIEW + (rnd:NextNumber() - 0.5) * 0.2
 					end
 					if visible == "seen" or awake[id] and noticed[id] and __NOW - noticed[id] >= skill.react then
 						table.insert(seen, inside)
@@ -334,9 +336,12 @@ local function fight(weapon, skill)
 		if root.Anchored then -- в лапах у Стива
 			pos = Vector3.new(root.Position.X, 3, root.Position.Z)
 		else
-			root.CFrame = CFrame.new(pos.X, __NOW < jumpUntil and 7 or 3, pos.Z)
+			table.insert(path, { t = __NOW, at = CFrame.new(pos.X, __NOW < jumpUntil and 7 or 3, pos.Z), v = v })
+			while path[2] and path[2].t <= __NOW - LATE do
+				table.remove(path, 1)
+			end
+			root.CFrame, root.AssemblyLinearVelocity = path[1].at, path[1].v
 		end
-		root.AssemblyLinearVelocity = v
 		-- удары героя
 		if __NOW >= swingAt and not flee and not stuck and at and flat(at - pos).Magnitude <= reach(target) then
 			combo = combo % 3 + 1

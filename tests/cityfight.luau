@@ -99,6 +99,9 @@ local function fight(seconds, how, hp)
 	local hero = { player = { GetNetworkPing = function() return 0.03 end }, root = { Position = Vector3.new(0, 3, -8) } }
 	local log = { hits = {}, moves = {}, hot = 0, far = 0, flights = 0, volleys = 0, air = 0, m = m, folder = folder, drones = {} }
 	local tools = {}
+	function tools.caught(h, inside)
+		return inside(h.root.Position)
+	end
 	function tools.show(_, name, value)
 		log[name] = value
 		log.flights += name == "TakeOffAt" and 1 or 0
