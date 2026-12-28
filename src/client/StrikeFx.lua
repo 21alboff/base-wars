@@ -656,7 +656,9 @@ function Fx.debris(o)
 end
 
 -- Вспышка света на земле вокруг
-function Fx.light(pos, color, range, life)
+-- bright — сила в первый миг, дальше гаснет
+function Fx.light(pos, color, range, life, bright)
+	bright = bright or 6
 	if lite then
 		return
 	end
@@ -664,10 +666,10 @@ function Fx.light(pos, color, range, life)
 	holder.WorldPosition = pos
 	holder.Parent = workspace.Terrain
 	local l = Instance.new("PointLight")
-	l.Color, l.Range, l.Brightness = color, range, 6
+	l.Color, l.Range, l.Brightness = color, range, bright
 	l.Parent = holder
 	add({ step = function(k)
-		l.Brightness = 6 * (1 - k)
+		l.Brightness = bright * (1 - k)
 	end, stop = function()
 		holder:Destroy()
 	end }, 0, life or 0.5)
