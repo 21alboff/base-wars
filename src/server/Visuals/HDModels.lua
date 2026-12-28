@@ -296,6 +296,15 @@ function HDModels.lookAt(model, id, frame, size)
 	end)
 end
 
+-- Пометить твёрдую форму самого дома: другой облик (LookDraw) убирает её и ставит свою. Твёрдые предметы у дома не трогаем
+function HDModels.ownShell(house)
+	for _, p in ipairs(house:GetChildren()) do
+		if p:IsA("BasePart") and (p.Name == "Form" or p.Name == "Body") then
+			p:SetAttribute("HouseShell", true)
+		end
+	end
+end
+
 -- Стена с проёмами. k — набор Kit в системе комнаты, стена стоит вдоль оси u (X или Z) на расстоянии c
 -- от центра, длина L, высота H, толщина t. holes — список { u0, u1, y0, y1 } в координатах вдоль стены.
 -- Стена режется на прямоугольники так, чтобы проёмы остались пустыми.
@@ -770,11 +779,15 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		m.Name = "Furniture"
 		m.Parent = folder
 	end
-	-- своя база Детей Полуночи: там экспозиция ночная, и лампы ярче 0,5 выбеливают зал (Studio, 7f8dd113)
-	if string.match(tostring(model:GetAttribute("Look")), "^Midnight_") then
+	-- своя база: в светлых залах главных башен лампы выбеливали стены, а у Детей Полуночи ещё и экспозиция ночная
+	-- (Studio, 2009a932). Первые секунды, пока движок не досчитал лампы, зал освещён только небом, на это числа не влияют
+	local look = tostring(model:GetAttribute("Look"))
+	local dim = (look == "Kingdom_Citadel" or look == "Temple_Citadel") and 0.65 or 1
+	local most = look == "Midnight_Citadel" and 0.3 or string.match(look, "^Midnight_") and 0.5 or math.huge
+	if dim < 1 or most < math.huge then
 		for _, d in ipairs(folder:GetDescendants()) do
 			if d:IsA("PointLight") then
-				d.Brightness = math.min(d.Brightness, 0.5)
+				d.Brightness = math.min(d.Brightness * dim, most)
 			end
 		end
 	end
@@ -1531,6 +1544,7 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 			body.CastShadow = false
 			body.Name = "Body"
 		end
+		HDModels.ownShell(house)
 		for _, r in ipairs(spec.ramps or {}) do
 			HDModels.ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6], r.stone)
 		end
@@ -1544,6 +1558,9 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		body.Transparency = 1
 		body.CastShadow = false
 		body.Name = "Body"
+	end
+	if not spec.solids then
+		HDModels.ownShell(house)
 	end
 	-- флаг команды на углу плиты, слева от входа
 	teamFlag(Kit.new(house, k.origin * CFrame.new(0, 0.5, 0), 1, nil), side, -w / 2 + 1, -d / 2 + 1, 0,

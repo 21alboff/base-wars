@@ -70,6 +70,7 @@ MODULES = {
     "SetCover": "src/client/SetCover.lua",
     "BuildingLooks": "src/shared/BuildingLooks.lua",
     "LookDraw": "src/client/LookDraw.lua",
+    "LookHouses": "src/client/LookHouses.lua",
     "LookRooms": "src/shared/LookRooms.lua",
     "LookPictures": "src/shared/LookPictures.lua",
     "LookStock": "src/server/HomeBase/LookStock.lua",

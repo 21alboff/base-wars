@@ -1,5 +1,5 @@
 {
- "comment": "Предметы вторых интерьеров своей базы (Look_*): «Удачливый охотник» и комнаты всех рас, из Tripo; розы, плющ, знамя и гирлянды собраны в Blender (home-quest/vtorye-doma/ishodniki: rozy.py, kolonna.py, klumba.py, znamya.py, garland.py), Desk_* столы в главной башне (tripo/skripty/pravka_stolov.py). Правка: tripo/skripty/pravka_komnat.py. Размеры и расстановка: LookRooms.lua. Грузятся, только когда построен свой замок (LookStock). Загрузка: hdcloud.py upload tools/hdcloud/look-rooms.json --out ПАПКА, папка hdcloud/look. Look_House_*: другие модели домов, Blender, home-quest/ohotnik/ishodniki (hh_hi.py, hh_low.py, hh_bake.py). Остальные дома Королевства: home-quest/vtorye-doma/ishodniki (yard2.py с houses2.py, up2.py раскладывает по файлам, shrink.py облегчает картинки).",
+ "comment": "Предметы вторых интерьеров своей базы (Look_*): «Удачливый охотник» и комнаты всех рас, из Tripo; розы, плющ, знамя и гирлянды собраны в Blender (home-quest/vtorye-doma/ishodniki: rozy.py, kolonna.py, klumba.py, znamya.py, garland.py), Desk_* столы в главной башне (tripo/skripty/pravka_stolov.py). Правка: tripo/skripty/pravka_komnat.py. Размеры и расстановка: LookRooms.lua. Грузятся, только когда построен свой замок (LookStock). Загрузка: hdcloud.py upload tools/hdcloud/look-rooms.json --out ПАПКА, папка hdcloud/look. Look_House_*: другие модели домов, Blender, home-quest/ohotnik/ishodniki (hh_hi.py, hh_low.py, hh_bake.py). Остальные дома Королевства: home-quest/vtorye-doma/ishodniki (yard2.py с houses2.py, up2.py раскладывает по файлам, shrink.py облегчает картинки). Дома Полуночи, Лотоса и Братства: Tripo, ishodniki/doma-tripo/pravka_domov.py.",
  "items": [
   {
    "name": "Look_Hunter_Cauldron"
@@ -295,6 +295,78 @@
   },
   {
    "name": "Look_House_Kingdom_Citadel_Roses",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_Barracks",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_Citadel",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_Crypt",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_GeneratorTower",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_Lab",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Midnight_WolfDen",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Barracks",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Citadel",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Lighthouse",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Shipyard",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Tavern",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Pirates_Treasury",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_Barracks",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_Citadel",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_Pagoda",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_RobotWorkshop",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_StupaBell",
+   "yaw": 180
+  },
+  {
+   "name": "Look_House_Temple_TeaHouse",
    "yaw": 180
   }
  ]
