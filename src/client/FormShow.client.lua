@@ -74,7 +74,7 @@ local function begin(player)
 		mine.CameraMinZoomDistance = math.min(ZOOM, mine.CameraMaxZoomDistance)
 	end
 	shows[player] = s
-	Show.play("mage.R.B", { dur = time, late = s.late, body = s.body ~= nil, follow = function()
+	Show.play("mage.R.B", { who = player, dur = time, late = s.late, body = s.body ~= nil, follow = function()
 		return root.Position
 	end, energy = function()
 		return player:GetAttribute("FormEnergy") or 0
@@ -112,7 +112,7 @@ local function startBeam(player, s)
 		end
 		return beam
 	end
-	Show.play("mage.R.B.beam", { dur = math.max(0.1, left(player, "FormUntil")), size = s.body and 1.4 or nil, from = function()
+	Show.play("mage.R.B.beam", { who = player, dur = math.max(0.1, left(player, "FormUntil")), size = s.body and 1.4 or nil, from = function()
 		if s.body then
 			return s.root.Position + aim().look * 1.4 + Vector3.new(0, CHEST - footOf(s), 0)
 		end
@@ -158,7 +158,7 @@ function stepBody(player, s, now, dt)
 		local len = s.body:length("Run")
 		for i, at in ipairs(STEPS) do
 			if s.ran and math.floor((t - at) / len) > math.floor((s.ran - at) / len) then
-				Show.play("mage.R.B.step", { center = Fx.ground(s.cf * Vector3.new(i == 1 and 1.4 or -1.4, 1, -1)) })
+				Show.play("mage.R.B.step", { who = player, center = Fx.ground(s.cf * Vector3.new(i == 1 and 1.4 or -1.4, 1, -1)) })
 			end
 		end
 	end
@@ -201,7 +201,7 @@ function drain(player)
 	end
 	local id = {}
 	s.drain = id
-	Show.play("mage.R.B.field", { dur = time, r = FORM.form.W.radius, follow = function()
+	Show.play("mage.R.B.field", { who = player, dur = time, r = FORM.form.W.radius, follow = function()
 		return s.root.Position
 	end, alive = function()
 		return shows[player] == s and s.drain == id

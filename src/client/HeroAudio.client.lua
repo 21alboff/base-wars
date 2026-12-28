@@ -33,35 +33,43 @@ for class, file in pairs(Data.Files) do
 	end
 end
 
-local last = {} -- [имя] = когда играл
-local function mine(pos)
+-- [герой][имя] = когда играл. У каждого героя свой счёт: четыре мага применили одно и то же разом — слышно всех
+local last = setmetatable({}, { __mode = "k" })
+local NOBODY = {} -- чей звук, неизвестно
+-- who — чей звук: игрок или фигура бота. Неизвестно чей — судим по расстоянию
+local function mine(who, pos)
+	if who then
+		return who == me
+	end
 	local root = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
 	return root ~= nil and (root.Position - pos).Magnitude < 14
 end
 
 -- o: volume; skip — сколько секунд начала пропустить; gap — не чаще; important — ультимейт, место в микшере найдётся;
--- follow — звук едет за героем; alive — повторяемый звук держится, пока true
+-- follow — звук едет за героем; alive — повторяемый звук держится, пока true; who — чей звук. Возвращает true, если заиграл
 local function play(name, pos, o)
 	o = o or {}
 	local clip = Data.Clips[name]
 	local id = clip and ready[clip[1]]
 	local now = os.clock()
-	if not id or typeof(pos) ~= "Vector3" or now - (last[name] or -9) < (o.gap or 0.06) or not Bank.audible(pos, FAR) then
-		return
+	local owner = o.who or NOBODY
+	last[owner] = last[owner] or {}
+	if not id or typeof(pos) ~= "Vector3" or now - (last[owner][name] or -9) < (o.gap or 0.06) or not Bank.audible(pos, FAR) then
+		return false
 	end
 	local skip = o.skip or 0
 	local from, length = clip[2] + skip, clip[3] - skip
 	local slot = Bank.claim(math.min(length, 2), o.important)
 	if not slot then
-		return
+		return false
 	end
-	last[name] = now
+	last[owner][name] = now
 	local holder = Instance.new("Attachment")
 	holder.WorldPosition = pos
 	holder.Parent = workspace.Terrain
 	local s = Bank.bind(slot, Instance.new("Sound"))
 	s.SoundId = id
-	s.Volume = LOUD * (o.volume or 1) * (mine(pos) and 1 or OTHERS)
+	s.Volume = LOUD * (o.volume or 1) * (mine(o.who, pos) and 1 or OTHERS)
 	s.RollOffMode = Enum.RollOffMode.InverseTapered
 	s.RollOffMinDistance, s.RollOffMaxDistance = NEAR, FAR
 	s.SoundGroup = SoundService:FindFirstChild("Effects")
@@ -93,6 +101,7 @@ local function play(name, pos, o)
 			end
 		end)
 	end
+	return true
 end
 
 local turn = {}
@@ -106,143 +115,150 @@ local function placeOf(c)
 	return at or c.at or c.center or c.to or c.cf and c.cf.Position or c.from
 end
 
-local ULT = { important = true }
-local function ult(skip)
-	return skip and { important = true, skip = skip } or ULT
+local function ult(c, skip)
+	return { important = true, skip = skip, who = c.who }
 end
 
 -- [имя показа] = function(место, c). Доли секунды — сдвиги, с которыми звук собран (tools/sounds/clips.py)
 local cues = {
-	["mage.Q.A"] = function(at)
-		play("MageBlink", at)
+	["mage.Q.A"] = function(at, c)
+		play("MageBlink", at, { who = c.who })
 	end,
 	["mage.Q.B"] = function(at, c)
-		play("MageShield", at, { follow = c.follow })
+		play("MageShield", at, { follow = c.follow, who = c.who })
 		local untilT = os.clock() + (c.dur or 1) - 0.05
 		task.spawn(function() -- щит разбивается, когда пробит или кончился
 			while os.clock() < untilT and (not c.alive or c.alive()) do
 				task.wait(0.05)
 			end
-			play("MageShieldBreak", placeOf(c))
+			if c.gone and c.gone() then
+				return -- герой погиб или поставил щит заново: этот не разбивался
+			end
+			play("MageShieldBreak", placeOf(c), { who = c.who })
 		end)
 	end,
-	["mage.W.A"] = function(at)
-		play("MageVortex", at)
+	["mage.W.A"] = function(at, c)
+		play("MageVortex", at, { who = c.who })
 	end,
 	["mage.W.B"] = function(_, c)
-		play("MageArrow", c.from)
+		play("MageArrow", c.from, { who = c.who })
 	end,
 	["mage.W.C"] = function(at, c)
-		play("MageEclipse", at, { follow = c.follow })
+		play("MageEclipse", at, { follow = c.follow, who = c.who })
 	end,
-	["mage.W.C.shot"] = function(at)
-		play(nextOf("MageOrb", 2), at)
+	["mage.W.C.shot"] = function(at, c)
+		play(nextOf("MageOrb", 2), at, { who = c.who })
 	end,
-	["mage.R.A"] = function(at)
-		play("MageClones", at, ULT)
+	["mage.R.A"] = function(at, c)
+		play("MageClones", at, ult(c))
 	end,
-	["mage.R.A.end"] = function(at)
-		play("MageCloneEnd", at, { gap = 0.3 })
+	["mage.R.A.end"] = function(at, c)
+		play("MageCloneEnd", at, { gap = 0.3, who = c.who })
 	end,
 	["mage.R.B"] = function(at, c)
 		if c.late then
 			return
 		end
-		play("ArumagusGather", at, ult(0.15))
+		play("ArumagusGather", at, ult(c, 0.15))
 		for name, wait in pairs({ ArumagusGrow = 0.46, ArumagusLand = 1.05 }) do
 			task.delay(wait, function()
 				if not c.alive or c.alive() then
-					play(name, placeOf(c), ULT)
+					play(name, placeOf(c), ult(c))
 				end
 			end)
 		end
 	end,
-	["mage.R.B.step"] = function(at)
-		play(nextOf("ArumagusStep", 2), at)
+	["mage.R.B.step"] = function(at, c)
+		play(nextOf("ArumagusStep", 2), at, { who = c.who })
 	end,
 	["mage.R.B.beam"] = function(_, c)
-		play("ArumagusBeam", c.from(), { important = true, follow = c.from, alive = c.alive })
+		local o = { important = true, follow = c.from, alive = c.alive, who = c.who }
+		task.spawn(function() -- файл ещё грузится или место занято: луч держится долго, пробуем снова
+			while c.alive() and not play("ArumagusBeam", c.from(), o) do
+				task.wait(0.2)
+			end
+		end)
 	end,
-	["mage.R.B.nova"] = function(at)
-		play("ArumagusNova", at, ULT)
+	["mage.R.B.nova"] = function(at, c)
+		play("ArumagusNova", at, ult(c))
 	end,
-	["mage.R.B.field"] = function(at)
-		play("ArumagusDrain", at, ULT)
+	["mage.R.B.field"] = function(at, c)
+		play("ArumagusDrain", at, ult(c))
 	end,
-	["mage.R.B.pull"] = function(at)
-		play("ArumagusBoom", at, ULT)
+	["mage.R.B.pull"] = function(at, c)
+		play("ArumagusBoom", at, ult(c))
 	end,
 	["rogue.Q.A"] = function(_, c)
-		play("RogueDash", c.to or placeOf(c))
+		play("RogueDash", c.to or placeOf(c), { who = c.who })
 	end,
-	["rogue.Q.B"] = function(at)
-		play("RogueSmoke", at)
+	["rogue.Q.B"] = function(at, c)
+		play("RogueSmoke", at, { who = c.who })
 	end,
-	["rogue.W.A"] = function(at)
-		play("RoguePoison", at)
+	["rogue.W.A"] = function(at, c)
+		play("RoguePoison", at, { who = c.who })
 	end,
-	["rogue.W.B"] = function(at)
-		play("RogueSweep", at, { skip = 0.05 })
+	["rogue.W.B"] = function(at, c)
+		play("RogueSweep", at, { skip = 0.05, who = c.who })
 	end,
-	["rogue.W.C"] = function(at)
-		play("RogueMark", at)
+	["rogue.W.C"] = function(at, c)
+		play("RogueMark", at, { who = c.who })
 	end,
-	["rogue.R.A"] = function(at)
-		play("DanceStart", at, ult(0.2))
+	["rogue.R.A"] = function(at, c)
+		play("DanceStart", at, ult(c, 0.2))
 	end,
-	["rogue.R.A.hit"] = function(at)
-		play(nextOf("DanceHit", 4), at, { important = true, skip = 0.03 })
+	["rogue.R.A.hit"] = function(at, c)
+		play(nextOf("DanceHit", 4), at, ult(c, 0.03))
 	end,
-	["rogue.R.A.end"] = function(at)
-		play("DanceEnd", at, ult(0.1))
+	["rogue.R.A.end"] = function(at, c)
+		play("DanceEnd", at, ult(c, 0.1))
 	end,
 	["necro.Q.A"] = function(_, c)
-		play("NecroWall", c.from and c.to and (c.from + c.to) / 2 or placeOf(c))
+		play("NecroWall", c.from and c.to and (c.from + c.to) / 2 or placeOf(c), { who = c.who })
 	end,
 	["necro.Q.B"] = function(at, c)
-		play("NecroGrasp", at)
-		task.delay(c.root or c.dur or 1.8, play, "NecroGraspEnd", at)
+		play("NecroGrasp", at, { who = c.who })
+		task.delay(c.root or c.dur or 1.8, play, "NecroGraspEnd", at, { who = c.who })
 	end,
-	["necro.W.A"] = function(at)
-		play(nextOf("NecroRaise", 2), at)
+	["necro.W.A"] = function(at, c)
+		play(nextOf("NecroRaise", 2), at, { who = c.who })
 	end,
-	["necro.W.A.self"] = function(at)
-		play("NecroRaiseCast", at)
+	["necro.W.A.self"] = function(at, c)
+		play("NecroRaiseCast", at, { who = c.who })
 	end,
-	["necro.W.B.self"] = function(at)
-		play("NecroRaiseCast", at)
+	["necro.W.B.self"] = function(at, c)
+		play("NecroRaiseCast", at, { who = c.who })
 	end,
 	["necro.W.B"] = function(_, c)
-		play(nextOf("NecroDrain", 3), c.to or placeOf(c), { skip = 0.15 })
+		play(nextOf("NecroDrain", 3), c.to or placeOf(c), { skip = 0.15, who = c.who })
 	end,
-	["necro.W.C"] = function(at)
-		play("NecroArmy", at)
+	["necro.W.C"] = function(at, c)
+		play("NecroArmy", at, { who = c.who })
 	end,
-	["necro.R.A"] = function(at)
-		play("GiantSummon", at, ult(0.2)) -- камни и кости стучат вместе с трещинами Rise
+	["necro.R.A"] = function(at, c)
+		play("GiantSummon", at, ult(c, 0.2)) -- камни и кости стучат вместе с трещинами Rise
 	end,
 	["necro.R.A.crack"] = function(at, c)
 		if (c.n or 9) <= 3 then -- шаг; остальные трещины уже слышны в GiantSummon и GiantSink
-			play(nextOf("GiantStep", 2), at)
+			play(nextOf("GiantStep", 2), at, { who = c.who })
 		end
 	end,
-	["necro.R.A.roar"] = function(at)
-		play("GiantRoar", at, ULT)
+	["necro.R.A.roar"] = function(at, c)
+		play("GiantRoar", at, ult(c))
 	end,
-	["necro.R.A.slam"] = function(at)
-		play("GiantSlam", at, ULT)
+	["necro.R.A.slam"] = function(at, c)
+		play("GiantSlam", at, ult(c))
 	end,
-	["necro.R.A.sweep"] = function(at)
-		play("GiantSweep", at, ult(0.02))
+	["necro.R.A.sweep"] = function(at, c)
+		play("GiantSweep", at, ult(c, 0.02))
 	end,
-	["necro.R.A.end"] = function(at)
-		play("GiantSink", at, ULT)
+	["necro.R.A.end"] = function(at, c)
+		play("GiantSink", at, ult(c))
 	end,
 }
 -- копии мага повторяют способность следом за ним: тише
 for clone, name in pairs({ ["mage.W.A.clone"] = "MageVortex", ["mage.W.B.clone"] = "MageArrow" }) do
 	cues[clone] = function(_, c)
-		play(name, c.center or c.from, { volume = 0.5, gap = 0.1 })
+		play(name, c.center or c.from, { volume = 0.5, gap = 0.1, who = c.who })
 	end
 end
 
@@ -257,19 +273,19 @@ local HITS = { mage = "MageHit", rogue = "RogueHit", necro = "NecroHit" }
 local SWINGS = { rogue = { "RogueSwing", 0.06 }, necro = { "NecroSwing", 0.115 } } -- вторая цифра: столько начала взмаха прошло до показа
 
 -- Взмах клинка; у посоха вместо него выстрел (Bank.heroCast)
-Show.struck = function(class, index, cf)
+Show.struck = function(class, index, cf, who)
 	local q = SWINGS[class]
 	if q and cf then
-		play(q[1] .. math.clamp(index, 1, 3), cf.Position, { skip = q[2] + (index == 3 and 0.035 or 0) })
+		play(q[1] .. math.clamp(index, 1, 3), cf.Position, { skip = q[2] + (index == 3 and 0.035 or 0), who = who })
 	end
 end
 
 -- Возвращают true, если звук класса есть и прежний играть не нужно
-Bank.heroCast = function(from, power)
+Bank.heroCast = function(from, power, who)
 	if not ready.mage then
 		return false
 	end
-	play("MageCast" .. (power == 3 and 3 or turn.MageCast == 1 and 2 or 1), from)
+	play("MageCast" .. (power == 3 and 3 or turn.MageCast == 1 and 2 or 1), from, { who = who })
 	turn.MageCast = turn.MageCast == 1 and 2 or 1
 	return true
 end
@@ -284,10 +300,10 @@ Bank.heroHit = function(d)
 		return true -- у способности свой звук, лязг клинка поверх не нужен
 	end
 	if (d.power or 1) >= 1.5 then
-		play(name .. "3", d.position)
+		play(name .. "3", d.position, { who = p })
 	else
 		turn[name] = (turn[name] or 0) % 2 + 1
-		play(name .. turn[name], d.position)
+		play(name .. turn[name], d.position, { who = p })
 	end
 	return true
 end

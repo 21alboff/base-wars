@@ -253,7 +253,7 @@ end
 function SoundBank.heroHit(_data)
 	return false
 end
-function SoundBank.heroCast(_from, _power)
+function SoundBank.heroCast(_from, _power, _who)
 	return false
 end
 

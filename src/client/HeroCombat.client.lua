@@ -596,8 +596,8 @@ local STAFF_SPEED = Show.STAFF_SPEED
 
 -- power — номер удара серии: третий крупнее и ярче; miss — цели нет, заряд гаснет в воздухе
 -- forks — точки остальных задетых: к ним от заряда отходят нити
-local function staffShot(from, to, power, miss, forks)
-	if not SoundBank.heroCast(from, power) then
+local function staffShot(from, to, power, miss, forks, who)
+	if not SoundBank.heroCast(from, power, who) then
 		SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
 	end
 	local cam = workspace.CurrentCamera
@@ -660,7 +660,7 @@ local function shootStaff(targets, power)
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
-	staffShot(from, to, power, best == nil, forks)
+	staffShot(from, to, power, best == nil, forks, player)
 	feel("CombatFeel", "Kick", 0, power == 3 and 2.2 or 1.2, power == 3 and -3 or -1.5) -- отдача: взгляд чуть вверх
 	local flight = (to - from).Magnitude / STAFF_SPEED
 	staffLandsAt = os.clock() + flight
@@ -680,7 +680,7 @@ StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big, forks)
 	end
 	local tip = StaffTip.of(attacker and attacker.Character)
 	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
-	staffShot(tip or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil)
+	staffShot(tip or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil, attacker)
 end)
 
 ------------------------------------------------------------------
