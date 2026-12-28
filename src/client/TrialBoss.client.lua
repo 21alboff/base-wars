@@ -1367,6 +1367,16 @@ local function stepDark()
 	if player:GetAttribute("ArenaDark") ~= dark then
 		player:SetAttribute("ArenaDark", dark)
 	end
+	-- арена, где игрок сейчас бьётся сам: погиб или вышел — nil. По ней босс решает, темнить ли небо (PaladinFx)
+	local fight = run and run.arena or nil
+	for _, m in ipairs(run and run.group or {}) do
+		if m.id == player.UserId and not m.alive then
+			fight = nil
+		end
+	end
+	if player:GetAttribute("ArenaFight") ~= fight then
+		player:SetAttribute("ArenaFight", fight)
+	end
 end
 
 -- Камера плавно поднимается на время боя (TrialBosses.CameraLift) и опускается после него

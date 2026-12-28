@@ -1073,6 +1073,12 @@ do
 	for name in pairs(Clips.names("paladin")) do
 		BONES[name] = { {}, CFrame.identity, CFrame.identity }
 	end
+	local people, fight = game:GetService("Players"), "Arena_1"
+	local wasPlayer = people.LocalPlayer
+	arena.Name = "Arena_1"
+	rawset(people, "LocalPlayer", { GetAttribute = function(_, name)
+		return name == "ArenaFight" and fight or nil
+	end })
 	for k, v in pairs({ Look = "paladin", RootHeight = 8, FloorY = 0, Waking = 1 }) do
 		model:SetAttribute(k, v)
 	end
@@ -1143,6 +1149,18 @@ do
 	end
 	act("eclipse", 2.5, { HolySpots = "8.0,-10.0;-9.0,6.0;0.0,14.0" })
 	check(DUSK > 0.65, "в затмение светло: " .. DUSK)
+	fight = nil -- погиб, товарищи бьются дальше
+	run(0.1)
+	check(DUSK > 0.2, "после гибели посветлело рывком: " .. DUSK)
+	run(1.5)
+	check(DUSK == 0, "погибшему всё ещё темно: " .. DUSK)
+	fight, DUSK = "Arena_2", 0.33 -- рядом свой бой с другим боссом: его свет не трогаем
+	run(0.3)
+	check(DUSK == 0.33, "чужой паладин меняет небо: " .. DUSK)
+	fight, DUSK = "Arena_1", 0
+	model:SetAttribute("Act", nil)
+	run(1)
+	act("eclipse", 2.5)
 	local seen = 0
 	for _, p in ipairs(wear:GetChildren()) do
 		if p.Size.X == 44 and p.Transparency < 0.85 then
@@ -1186,6 +1204,7 @@ do
 	model.Parent = nil
 	run(0.1)
 	check(torch.Color.B < 0.1 and flame.Color.B < 0.1 and DUSK == 0, "факелы не вернули свой цвет")
+	rawset(people, "LocalPlayer", wasPlayer)
 
 	-- выход
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
