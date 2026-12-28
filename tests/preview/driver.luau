@@ -9936,6 +9936,25 @@ if SCENARIO == "ui" then
 					bad("примерка нового фасада не работает")
 				end
 				look("примерка", true)
+				-- тестовый режим владельца: окно оплаты Robux не открывается даже с настоящим номером товара
+				do
+					local Client, Products, Market = require("ProfileClient"), require("ShopProducts"), game:GetService("MarketplaceService")
+					local was, prompt, asked = Client.test, Market.PromptProductPurchase, 0
+					Market.PromptProductPurchase = function()
+						asked += 1
+					end
+					Products.facade_Kingdom_Tavern = 123
+					Client.test = true
+					el("BuyRobux").Activated:__fire()
+					local inTest = asked
+					look("тестовый режим", true)
+					Client.test = false
+					el("BuyRobux").Activated:__fire()
+					if inTest ~= 0 or asked ~= 1 then
+						bad(string.format("оплата Robux: в тестовом режиме окон %d, в обычном %d", inTest, asked - inTest))
+					end
+					Client.test, Products.facade_Kingdom_Tavern, Market.PromptProductPurchase = was, 0, prompt
+				end
 				-- покупка: запрос, ответ сервера, облик стоит
 				local before = #__FIRED
 				el("BuySeals").Activated:__fire()

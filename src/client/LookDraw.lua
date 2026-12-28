@@ -475,7 +475,7 @@ local function heroIn(p)
 		return false
 	end
 	local at, h = p.CFrame:PointToObjectSpace(root.Position), p.Size / 2
-	return math.abs(at.X) < h.X + 1 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1
+	return math.abs(at.X) < h.X + 1.4 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1.4 -- герой шириной 2,6
 end
 local waiting = setmetatable({}, { __mode = "k" }) -- деталь -> ждёт, пока герой отойдёт
 local function harden(p)
@@ -734,14 +734,15 @@ end
 
 -- Доехали ли с сервера все детали обычного дома или его комнаты (Architect пишет их число). Дольше SCANT не ждём
 local SCANT = 12
-local asked = setmetatable({}, { __mode = "k" }) -- дом -> когда карточку попросили впервые
+local asked = { HD = setmetatable({}, { __mode = "k" }), Interior = setmetatable({}, { __mode = "k" }) } -- дом -> когда карточку попросили впервые
 local function whole(house, name)
 	local n = 0
 	for _, d in ipairs(house[name]:GetDescendants()) do
 		n += d:IsA("BasePart") and 1 or 0
 	end
-	asked[house] = asked[house] or os.clock()
-	return n >= (house:GetAttribute(name .. "Parts") or 0) or os.clock() - asked[house] > SCANT
+	local since = asked[name]
+	since[house] = since[house] or os.clock()
+	return n >= (house:GetAttribute(name .. "Parts") or 0) or os.clock() - since[house] > SCANT
 end
 
 -- Копия для карточки редактора: дом целиком или главный предмет комнаты. look — вариант, nil — обычный вид.
