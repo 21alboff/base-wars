@@ -51,6 +51,14 @@ local function skipped(name, why)
 	return false
 end
 
+-- Способности: у своего героя они важные, иначе рядом с боем армий микшер занят и нажатие остаётся без звука.
+-- Шары «Затмения», шаги, удары серии и повторы копий сюда не входят: их много
+local ABILITY = {}
+for _, name in ipairs({ "MageBlink", "MageShield", "MageShieldBreak", "MageVortex", "MageArrow", "MageEclipse", "RogueDash", "RogueSmoke",
+	"RoguePoison", "RogueSweep", "RogueMark", "NecroWall", "NecroGrasp", "NecroRaiseCast", "NecroArmy" }) do
+	ABILITY[name] = true
+end
+
 -- o: volume; skip — сколько секунд начала пропустить; gap — не чаще; important — ультимейт, место в микшере найдётся;
 -- follow — звук едет за героем; alive — повторяемый звук держится, пока true; who — чей звук. Возвращает true, если заиграл
 local function play(name, pos, o)
@@ -71,7 +79,7 @@ local function play(name, pos, o)
 	end
 	local skip = o.skip or 0
 	local from, length = clip[2] + skip, clip[3] - skip
-	local slot = Bank.claim(math.min(length, 2), o.important)
+	local slot = Bank.claim(math.min(length, 2), o.important or o.who == me and ABILITY[name] and not o.echo)
 	if not slot then
 		return skipped(name, "микшер занят")
 	end
@@ -132,6 +140,9 @@ local function ult(c, skip)
 	return { important = true, skip = skip, who = c.who }
 end
 
+local BEAM_GAP = 0.4 -- на столько секунд луч может погаснуть, не обрывая звука
+local beams = {} -- [герой] = { c, seen }: звучащий луч «Арумагуса»
+
 -- [имя показа] = function(место, c). Доли секунды — сдвиги, с которыми звук собран (tools/sounds/clips.py)
 local cues = {
 	["mage.Q.A"] = function(at, c)
@@ -185,11 +196,32 @@ local cues = {
 		play(nextOf("ArumagusStep", 2), at, { who = c.who })
 	end,
 	["mage.R.B.beam"] = function(_, c)
-		local o = { important = true, follow = c.from, alive = c.alive, who = c.who }
-		task.spawn(function() -- файл ещё грузится или место занято: луч держится долго, пробуем снова
-			while c.alive() and not play("ArumagusBeam", c.from(), o) do
-				task.wait(0.2)
+		-- При редких кадрах удары запаздывают, и луч на миг гаснет: звук эту щель переживает и продолжает ту же петлю
+		local who = c.who or c
+		local b = beams[who]
+		if b then
+			b.c = c
+			return
+		end
+		b = { c = c, seen = os.clock() }
+		beams[who] = b
+		local function alive()
+			if b.c.alive() then
+				b.seen = os.clock()
 			end
+			return os.clock() - b.seen < BEAM_GAP
+		end
+		local o = { important = true, who = c.who, alive = alive, follow = function()
+			return b.c.from()
+		end }
+		task.spawn(function()
+			local playing = false
+			while alive() do
+				-- файл ещё грузится или место занято: луч держится долго, пробуем снова
+				playing = playing or b.c.alive() and play("ArumagusBeam", b.c.from(), o)
+				task.wait(0.1)
+			end
+			beams[who] = nil
 		end)
 	end,
 	["mage.R.B.nova"] = function(at, c)
@@ -271,7 +303,7 @@ local cues = {
 -- копии мага повторяют способность следом за ним: тише
 for clone, name in pairs({ ["mage.W.A.clone"] = "MageVortex", ["mage.W.B.clone"] = "MageArrow" }) do
 	cues[clone] = function(_, c)
-		play(name, c.center or c.from, { volume = 0.5, gap = 0.1, who = c.who })
+		play(name, c.center or c.from, { volume = 0.5, gap = 0.1, who = c.who, echo = true })
 	end
 end
 

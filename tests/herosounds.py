@@ -137,6 +137,29 @@ pass(1)
 assert(#played == n + 1, "луч зазвучал, когда нашлось место")
 live = false
 pass(1)
+-- Луч мигнул на 0,2 с (редкие кадры): та же петля, новая не начинается
+local first, second = true, false
+n = #played
+show.heard("mage.R.B.beam", { who = me, from = function() return vec(0) end, alive = function() return first end })
+pass(0.5)
+first = false
+pass(0.2)
+second = true
+show.heard("mage.R.B.beam", { who = me, from = function() return vec(0) end, alive = function() return second end })
+pass(1)
+assert(#played == n + 1 and not played[#played].released, "луч мигнул, а звук не прервался")
+second = false
+pass(1)
+assert(played[#played].released, "луч кончился, звук тоже")
+-- Свои способности важные, чужие и повторы копий обычные
+local asked
+bank.claim = function(_, important) asked = important return {} end
+for _, q in { { "mage.Q.A", me, true }, { "mage.Q.A", other, false }, { "mage.W.A.clone", me, false }, { "mage.W.C.shot", me, false } } do
+	show.heard(q[1], { who = q[2], center = vec(0) })
+	assert((asked or false) == q[3], "важность: " .. q[1])
+	pass(1)
+end
+bank.claim = claim
 -- Щит: пробит — звон, герой погиб — тишина
 for _, dead in { false, true } do
 	local up = true
