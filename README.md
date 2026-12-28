@@ -100,10 +100,15 @@ src/client/BeastPose.lua          — движения волка, вожака 
 src/client/GiantPose.lua          — то же для голема и тролля: тяжелый шаг, топот, рев с ударом о землю
 src/client/ForestPose.lua         — движения голема лагерей: складывает клипы ForestClips.lua из Blender (tools/hdcloud/golem_motion.py), колени и стопы ставит на землю; босса Арены по-прежнему ведёт GiantPose. Проверка: creeps.py --poses Creep_ForestGolem
 src/client/BossClips.lua          — движения боссов клипами из Blender: слои (тело, лицо), перетекание поз; клипы — BossClipData, какой клип на какой приём — BossStyles.lua, в бою ведёт BossLife.client.lua, на выходе из ворот — BossPuppet.lua. Выгрузка: tools/hdcloud/boss_clips.py (проверка: python3 tests/bossclips.py)
+src/shared/PaladinRules.lua       — бой с паладином тьмы: выбор приёма, времена и зоны; поведение — src/server/Trials/Paladin.lua, свет — src/client/PaladinFx.lua
 src/shared/MinotaurRules.lua      — бой с минотавром: выбор приёма, зоны ударов, трещины-лабиринт; поведение — src/server/Trials/Minotaur.lua (проверяют tests/minotaur.luau и tests/minotaurfight.py)
 src/shared/RobotRules.lua         — бой с медным роботом: выбор приёма, зоны пилы, пара, волны и луж; поведение — src/server/Trials/Robot.lua, лицо, пар и волна у игрока — src/client/RobotFx.lua (проверяет tests/robotfight.py)
 src/shared/GravediggerRules.lua   — бой с могильщиком: выбор приёма, полоса лопаты, веер земли, яма, скелеты; поведение — src/server/Trials/Gravedigger.lua
 src/client/GravediggerFx.lua      — холодный фонарь, свеча, глаза и земля могильщика; ночь на его арене — LightProfiles/ArenaNight
+src/shared/YetiRules.lua          — бой с йети-рыбаком: выбор приёма, полоса крюка, веер рыбы, круг рыбины, трещины во льду; поведение — src/server/Trials/Yeti.lua (проверяет tests/yeti.py)
+src/client/YetiFx.lua             — лёд и снегопад на его арене, верёвка, лунка, ржавый шлем, тень подо льдом и рыбина; звук выхода (YetiShow) идёт 1:1 с показом
+src/shared/CircusRules.lua         — бой с цирковой труппой: зоны струи, круга и бомбы, полёт бомбы, путь обруча; поведение троих — src/server/Trials/Circus.lua (проверяет tests/circusfight.py)
+src/client/CircusShow.lua          — выход труппы: места, камера, прожектор, взрыв и огонь по секундам музыки; огонь и бомбы боя — src/client/CircusFx.lua
 src/client/NightHero.client.lua     — слабая подсветка бойцов, пока на арене могильщика ночь: свет со стороны камеры, в яме ещё контур
 src/shared/CityRules.lua          — бой с ходячим городом: выбор приёма, круги, кольцо с разрывами, луч маяка, залпы ракет со свободным местом для каждого героя, наводчики; поведение — src/server/Trials/City.lua, окна, купол, ракеты и темнота на выходе — src/client/CityFx.lua, габариты окон, наводчика и ракеты — src/shared/CityShapes.lua (проверяет tests/cityfight.py, движения — tests/bossclips.py)
 src/client/CreepShow.lua          — удары существ лагерей и арены: замах, удар, топот, рев; в показе перед боем камни не летят, только волна и пыль; зовут CreepLife и TrialBoss. Ролик без Studio: python3 tests/preview/attackfilm.py

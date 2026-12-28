@@ -59,12 +59,14 @@ check(moved.best["11"] == 70 and moved.best["12"] == 75 and moved.best["7"] == n
 moved = Schema.migrate({ version = 6, trials = { reached = 13, best = { ["8"] = 80, ["9"] = 90, ["12"] = 120, ["13"] = 130 } } }).trials
 check(moved.reached == 14 and moved.best["8"] == 80 and moved.best["9"] == nil and moved.best["10"] == 90 and moved.best["13"] == 120 and moved.best["14"] == 130, "рекорды города и дальше сдвинулись на арку")
 moved = Schema.migrate({ version = 6, trials = { reached = 9, best = { ["8"] = 80 } } }).trials
-check(moved.reached == 10 and Rules.canStart(moved, 10) and not Rules.canStart(moved, 9), "ходячий город остался открыт, паладин ещё не готов")
+check(moved.reached == 10 and Rules.canStart(moved, 10) and Rules.canStart(moved, 9) == not Rules.Levels[9].soon, "ходячий город остался открыт, паладин — когда готов")
 moved = Schema.migrate({ version = 6, trials = { reached = 8, best = { ["7"] = 70 } } }).trials
-check(moved.reached == 8 and Rules.nextHall(8) == 10, "после минотавра пока сразу город")
+check(moved.reached == 8 and Rules.nextHall(8) == (Rules.Levels[9].soon and 10 or 9), "после минотавра пока сразу город")
 moved = Schema.migrate({ version = 5, trials = { reached = 5, best = { ["1"] = 10, ["2"] = 20, ["3"] = 30, ["4"] = 40 } } }).trials
-check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil and moved.best["3"] == 20 and moved.best["4"] == 40,
-	"рекорд пары волков переехал в арку III, у могильщика рекорда ещё нет")
+check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil and moved.best["3"] == nil and moved.best["4"] == nil,
+	"у могильщика, труппы и йети рекордов ещё нет")
+moved = Schema.migrate({ version = 7, trials = { reached = 6, best = { ["2"] = 20, ["3"] = 30, ["4"] = 40, ["5"] = 50 } } }).trials
+check(moved.reached == 6 and moved.best["2"] == 20 and moved.best["3"] == nil and moved.best["4"] == nil and moved.best["5"] == 50, "рекорды волков стёрты, остальные целы")
 moved = Schema.migrate({ version = 5, trials = { reached = 3, best = { ["1"] = 10 } } }).trials
 check(moved.reached == 3 and Rules.canStart(moved, 2) and moved.best["3"] == nil, "кто прошёл дальше, может вернуться к могильщику")
 check(Schema.migrate({ version = 4, trials = { reached = 7, best = { ["6"] = 60 } } }).trials.reached == 7, "после тролля дальше идёт робот")

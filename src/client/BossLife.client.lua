@@ -73,7 +73,7 @@ local function choose(st, srv)
 	local model, style = st.model, st.style
 	local die = attr(model, "DieAt")
 	if die then
-		return "Death", (srv - die) * (style.dieRate or 1), 0.08
+		return style.death or "Death", (srv - die) * (style.dieRate or 1), 0.08
 	end
 	if style.choose then -- действия, которые есть только у этого босса
 		local name, t, fade = style.choose(st, srv)
@@ -145,6 +145,9 @@ local function step(dt)
 	for model, st in pairs(live) do
 		if not model.Parent then
 			live[model] = nil
+			if st.style.gone then
+				st.style.gone()
+			end
 			continue
 		end
 		if st.popped or not ready(st) then
@@ -157,7 +160,7 @@ local function step(dt)
 		st.speed += ((v > 90 and 0 or v) - st.speed) * math.min(1, dt * 7)
 		st.walk += dt * math.clamp(st.speed / st.style.pace, 0.5, st.style.quick or 1.8) -- копыта шагают с той же скоростью, с какой едет корень
 		local name, t, fade = choose(st, srv)
-		if name == "Death" and t > st.style.popAt then
+		if attr(model, "DieAt") and t > st.style.popAt then
 			st.popped = true
 			Punch.pop(model, pos - Vector3.new(0, st.height * 0.6, 0), 6, st.colors)
 			continue
@@ -193,7 +196,11 @@ end
 
 CollectionService:GetInstanceAddedSignal(Bosses.TAG):Connect(track)
 CollectionService:GetInstanceRemovedSignal(Bosses.TAG):Connect(function(model)
+	local st = live[model]
 	live[model] = nil
+	if st and st.style.gone then
+		st.style.gone()
+	end
 end)
 for _, m in ipairs(CollectionService:GetTagged(Bosses.TAG)) do
 	track(m)

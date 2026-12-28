@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 7
+Schema.VERSION = 8
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -319,6 +319,17 @@ Schema.Migrations[6] = function(data)
 	local reached = tonumber(t.reached)
 	if reached and reached >= 9 then
 		t.reached = reached + 1
+	end
+	return data
+end
+
+-- 7 -> 8: в третьей арке вместо пары волков труппа, в четвёртой вместо вожака со стаей йети (решение ilias 28.12.2026).
+-- Время победы над волками не рекорд новых боссов: оно стирается. Открытые арки остаются открытыми.
+Schema.Migrations[7] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if type(t.best) == "table" then
+		t.best["3"], t.best["4"] = nil, nil
 	end
 	return data
 end

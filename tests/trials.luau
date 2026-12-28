@@ -95,14 +95,14 @@ check(Rules.recordWin(p.trials, 1, 30, p.unlocks.unitSkins, "Kingdom", NOW + 864
 
 -- Ещё не готовый зал: место занято, но он закрыт, и очередь идёт мимо него
 do
-	local held = Rules.Levels[3]
+	local held = Rules.Levels[6]
 	held.soon = true
 	local q = Schema.defaults()
-	q.trials.reached = 2
-	local won = Rules.recordWin(q.trials, 2, 30, q.unlocks.unitSkins, "Kingdom", NOW)
-	check(won.opened == 4 and Rules.canStart(q.trials, 4) and not Rules.canStart(q.trials, 3) and Rules.prevHall(4) == 2, "очередь идёт мимо закрытого зала")
+	q.trials.reached = 5
+	local won = Rules.recordWin(q.trials, 5, 30, q.unlocks.unitSkins, "Kingdom", NOW)
+	check(won.opened == 7 and Rules.canStart(q.trials, 7) and not Rules.canStart(q.trials, 6) and Rules.prevHall(7) == 5, "очередь идёт мимо закрытого зала")
 	held.soon = nil
-	check(Rules.canStart(q.trials, 3), "зал готов: он открыт всем, кто его прошёл мимо")
+	check(Rules.canStart(q.trials, 6), "зал готов: он открыт всем, кто его прошёл мимо")
 	check(Rules.nextHall(#Rules.Levels) == nil and not Rules.Levels[#Rules.Levels].soon, "последний зал готов")
 end
 
@@ -135,7 +135,7 @@ end
 -- Баланс. Мера — доля времени, в которую надо попадать, чтобы успеть до ярости. Приёмы поднимают предел:
 -- open — во сколько раз безошибочный бой эффективнее ударов по столбу (открытый голем, оглушённый кабан, стая).
 -- Прыжки (урон в падении) дают ещё около ×1,2.
-local OPEN = { 1, 1.2, 1.05, 1.3, 1.27, 1, 1, 1.15, 1.1, 1.1, 1.3, 1.35, 1.35, 1.1 }
+local OPEN = { 1, 1.2, 1.2, 1.1, 1.27, 1, 1, 1.15, 1.1, 1.1, 1.3, 1.35, 1.35, 1.1 }
 print("Зал | здоровье | время | нужно попадать | на уровень ниже | на 2 ниже | на 3 ниже")
 for i, def in ipairs(Rules.Levels) do
 	local series, own = 0, def.weapon

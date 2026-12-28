@@ -83,12 +83,13 @@ TrialRules.Levels = {
 		slow = "Бейте могильщика, пока он поднимает лопату с песка.",
 	},
 	{
-		name = "Пара волков", weapon = 3, time = 55, might = 1.5, work = 1.28, seals = 20, repeatSeals = 4,
-		pack = { { "Wolf", -6, 6 }, { "Wolf", 6, 6 } },
-		skin = { class = "Archer", variant = "wolfhide", name = "Волчья шкура" },
-		tip = "Не стойте между волками. Держите обоих с одной стороны.",
-		fell = "Держите обоих волков перед собой.",
-		slow = "Бейте обоих волков одним взмахом.",
+		-- решение ilias 28.12.2026: труппа вместо пары волков
+		name = "Горелый шатёр", weapon = 3, time = 70, might = 1.05, work = 1.3, seals = 20, repeatSeals = 4, boss = true,
+		pack = { { "Fakir", 0, 9 }, { "Juggler", -7, 12 }, { "Drummer", 7, 11 } },
+		skin = { class = "Archer", variant = "circus", name = "Бродячий артист" },
+		tip = "Барабан ускоряет всю труппу: бейте барабанщика первым. Бомбу можно отбить ударом, обруч перепрыгнуть.",
+		fell = "Метка вспыхнула? Сразу уходите из неё. Обруч перепрыгивайте.",
+		slow = "Сначала барабанщик. Отбитая в артиста бомба оглушает его.",
 	},
 	-- Прежний босс арки III (до 25.12.2026, решение ilias: могильщик вместо кабана). Вернуть его: поставить эту запись третьей,
 	-- волкам вернуть weapon = 2, time = 50, work = 1.15, seals = 15, repeatSeals = 3 и место после волка
@@ -97,12 +98,13 @@ TrialRules.Levels = {
 	--   tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бейте тогда.",
 	--   fell = "Отойдите вбок за край красной полосы.", slow = "Бейте кабана сразу после его промаха." },
 	{
-		name = "Вожак и стая", weapon = 4, spread = 0.5, time = 60, might = 1.6, work = 1.65, seals = 25, repeatSeals = 5,
-		pack = { { "WolfLeader", 0, 8 }, { "Wolf", -7, 4 }, { "Wolf", 7, 4 } },
-		skin = { class = "Spear", variant = "packleader", name = "Вожак стаи" },
-		tip = "Пока вожак жив, стая кусает больнее. Пробейтесь к вожаку первым.",
-		fell = "Не вставайте между волками.",
-		slow = "Сначала победите крупного вожака.",
+		-- решение ilias 28.12.2026: йети вместо вожака со стаей
+		name = "Йети-рыбак", weapon = 4, time = 65, might = 0.85, work = 1.1, seals = 25, repeatSeals = 5, boss = true,
+		pack = { { "Yeti", 0, 8 } },
+		skin = { class = "Spear", variant = "frost", name = "Ледяной рыбак" },
+		tip = "Красная полоса: сейчас полетит крюк, шаг вбок. Тень подо льдом замерла: выйдите из круга. После удара бейте.",
+		fell = "От крюка шаг вбок, от рыбы назад, от тени прочь из круга.",
+		slow = "Бейте йети, пока он сматывает леску и поднимает рыбу.",
 	},
 	{
 		name = "Каменный голем", weapon = 5, time = 70, might = 1.2, work = 1.65, seals = 35, repeatSeals = 6,
@@ -138,12 +140,12 @@ TrialRules.Levels = {
 	},
 	{
 		-- решение ilias 27.12.2026: павший рыцарь света между минотавром и городом. Босса делает тред «Сделать босса «Паладин тьмы»»
-		name = "Паладин тьмы", weapon = 7, time = 95, work = 1, seals = 58, repeatSeals = 10, boss = true, soon = true,
+		name = "Паладин тьмы", weapon = 7, time = 95, might = 0.85, work = 1, seals = 58, repeatSeals = 10, boss = true,
 		pack = { { "Paladin", 0, 8 } },
 		skin = { class = "Spear", variant = "fallen", name = "Павший рыцарь" },
-		tip = "Метка вспыхнула: сразу уходите вбок. После удара бейте.",
-		fell = "Уходите, как только метка вспыхнула.",
-		slow = "Бейте паладина сразу после его удара.",
+		tip = "Стемнело: бегите в круг света. Паладин молится: бейте без остановки, и он будет оглушён.",
+		fell = "От взмахов назад, от молота вбок, в затмение бегите в круг света.",
+		slow = "Бейте, пока молот летит и пока паладин молится.",
 	},
 	{
 		name = "Ходячий город", weapon = 7, time = 120, might = 1.2, work = 1.05, seals = 60, repeatSeals = 11, boss = true,
@@ -211,12 +213,26 @@ TrialRules.Monsters = {
 		windups = { slap = 1.1, throw = 1.35, pit = 1.4 } },
 	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.15, range = 4.5, speed = 12,
 		weight = 0, scale = 1, behavior = "bones", knock = "weak" },
+	-- Server.Trials.Yeti, зоны в YetiRules
+	Yeti = { name = "Йети-рыбак", look = "yeti", hp = 700, damage = 16, cooldown = 0.9, speed = 10, weight = 0.85,
+		scale = 1, behavior = "yeti", knock = "medium", hookMult = 0.9, slapMult = 0.75, biteMult = 1.4, waterMult = 0.4,
+		windups = { hook = 1.7, slap = 1.4, bite = 2.33, ["break"] = 1.6 } },
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
 		windups = { saw = 1.5, steam = 1.65, hammer = 1.3, ladle = 1.13 } },
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.5, slam = 1.33 } },
+	-- труппа: Server.Trials.Circus, числа зон в CircusRules
+	Fakir = { name = "Факир", look = "fakir", hp = 300, damage = 18, cooldown = 1.5, speed = 9, weight = 0.8, scale = 1,
+		behavior = "fakir", knock = "medium", ringMult = 1.15, stunnedMult = 1.4, windups = { stream = 1.62, ring = 1.72 } },
+	Juggler = { name = "Жонглёр", look = "juggler", hp = 140, damage = 17, cooldown = 2.6, speed = 13, weight = 0.4, scale = 1,
+		behavior = "juggler", knock = "medium", stunnedMult = 1.4, windups = { bomb = 1.06 } },
+	Drummer = { name = "Барабанщик", look = "drummer", hp = 130, damage = 14, cooldown = 1, speed = 11, weight = 0.4, scale = 1,
+		behavior = "drummer", knock = "medium", stunnedMult = 1.4, windups = { hoop = 1.2 } },
+	-- Server.Trials.Paladin, числа зон и времена приёмов в PaladinRules
+	Paladin = { name = "Паладин тьмы", look = "paladin", hp = 1850, damage = 28, cooldown = 1.1, speed = 10, weight = 0.9, scale = 1,
+		behavior = "paladin", knock = "medium", stunnedMult = 1.5, slamMult = 1.2, throwMult = 0.9, eclipseMult = 1.25, rayMult = 0.6, burstMult = 1.1 },
 	-- Server.Trials.City, числа зон в CityRules
 	City = { name = "Ходячий город", look = "city", hp = 1900, damage = 28, cooldown = 1.4, speed = 8, weight = 0.95, scale = 1,
 		behavior = "city", knock = "medium", stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,

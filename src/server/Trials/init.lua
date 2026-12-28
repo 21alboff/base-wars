@@ -1285,7 +1285,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							struck = 1
 							broadcast(watchers(s.fight), target, troot.Position, 1, "light", nil, player)
 							if left == 0 then
-								broadcast(watchers(s.fight), target, troot.Position, 0, nil, "Сбит!")
+								broadcast(watchers(s.fight), target, troot.Position, 0, nil, target:GetAttribute("Down") or "Сбит!")
 							end
 						end
 					elseif own.spot and struck == 0 then -- за взмах засчитывается один манекен

@@ -9,13 +9,19 @@
 --   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8)
 --   choose(состояние, время) → имя, секунда, плавность — свои действия босса (взлёт), раньше общих; after(состояние, время, dt) — когда кости
 --   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
+--   death — имя клипа гибели, если не Death
 --   feet — ступни, которые держит на песке BossFeet: { [кость] = с какой доли клипа walk стоит }
+--   show — весь выход по долям темы (BossPuppet); torch(доля, номер) → сила огня и цвет факела в показе; gone() — босса больше нет
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
 local Grave = require(script.Parent:WaitForChild("GravediggerFx"))
 
 local City = require(script.Parent:WaitForChild("CityFx"))
+local Circus = require(script.Parent:WaitForChild("CircusFx"))
+local Yeti = require(script.Parent:WaitForChild("YetiFx"))
+
+local Paladin = require(script.Parent:WaitForChild("PaladinFx"))
 
 local rgb = Color3.fromRGB
 
@@ -79,6 +85,73 @@ return {
 		popAt = 1.4,
 		colors = { rgb(34, 32, 38), rgb(58, 48, 42), rgb(120, 170, 210) },
 		also = Grave.also,
+	},
+	fakir = { -- труппа: у каждого артиста свои клипы, выход ведёт CircusShow
+		idle = "FakirIdle", walk = "FakirWalk", dash = "FakirWalk", stuck = "FakirIdle", roar = "FireEater", sleep = "FakirIdle", death = "FakirDeath",
+		pace = 5.45, runPace = 5.45, shout = 1.4, quick = 2.4,
+		moves = {
+			stream = { clip = "FireStream", strike = 1.62 },
+			ring = { clip = "FireRing", strike = 1.72 },
+		},
+		steps = {
+			FakirWalk = { { 0.03, -0.6, 1.3, 0.25 }, { 0.53, 0.6, 1.3, 0.25 } },
+			FakirDeath = { { 0.5, 0, 0, 0.5 } },
+		},
+		popAt = 1.9,
+		colors = { rgb(170, 40, 40), rgb(226, 176, 70), rgb(60, 96, 170) },
+		choose = Circus.choose, also = Circus.also,
+	},
+	juggler = {
+		idle = "RockJuggle", walk = "RideJuggle", dash = "RideJuggle", stuck = "RockJuggle", roar = "BombDrop", sleep = "RockJuggle", death = "JugglerDeath",
+		pace = 8, runPace = 8, shout = 0, quick = 2.2,
+		moves = { bomb = { clip = "BombThrow", strike = 1.06 } },
+		steps = { JugglerDeath = { { 0.42, 0, 0, 0.4 } } },
+		popAt = 1.7,
+		colors = { rgb(122, 140, 58), rgb(206, 44, 44), rgb(240, 190, 70) },
+		choose = Circus.choose, also = Circus.also,
+	},
+	drummer = {
+		idle = "DrummerIdle", walk = "DrumMarch", dash = "DrumMarch", stuck = "DrummerIdle", roar = "DrumBeat", sleep = "DrummerIdle", death = "DrummerDeath",
+		pace = 4.4, runPace = 4.4, shout = 0, quick = 2.6,
+		moves = { hoop = { clip = "HoopRoll", strike = 1.2 } },
+		steps = { DrummerDeath = { { 0.5, 0, 0, 0.35 } } },
+		popAt = 1.6,
+		colors = { rgb(122, 140, 58), rgb(60, 96, 170), rgb(236, 226, 206) },
+		choose = Circus.choose, also = Circus.also,
+	},
+	paladin = { -- приём — один клип целиком, какой и с какой секунды, говорит PaladinFx.choose
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Verdict", sleep = "Pray",
+		pace = 7, runPace = 7, shout = 1.2, quick = 2,
+		moves = {},
+		steps = {
+			Walk = { { 0.03, 1.4, 2.5, 0.4 }, { 0.53, -1.4, 2.5, 0.4 } },
+			WalkHoly = { { 0.03, 1.4, 2.5, 0.3 }, { 0.53, -1.4, 2.5, 0.3 } },
+			WalkDark = { { 0.03, 1.4, 2.5, 0.6 }, { 0.53, -1.4, 2.5, 0.6 } },
+			Death = { { 0.19, 0, 1, 0.8 } },
+		},
+		popAt = 2.9, dieRate = 2.15,
+		colors = { rgb(226, 218, 204), rgb(150, 120, 96), rgb(158, 70, 255) },
+		show = Paladin.show, choose = Paladin.choose, also = Paladin.also, after = Paladin.after, leave = Paladin.leave,
+		gone = Paladin.gone, torch = Paladin.torch,
+	},
+	yeti = { -- рёва у него нет: roar нужен только как имя
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Idle", sleep = "Idle",
+		pace = 4.35, runPace = 4.35, shout = 0, quick = 2.4,
+		moves = {
+			hook = { clip = "HookThrow", strike = 1.56 },
+			slap = { clip = "FishSlap", strike = 1.24 },
+			bite = { clip = "IceBite", strike = 2.33 },
+			["break"] = { clip = "IceBreak", strike = 1.5 },
+		},
+		steps = {
+			Walk = { { 0.03, -2.35, 1.6, 0.5 }, { 0.53, 2.35, 1.6, 0.5 } },
+			IceBite = { { 0.125, 4.4, 3.4, 0.4 }, { 0.256, 4.4, 3.4, 0.4 } },
+			IceBreak = { { 0.376, -1.3, 4.7, 1 } },
+			Death = { { 0.372, 0, 1, 0.6 }, { 0.683, 0, 4, 1 } },
+		},
+		popAt = 2.7, dieRate = 2,
+		colors = { rgb(226, 234, 244), rgb(112, 74, 48), rgb(150, 190, 214) },
+		after = Yeti.after, leave = Yeti.leave,
 	},
 	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",

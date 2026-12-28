@@ -53,15 +53,28 @@ end
 score(1, "BossWolf", 120, 6, 16, 24, {}, 26, 28) -- вестерн
 score(2, "BossGrave", 75, 7.75, 12, 16, {}, 18, 20) -- могильщик: похоронный марш, под него он бредёт из ворот с фонарём
 TrialBosses.Own[2].gate = { 6.3, 8.14 } -- сперва закрытые двери крупно; створки встают на удар барабана
-score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
+score(3, "BossCircus", 120, 22.5, 28, 30, {}, 28, 35) -- труппа: фальшивый марш, взрыв, факир глотает огонь (CircusShow)
+TrialBosses.Own[3].gate = { 6.55, 8.15 } -- створки открыты до того, как к ним подошёл барабанщик
+TrialBosses.Own[3].circus = true
+TrialBosses.Own[3].film = true -- весь показ ставит CircusShow, отдельной сценки на месте нет
+-- пара волков (прежняя третья): score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28), танго
 -- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f
-score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
+do -- йети-рыбак: сценка идёт 1:1 с клипом IceFishing, поклёвка — удар барабанов на 13,84 с темы, оттуда доли по 112 в минуту.
+	-- Рёва нет (время за концом показа): замечает игрока он молча
+	local beat, bite = 60 / 112, 13.84
+	local stop = START + bite + 18 * beat -- последние доли держится имя
+	TrialBosses.Own[4] = { music = "BossYeti", beat = beat, length = stop, gate = { 6.5, 7.24 }, walk = { START, START + 4.5 }, act = { START + 4.5, stop + 0.3 },
+		title = 15.77, name = stop - 1.4, bar = { stop - 1.1, stop - 0.2 }, steps = {}, roar = { stop + 1, stop + 2 } }
+end
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
 score(6, "BossTroll", 160, 12, 20, 36, {}, 38, 44) -- нью-йоркский джаз: выносят на троне, танец, трость в камеру (ThroneShow)
 TrialBosses.Own[6].gate = { 5.0, 6.15 } -- носилки длинные: створки открыты до того, как крысы побежали
 TrialBosses.Own[6].throne = true
 score(7, "BossRobot", 120, 8, 16, 24, {}, 26, 28) -- заводная ярмарка: шарманка, туба и лязг железа
 score(8, "BossMaze", 120, 6, 16, 24, {}, 26, 28) -- минотавр: греческий танец
+score(9, "BossFallen", 100, 24, 24, 25, {}, 26, 28) -- паладин тьмы: хор и орган; вся сценка идёт на ходу (CLIPS.paladin.path, BossActs, PaladinFx)
+TrialBosses.Own[9].gate = { 5.1, 6.3 }
+TrialBosses.Own[9].film = true -- отдельной сценки на месте нет
 score(10, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
 score(11, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
 score(12, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
@@ -85,8 +98,8 @@ end
 TrialBosses.Titles = {
 	"Голодный сторож первых ворот",
 	"Копает быстро. Мерку уже снял",
-	"Охотятся только вдвоём",
-	"За ним идёт вся стая",
+	"Последний номер ещё не сыгран",
+	"Не шумите, у него клюёт",
 	"Спал под камнями сто лет",
 	"Щёголь со старого моста",
 	"Четыре руки и ни одной доброй",
@@ -103,8 +116,8 @@ TrialBosses.Titles = {
 TrialBosses.English = {
 	{ "Grey Wolf", "Hungry guard of the first gate" },
 	{ "Gravedigger", "Digs fast. Already took your measure" },
-	{ "Two Wolves", "They only hunt together" },
-	{ "Pack Leader", "The whole pack follows" },
+	{ "Burnt Big Top", "The last act is still to come" },
+	{ "Fishing Yeti", "Hush, the fish are biting" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Steve", "Dandy of the old bridge" },
 	{ "Steam Bruiser", "Four arms, none of them kind" },
@@ -119,7 +132,7 @@ TrialBosses.English = {
 
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
-TrialBosses.CameraLift = { 2, 2.5, 2, 2, 2, 2.5, 2.5, 3, 2.5, 3, 2, 2, 2, 3 }
+TrialBosses.CameraLift = { 2, 2.5, 3, 2, 2, 2.5, 2.5, 3, 2.5, 3, 2, 2, 2, 3 }
 
 -- Голос: имя звука в SoundBank и высота
 TrialBosses.Voice = {
@@ -131,7 +144,12 @@ TrialBosses.Voice = {
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
 	gravedigger = { "BossGroan", 0.6 },
+	fakir = { "BossGroan", 0.9 },
+	juggler = { "OgreGiggle1", 1.6 },
+	drummer = { "OgreGiggle2", 1.8 },
+	yeti = { "BossRoar", 0.75 },
 	city = { "BossRoar", 0.5 },
+	paladin = { "BossRoar", 0.7 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -149,12 +167,20 @@ end
 -- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь;
 -- night — на арене ночь от первой секунды показа до конца боя (атрибут игрока ArenaDark);
 -- creep — стоит в темноте за воротами, from стадов до места, wait секунд ждёт, пока они откроются, и медленно идёт шагом pace.
--- Доходит только до порога: на последнем кадре выхода план меняется на крупный, и он сразу на своём месте. level — чьё время показа
+-- Доходит только до порога: на последнем кадре выхода план меняется на крупный, и он сразу на своём месте. level — чьё время показа;
+-- near — за столько секунд до конца план меняется раньше: он уже подходит к месту и доходит до него тем же шагом
 local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
 	robot = { model = "Boss_Robot" },
 	gravedigger = { model = "Boss_Gravedigger", night = true, creep = { level = 2, pace = 4.8, from = 56, wait = 2.2 } },
+	yeti = { model = "Boss_Yeti", creep = { level = 4, pace = 4.35, from = 46.5, wait = 0, near = 1.5 } },
 	city = { model = "Boss_City" },
+	-- труппа: выход ведёт CircusShow, до выдоха факира темно, бой при обычном свете
+	fakir = { model = "Boss_Fakir" },
+	juggler = { model = "Boss_Juggler" },
+	drummer = { model = "Boss_Drummer" },
+	-- path — где он на какой доле темы: { доля, сколько стадов осталось }, между ними идёт ровно; level — чьё время показа
+	paladin = { model = "Boss_Paladin", path = { level = 9, { 0, 46 }, { 8, 15.33 }, { 20, 15.33 }, { 24, 0 } } },
 }
 function TrialBosses.night(look)
 	return CLIPS[look] ~= nil and CLIPS[look].night == true
@@ -184,6 +210,9 @@ local function crept(creep, t, time)
 	if t >= time then
 		return 0
 	end
+	if creep.near and time - t <= creep.near then
+		return creep.pace * (time - t)
+	end
 	local long = time - creep.wait
 	t = math.max(0, t - creep.wait)
 	local done = math.min(t, EASE_IN) ^ 2 + math.max(0, math.min(t, long - EASE_OUT) - EASE_IN)
@@ -199,6 +228,17 @@ function TrialBosses.walk(rig, a)
 	if clips and clips.creep then -- шаги и пыль даёт клип
 		local own = TrialBosses.Own[clips.creep.level]
 		return crept(clips.creep, a * (own.walk[2] - own.walk[1]), own.walk[2] - own.walk[1]), 0, 0, 0
+	end
+	if clips and clips.path then
+		local own = TrialBosses.Own[clips.path.level]
+		local b, away = a * (own.walk[2] - own.walk[1]) / own.beat, 0
+		for i = 2, #clips.path do
+			local p, q = clips.path[i - 1], clips.path[i]
+			if b >= p[1] and b < q[1] then
+				away = p[2] + (q[2] - p[2]) * (b - p[1]) / (q[1] - p[1])
+			end
+		end
+		return away, 0, 0, 0
 	end
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
 	if not TrialBosses.isGiant(rig.look) or clips and clips.runs then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт

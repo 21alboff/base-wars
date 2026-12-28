@@ -9,7 +9,8 @@
 Действие с именем Face… — лицо, второй слой поверх тела: в клип идут только кости, у которых в нём есть ключи.
 
 Поворот кости пишется в осях игры (перёд −Z, правый бок +X, верх +Y) относительно родителя, как Motor6D.Transform.
-Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL.
+Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL. Мелочи (борода, рыбки на поясе) хватает грубее:
+свойство кости loose — во сколько раз. Скрипт длиннее 200 тысяч знаков Roblox не примет.
 """
 import io, math, os, re, sys
 
@@ -21,6 +22,7 @@ SHAPES = os.path.join(ROOT, "src", "shared", "CreepShapes.lua")
 DATA = os.path.join(ROOT, "src", "client", "BossClipData")
 G = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # оси Blender → оси игры
 TOL_ROT, TOL_POS = math.radians(0.7), 0.02
+SOFT, LOOSE = ("Cape", "Tab"), 4  # у плаща и полотнищ допуск вчетверо шире: на глаз не видно, а чисел вдвое меньше
 FPS = 30
 
 
@@ -264,18 +266,18 @@ def sample(rig, bones, up, action):
     return rows, n / fps
 
 
-def thin(track):
-    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL"""
+def thin(track, loose=1):
+    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL × loose"""
     keep, stack = {0, len(track) - 1}, [(0, len(track) - 1)]
     while stack:
         a, b = stack.pop()
-        worst, at = 1.0, None
+        worst, at = float(loose), None
         for i in range(a + 1, b):
             k = (i - a) / (b - a)
             q, p = track[a][0].slerp(track[b][0], k), track[a][1].lerp(track[b][1], k)
             off = max(q.rotation_difference(track[i][0]).angle, 0)
             off = min(off, 2 * math.pi - off)
-            bad = max(off / TOL_ROT, (p - track[i][1]).length / TOL_POS)
+            bad = max(off / TOL_ROT, (p - track[i][1]).length / TOL_POS) / k_tol
             if bad > worst:
                 worst, at = bad, i
         if at:
@@ -294,6 +296,7 @@ def clips(path, look):
     rig, bones, up = open_file(path)
     out = ["-- Движения босса «%s». Файл пишет tools/hdcloud/boss_clips.py из Blender, руками не править." % look,
            "-- rest[кость] = { родитель, точка сустава от пола }; clips[имя] = { len, loop, [кость] = ключи }.",
+           "-- cuts — кадры, до которых от прежнего идёт рывок (локоть перекинуло): между ними позу не смешивать.",
            "-- Ключ: кадр (%d в секунду), поворот x, y, z кватерниона × 1000 (w ≥ 0); у костей из moves ещё сдвиг × 1000." % FPS,
            "return {", "\tfps = %d," % FPS, "\trest = {"]
     for b in bones:
@@ -301,21 +304,23 @@ def clips(path, look):
         out.append('\t\t%s = { "%s", %.3f, %.3f, %.3f },' % (b, up[b] or "", *p))
     out.append("\t},")
     data, moved, count = {}, set(), 0
+    loose = {b: rig.data.bones[b].get("loose", 1) for b in bones}
     for a in sorted(bpy.data.actions, key=lambda a: a.name):
         data[a.name] = (*sample(rig, bones, up, a), a.use_cyclic)
         own = [b for b in bones if not a.name.startswith("Face") or b in keyed(a)]
         if not own:
             sys.exit("%s: ключи только у ручек, а клипу лица нужны ключи у самих костей" % a.name)
         data[a.name] += (own,)
-        moved |= {b for row in data[a.name][0] for b in own if row[b][1].length > TOL_POS}
+        moved |= {b for row in data[a.name][0] for b in own if row[b][1].length > TOL_POS * loose[b]}
     out.append("\tmoves = { %s }," % ", ".join("%s = true" % b for b in bones if b in moved))
     out.append("\tclips = {")
     for name, (rows, length, loop, own) in data.items():
-        out.append("\t\t%s = { len = %.3f, loop = %s, keys = {" % (name, length, "true" if loop else "false"))
+        cuts = [i for i in range(1, len(rows)) if any(abs(rows[i - 1][b][0].dot(rows[i][b][0])) < math.cos(math.radians(45)) for b in own if b not in moved and not b.startswith(SOFT))]
+        out.append("\t\t%s = { len = %.3f, loop = %s, %skeys = {" % (name, length, "true" if loop else "false", "cuts = { %s }, " % ", ".join(map(str, cuts)) if cuts else ""))
         for b in own:
             track = [r[b] for r in rows]
             line = []
-            for i in thin(track):
+            for i in thin(track, LOOSE if b.startswith(SOFT) else max(loose[b], 1.7 if look == "paladin" else 1)):
                 q, p = track[i]
                 line += [i, *(round(c * 1000) for c in (q.x, q.y, q.z))]
                 if b in moved:
