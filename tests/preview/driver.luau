@@ -4591,6 +4591,66 @@ if SCENARIO == "castledecor" then
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
 		end
 	end
+	do -- главная башня: герой упирается в наружную стену, а не проходит в кладку до комнаты (Studio, e2158660)
+		local keep = holder:FindFirstChild("Citadel")
+		local frame, size = keep:GetAttribute("InteriorFrame"), keep:GetAttribute("InteriorSize")
+		local at = frame:PointToObjectSpace(keep:FindFirstChild("Door"):GetAttribute("Center"))
+		local parts = {}
+		for _, p in ipairs(keep:GetDescendants()) do
+			if p:IsA("BasePart") and p.CanCollide then
+				table.insert(parts, p)
+			end
+		end
+		local function full(x, y, z) -- твёрдая ли точка; оси башни, перед в -Z
+			local q = origin:PointToWorldSpace(Vector3.new(x, y, z))
+			for _, p in ipairs(parts) do
+				local v, h = p.CFrame:PointToObjectSpace(q), p.Size / 2
+				if math.abs(v.X) <= h.X and math.abs(v.Y) <= h.Y and math.abs(v.Z) <= h.Z
+					and (p.Shape ~= Enum.PartType.Cylinder or v.Y ^ 2 + v.Z ^ 2 <= h.Y ^ 2) then
+					return p
+				end
+			end
+			return nil
+		end
+		-- на сколько стадов от середины стоит стена: сбоку, сзади, спереди мимо ворот; у подножия и выше
+		local WALL = { Kingdom = { 14.3, 11.6, 11.6 }, Midnight = { 11.7, 11.7, 11.7 }, Temple = { 12.8, 12.7, 12.6 }, Pirates = { 13.3, 13.2, 13.2 } }
+		local want = WALL[race]
+		for _, y in ipairs({ 3.5, 6, 9, 13, 24 }) do
+			for u = -7.5, 7.5, 0.5 do
+				for _, c in ipairs({ { -want[1] + 0.2, u }, { want[1] - 0.2, u }, { u, want[2] - 0.2 }, { u, -want[3] + 0.2, true } }) do
+					if not c[3] or math.abs(u) > 6 then
+						assert(full(c[1], y, c[2]), string.format("%s: в стене башни пусто: вбок %.1f, вверх %.1f, назад %.1f", race, c[1], y, c[2]))
+					end
+				end
+			end
+		end
+		for _, p in ipairs(parts) do
+			if p.Name == "Form" then
+				assert(p:GetAttribute("HouseShell") and p.Transparency == 1, "стена башни видна или останется при другом фасаде")
+				for _, i in ipairs({ -0.5, 0, 0.5 }) do
+					for _, j in ipairs({ -0.5, 0, 0.5 }) do
+						for _, h in ipairs({ -0.5, 0, 0.5 }) do
+							local corner = p.CFrame:PointToWorldSpace(p.Size * Vector3.new(i, j, h) * (p.Shape == Enum.PartType.Cylinder and Vector3.new(1, 0.7, 0.7) or Vector3.one))
+							local q, l = frame:PointToObjectSpace(corner), origin:PointToObjectSpace(corner)
+							assert(math.abs(q.X) > size.X / 2 - 0.1 or math.abs(q.Z) > size.Z / 2 - 0.1 or q.Y > size.Y, race .. ": стена башни стоит в комнате")
+							assert(not (math.abs(l.X) < 0.9 and l.Z > 14.5), race .. ": стена башни мешает лестнице на крышу")
+						end
+					end
+				end
+			end
+		end
+		-- проход к двери: ни одна наружная стена не заходит в него
+		for _, dx in ipairs({ -3.4, 0, 3.4 }) do
+			for z = -16, at.Z, 0.5 do
+				for _, y in ipairs({ 2.5, 5, 8 }) do
+					local q = origin:PointToObjectSpace(frame:PointToWorldSpace(Vector3.new(at.X + dx, y, z)))
+					local p = full(q.X, q.Y, q.Z)
+					assert(not p or p.Name ~= "Form", string.format("%s: стена башни в проходе к двери: %.1f %.1f", race, q.X, q.Z))
+				end
+			end
+		end
+		print("-- главная башня: наружные стены на месте")
+	end
 	for _, p in ipairs(solidParts) do -- въезды, в том числе без комнаты (колокольня Лотоса): от земли до верха без ступенек
 		if p.Name == "DoorRamp" then
 			local right, up = p.CFrame.RightVector, p.Size.Z / 2
@@ -11600,6 +11660,13 @@ if SCENARIO == "ui" then
 				golem.Position = Vector3.new(cx + 40, 3, cz)
 				golem:SetAttribute("CampKind", "golem")
 				golem.Parent = folder
+				marker.Position = Vector3.new(cx - 40, 3, cz) -- героя отнесло от волков, до голема 35 стадов
+				hrp.Position = Vector3.new(cx + 5, 3, cz)
+				pass(2)
+				if text.Text == T.CAMP_HINTS.golem then
+					bad("урок, шаг fight: подсказка голема, хотя герой не у него")
+				end
+				marker.Position = Vector3.new(cx, 3, cz)
 				hrp.Position = Vector3.new(cx + 40, 3, cz)
 				pass(3) -- в подсказке голема две фразы: за три секунды не прочесть
 				if text.Text ~= T.CAMP_HINTS.golem then
