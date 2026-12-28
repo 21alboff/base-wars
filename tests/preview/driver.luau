@@ -541,12 +541,73 @@ if SCENARIO == "grass" then
 		step(1 / 60)
 	end
 	assert(#folder:GetChildren() <= made * 1.5 + 60, "детали травы копятся: " .. #folder:GetChildren())
+	-- замок: новый матч или другая раса — трава не помнит прежнюю землю
+	do
+		local side = Config.Map.CitadelX
+		local function inside() -- пучки во дворе левого замка
+			local n = 0
+			for _, p in ipairs(shown()) do
+				local at = p.CFrame.Position
+				n += at.X < 0 and Geo.inCastle(at.X, at.Z, 0) and 1 or 0
+			end
+			return n
+		end
+		local world, ray, paved = Instance.new("Folder"), rawget(workspace, "Raycast"), false
+		world.Name, world.Parent = "World", workspace
+		local house = Instance.new("Part")
+		rawset(workspace, "Raycast", function(self, from, way, params)
+			local hit = ray(self, from, way, params)
+			if Geo.inCastle(from.X, from.Z, 4) then
+				hit.Material, hit.Normal = Enum.Material.Grass, Vector3.new(0, 1, 0)
+				hit.Instance = paved and house or workspace.Terrain
+			end
+			return hit
+		end)
+		root.CFrame = CFrame.new(1500, 60, 0)
+		step(0.2)
+		stand(-side, 0)
+		step(3)
+		local lawn = inside()
+		assert(lawn > 20, "во дворе с лужайкой нет травы: " .. lawn)
+		paved = true
+		root.CFrame = CFrame.new(1500, 60, 0)
+		step(0.2)
+		stand(-side, 0)
+		step(3)
+		assert(inside() == 0, "новый матч: трава внутри чужого здания: " .. inside())
+		local function swap(solid)
+			paved = solid
+			local castle = Instance.new("Model")
+			castle.Name, castle.Parent = "Castle1", world
+			world.ChildAdded:__fire(castle)
+			step(1.5)
+		end
+		swap(false)
+		step(2)
+		assert(inside() > lawn * 0.9, "замок сменился при игроке: трава не выросла: " .. inside())
+		local function outside() -- дальше от стены: широкий пучок у самой стены край двора задевает по праву
+			local n = 0
+			for _, p in ipairs(shown()) do
+				n += Geo.castleDist(p.CFrame.Position.X, p.CFrame.Position.Z) > 30 and 1 or 0
+			end
+			return n
+		end
+		local out = outside()
+		swap(true)
+		assert(inside() == 0, "замок сменился при игроке: трава внутри здания: " .. inside())
+		assert(out > 50 and outside() == out, "при смене замка изменилась трава на поле: " .. outside() .. " из " .. out)
+		world:Destroy()
+		rawset(workspace, "Raycast", ray)
+		print("-- трава у замка: во дворе с лужайкой " .. lawn .. ", после смены замка 0")
+	end
+	local heavy = #folder:GetChildren()
 	LiteMode.set(true)
 	stand(X0, Z)
 	step(3)
 	local lite = #shown()
 	assert(lite > 100 and lite < 1000, "лёгкая графика: пучков " .. lite)
 	assert(cover() > 90, "лёгкая графика: трава видна кругом")
+	assert(#folder:GetChildren() < heavy * 0.7, "лёгкая графика держит старый запас: " .. #folder:GetChildren() .. " из " .. heavy)
 	print(string.format("-- трава: на поле %d пучков до %d стадов, в следе легло %d, в лёгкой графике %d, скачок роста %.2f, худший кадр %.1f мс, лучей всего %d", #full, reach, track, lite, jump, worst * 1000, rays))
 	return
 end
