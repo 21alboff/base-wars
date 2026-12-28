@@ -11457,7 +11457,11 @@ if SCENARIO == "ui" then
 				marker.Name, marker.Position = "CampMarker", Vector3.new(cx, 3, cz)
 				marker:SetAttribute("CampKind", "wolves")
 				marker.Parent = folder
-				pass(1)
+				pass(4)
+				if shown(find("TutorialUI", "CampHint")) or not shown(find("TutorialUI", "TutorialStrip")) then
+					bad("урок, шаг fight: подсказка лагеря закрыла полосу, прежде чем её прочли")
+				end
+				pass(2)
 				if not shown(find("TutorialUI", "CampHint")) then
 					bad("урок, шаг fight: нет подсказки лагеря")
 				end
@@ -11482,7 +11486,6 @@ if SCENARIO == "ui" then
 				if text.Text ~= T.CAMP_HINTS.golem or not shown(text) then
 					bad("подсказку голема не прочитали, а второй раз она не пришла")
 				end
-				golem:Destroy()
 				hrp.Position = Vector3.new(cx, 3, cz)
 				pass(12)
 				step("fight", "camp1")
@@ -11490,6 +11493,23 @@ if SCENARIO == "ui" then
 				if high <= 44 then
 					bad("урок, шаг fight: текст про удар истёк под подсказкой лагеря")
 				end
+				-- золото уже в кармане: подсказка соседнего лагеря уступает «Золото — в казну» и заново не приходит
+				golem:SetAttribute("CampKind", "boars")
+				hrp.Position = Vector3.new(cx + 40, 3, cz)
+				pass(1)
+				if text.Text ~= T.CAMP_HINTS.boars or not shown(text) then
+					bad("подсказка кабанов не пришла")
+				end
+				say("battle", nil, { level = 1, power = 1, treasury = 29, nextPrice = 30 })
+				localPlayer:SetAttribute("Pocket", 1)
+				step("carry", "treasury")
+				pass(3)
+				if shown(text) or not shown(find("TutorialUI", "TutorialStrip")) then
+					bad("урок, шаг carry: подсказка соседнего лагеря закрыла полосу про золото")
+				end
+				localPlayer:SetAttribute("Pocket", 0)
+				say("battle")
+				hrp.Position = Vector3.new(cx, 3, cz)
 				folder:Destroy()
 				if creeps then
 					creeps.Name = "Creeps"
@@ -11630,6 +11650,13 @@ if SCENARIO == "ui" then
 			say("battle")
 			localPlayer:SetAttribute("HeroLevel", Cfg.HeroClasses.unlock.W)
 			step("skillF", false)
+			localPlayer:SetAttribute("Pocket", 30)
+			pass(26)
+			if shown(find("TutorialUI", "TutorialPocketBanner")) then
+				bad("урок, шаг skillF: рядом просьба про карман")
+			end
+			localPlayer:SetAttribute("Pocket", 0)
+			step("skillF", false)
 			localPlayer:SetAttribute("CD_W", 1)
 			do -- герою третьего уровня: к живому голему, через 25 секунд к пушке; бьётся с ним — не отзываем
 				local set, clean = campMarkers()
@@ -11749,7 +11776,7 @@ if SCENARIO == "ui" then
 			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
-			do -- «Подсказки закончены» ждёт закрытия окна и потом гаснет сама
+			do -- «Основы пройдены» ждёт закрытия окна и потом гаснет сама
 				local real, shift = os, 0
 				os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
 				local map = localPlayer.PlayerGui.BattleMapBig
@@ -11765,7 +11792,7 @@ if SCENARIO == "ui" then
 					rs.RenderStepped:__fire(0.5)
 				end
 				if shown(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")) then
-					bad("«Подсказки закончены» не погасла")
+					bad("«Основы пройдены» не погасла")
 				end
 			end
 			for id in pairs(T.STEPS) do

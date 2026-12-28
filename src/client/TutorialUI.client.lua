@@ -1193,6 +1193,17 @@ local function hintFrame(now, hidden)
 	end
 end
 
+-- Телефон: подсказка лагеря встаёт на место полосы урока. Шаг про золото она не закрывает, а у первых зверей
+-- ждёт, пока игрок прочтёт, как бить (отчёт dot 419)
+local STRIP_FIRST = 5 -- секунд полосе «Бейте зверей» до подсказки лагеря
+local function stripFirst(now)
+	if not UiFitTop.compact(gui) then
+		return false
+	end
+	return current == "move" or current == "deposit" or current == "carry"
+		or current == "fight" and not stripDismissed and now - stripSince < STRIP_FIRST
+end
+
 local function checkCamps(root)
 	local folder = workspace:FindFirstChild("Creeps")
 	if not folder then
@@ -1401,7 +1412,7 @@ RunService.RenderStepped:Connect(function()
 	frameAt = now
 
 	-- Подсказки над лагерями: пока идёт обучение или игрок его ещё не прошёл
-	if root and not hintHidden and (active or not tutorialDone()) and not skipped and now >= campCheckAt then
+	if root and not hintHidden and (active or not tutorialDone()) and not skipped and now >= campCheckAt and not stripFirst(now) then
 		campCheckAt = now + 0.5
 		checkCamps(root)
 	end
@@ -1434,6 +1445,9 @@ RunService.RenderStepped:Connect(function()
 	local s = current and T.STEPS[current]
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
 	-- на телефоне подсказка лагеря встаёт на место полосы: срок полосы в это время стоит
+	if (current == "deposit" or current == "carry") and stripFirst(now) then
+		hintUntil = 0 -- лагерь уже побеждён, а его подсказка ещё висит
+	end
 	local yields = UiFitTop.compact(gui) and now < hintUntil and not hintHidden
 	if yields and not stripDismissed then
 		stripSince = math.min(stripSince + dt, now)
@@ -1451,7 +1465,8 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and not choosing and not skillWindowOpen() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
+	-- Подсказка-событие (вторая способность, магазин) тоже важнее: две просьбы разом новичок не разберёт (отчёт dot 419).
+	if inMatch() and not choosing and not skillWindowOpen() and not (current and T.isEvent(current)) and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
