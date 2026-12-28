@@ -772,6 +772,13 @@
    }
   },
   {
+   "name": "Theme_124634802323511",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124634802323511"
+   }
+  },
+  {
    "name": "SkillFilms_124665162903177",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2400,6 +2407,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://98902952325943"
+   }
+  },
+  {
+   "name": "Theme_99331404646850",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://99331404646850"
    }
   },
   {
