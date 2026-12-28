@@ -674,13 +674,13 @@ local function shootStaff(targets, power)
 	end
 end
 
-StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big, forks)
+StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big, forks, who)
 	if attacker == player or typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then
 		return
 	end
 	local tip = StaffTip.of(attacker and attacker.Character)
 	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
-	staffShot(tip or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil, attacker)
+	staffShot(tip or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil, attacker or who)
 end)
 
 ------------------------------------------------------------------

@@ -340,8 +340,8 @@ local StateEvent = remotes:WaitForChild("State")
 local FxEvent = remotes:WaitForChild("Fx")
 
 StateEvent.OnClientEvent:Connect(function(s)
-	if type(s) ~= "table" then
-		return
+	if type(s) ~= "table" or s.notice then
+		return -- одна заметка от сервера: состояние матча в ней не пришло (отчёт dot 434)
 	end
 	local prev = state
 	state = s
@@ -367,9 +367,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 			setMusic(pickMusic())
 		end)
 		if s.result == "win" then
-			play("Victory", nil, { steady = true, life = 12, important = true })
+			play("Victory", nil, { steady = true, life = 12, important = "top" })
 		elseif s.result == "lose" then
-			play("Defeat", nil, { steady = true, life = 8, important = true })
+			play("Defeat", nil, { steady = true, life = 8, important = "top" })
 		end
 	end
 	setMusic(pickMusic())
@@ -494,7 +494,7 @@ FxEvent.OnClientEvent:Connect(function(list)
 				if not hornsPlayed[key] then
 					-- у каждой стороны свой ключ: два Рога подряд звучат оба. Музыка тише и Рог считается
 					-- сыгранным, только если звук правда пошёл
-					if play("Horn", nil, { steady = true, life = 5, important = true, key = "HornSide" .. tostring(e.side) }) then
+					if play("Horn", nil, { steady = true, life = 5, important = "top", key = "HornSide" .. tostring(e.side) }) then
 						hornsPlayed[key] = true
 						duck(Bank.HornDuck, Bank.HornDuckTime)
 					end
@@ -738,7 +738,8 @@ local depositAcc = 0
 local depositFlush = false
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local now = player:GetAttribute("Pocket") or 0
-	if now < lastPocket and player:GetAttribute("Depositing") then
+	local side = player:GetAttribute("MatchSide") -- вышел из матча: карман обнулён, а не сдан (отчёт dot 434)
+	if now < lastPocket and side and player:GetAttribute("Depositing") then
 		depositAcc += lastPocket - now
 		if not depositFlush then
 			depositFlush = true
@@ -746,7 +747,7 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 				depositFlush = false
 				local amount = depositAcc
 				depositAcc = 0
-				if amount > 0 then
+				if amount > 0 and player:GetAttribute("MatchSide") == side then
 					local big = amount >= (Bank.DepositBigAt or 15)
 					play(big and "DepositBig" or "Deposit", nil, {
 						steady = true,
@@ -765,22 +766,20 @@ player:GetAttributeChangedSignal("Depositing"):Connect(function()
 	play(player:GetAttribute("Depositing") and "TreasuryOpen" or "TreasuryClose", nil, { steady = true, life = 3 })
 end)
 
--- Зелье: флаконов стало меньше
-local lastPotions = player:GetAttribute("Potions") or 0
-player:GetAttributeChangedSignal("Potions"):Connect(function()
-	local now = player:GetAttribute("Potions") or 0
-	if now < lastPotions then
+-- Зелье выпито: сервер начал паузу до следующего. По числу флаконов судить нельзя: они пропадают и при выходе из матча,
+-- и при продаже (отчёт dot 434)
+player:GetAttributeChangedSignal("PotionReadyAt"):Connect(function()
+	if (player:GetAttribute("PotionReadyAt") or 0) > workspace:GetServerTimeNow() then
 		play("Potion", nil, { steady = true, life = 3 })
 	end
-	lastPotions = now
 end)
 
 -- Армия выросла на уровень (праздник рисует GameFX, звук — здесь)
 local armyMatch, armyLevel = nil, nil
 local treasuryReady = nil -- хватало ли в казне на следующий уровень в прошлом обновлении
 StateEvent.OnClientEvent:Connect(function(s)
-	if type(s) ~= "table" then
-		return
+	if type(s) ~= "table" or s.notice then
+		return -- одна заметка от сервера: состояние матча в ней не пришло (отчёт dot 434)
 	end
 	local level = type(s.army) == "table" and s.army.level or nil
 	local a = type(s.army) == "table" and s.army or nil
@@ -815,7 +814,7 @@ local function watchCharacter(character)
 	if hum then
 		hum.Died:Connect(function()
 			diedAt = os.clock()
-			play("HeroDeath", nil, { steady = true, life = 4, important = true })
+			play("HeroDeath", nil, { steady = true, life = 4, important = "top" })
 		end)
 	end
 	if root then

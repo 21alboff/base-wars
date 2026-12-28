@@ -221,7 +221,7 @@ function SoundBank.audible(pos, far)
 	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude <= far
 end
 -- Мест нет, а звук важный: обрывает самый старый обычный звук. Петли шагов не трогает, ими управляет Audio.
--- important = "top" (обвал лагеря): если обычных не осталось, обрывает и самый старый важный, кроме другого "top".
+-- important = "top" (обвал лагеря, Рог, гибель своего героя, итог матча): если обычных не осталось, обрывает и самый старый важный, кроме другого "top".
 local function evict(overImportant)
 	for i, rec in ipairs(busy) do -- в списке звуки идут от старых к новым
 		local s = rec.sound
