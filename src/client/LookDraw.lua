@@ -227,6 +227,8 @@ function HOUSES.Kingdom_SiegeWorkshop(b)
 	end)
 end
 
+require(script.Parent:WaitForChild("LookHouses"))(HOUSES, smoke, lamp)
+
 ------------------------------------------------------------------
 -- Отделка комнат. W, H, D — размер комнаты
 ------------------------------------------------------------------
@@ -575,17 +577,6 @@ function LookDraw.asked(house, part)
 	return wanted[house] and wanted[house][part] or LookDraw.now(house, part)
 end
 
--- Лампы, приехавшие вместе с домом, числятся включёнными, но не светят, пока не выйдут из мира и не вернутся (Studio, 7f8dd113)
-local function wake(root)
-	for _, l in ipairs(root:GetDescendants()) do
-		if l:IsA("Light") then
-			local home = l.Parent
-			l.Parent = nil
-			l.Parent = home
-		end
-	end
-end
-
 local function draw(house, part, look)
 	local undo = {}
 	local folder = Instance.new("Folder")
@@ -605,7 +596,14 @@ local function draw(house, part, look)
 		m:PivotTo(front * CFrame.new(shift[1], 0, shift[2]))
 		m.Parent = folder
 		if HOUSES[look] then
-			HOUSES[look](brush(folder, front))
+			HOUSES[look](brush(folder, front), function()
+				-- стены и скаты обычного дома больше не твёрдые: у этого облика свои (LookHouses)
+				for _, p in ipairs(house:GetDescendants()) do
+					if p:GetAttribute("HouseShell") then
+						hide(p, undo)
+					end
+				end
+			end)
 		end
 	else
 		local frame, size = house:GetAttribute("InteriorFrame"), house:GetAttribute("InteriorSize")
@@ -629,7 +627,6 @@ local function draw(house, part, look)
 		furnish(b, look, size)
 	end
 	folder.Parent = house
-	wake(folder)
 	drawn[house] = drawn[house] or {}
 	drawn[house][part] = { look = look, undo = undo }
 end

@@ -101,17 +101,6 @@ local function partsToHide(model)
 	return list
 end
 
--- Лампа, приехавшая вместе с домом, числится включённой, но не светит, пока не выйдет из мира и не вернётся (Studio, 7f8dd113)
-local function wake(root)
-	for _, l in ipairs(root:GetDescendants()) do
-		if l:IsA("Light") then
-			local home = l.Parent
-			l.Parent = nil
-			l.Parent = home
-		end
-	end
-end
-
 local shown = setmetatable({}, { __mode = "k" }) -- дом -> какой облик фасада спрятан
 local setHidden
 function setHidden(model, on)
@@ -127,11 +116,6 @@ function setHidden(model, on)
 			p.LocalTransparencyModifier = 1
 		end
 		hidden[model] = list
-		for _, name in ipairs({ "Interior", "Look_interior" }) do -- в комнату вошли: лампы в ней должны светить
-			if model:FindFirstChild(name) then
-				wake(model[name])
-			end
-		end
 	elseif not on and hidden[model] then
 		for _, p in ipairs(hidden[model]) do
 			if p.Parent then

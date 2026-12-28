@@ -123,7 +123,7 @@ check(Looks.isOn(data, id), "купленный облик стоит сразу
 check(not Economy.buy(data, id, view.key, "Kingdom", NOW, view.price), "второй раз не продаётся")
 check(Looks.choose(data, id, false) and not Looks.isOn(data, id) and Looks.owns(data, id), "обычный вернулся, купленный остался")
 check(Looks.choose(data, id, true) and Looks.isOn(data, id), "купленный ставится снова")
-check(not Looks.choose(data, "facade_Kingdom_Stable", true), "ещё не нарисованный облик не ставится")
+check(not Looks.choose(data, "facade_Kingdom_Stable", true), "некупленный облик не ставится")
 
 local paid = "interior_Kingdom_Tavern"
 check(Economy.grantPaid(data, paid, NOW) and Looks.isOn(data, paid), "покупка за Robux выдаёт интерьер")
