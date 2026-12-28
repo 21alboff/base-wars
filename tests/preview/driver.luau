@@ -10336,12 +10336,29 @@ if SCENARIO == "ui" then
 			-- плашка с числами перекрывала экран (ilias): у карты только кружок хода, казна полоской под картой, золото у магазина
 			-- уровень армии золотым кругом под очками, рядом сколько золота в казне (ilias: плашек с надписями нет)
 			local armyOrb, need = find("BattleUI", "ArmyOrb"), find("BattleUI", "ArmyNeed")
+			local gunnerWas, beat = localPlayer:GetAttribute("Gunner"), game:GetService("RunService").Heartbeat
+			if gunnerWas ~= nil then -- за пушкой на низком экране на месте круга стоит «Встать»
+				local stand = find("LaneDefenseUI", "Stand")
+				apart({ { stand, "«Встать»" }, { armyOrb, "уровень армии" }, { need, "казна у круга армии" } })
+				localPlayer:SetAttribute("Gunner", nil)
+				beat:__fire(1 / 30)
+			end
 			if not shown(armyOrb) or armyOrb.Number.Text == "" or not string.find(need.Text, "/", 1, true) then
 				bad("телефон: нет круга уровня армии с казной")
 			end
 			inside(armyOrb, "уровень армии")
 			finger(armyOrb, "уровень армии", 44)
+			do -- покоящийся джойстик Roblox на телефоне: круг 88 с серединой в (66, низ − 56); он ложился на «Армия 0/21» (Studio, 552366b)
+				for _, o in ipairs({ armyOrb, need, find("BattleUI", "ArmyWord") }) do
+					local x, y, _, h = rect(o)
+					if shown(o) and x < 110 and y + h > H - 100 then
+						bad(string.format("телефон: джойстик лежит на %s (%d,%d)", o.Name, x, y))
+					end
+				end
+			end
 			apart({ { armyOrb, "уровень армии" }, { need, "казна у круга армии" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			localPlayer:SetAttribute("Gunner", gunnerWas)
+			beat:__fire(1 / 30)
 			if not string.find(find("BattleUI", "ChipTurn").Number.Text, "^Ход %d") then
 				bad("телефон: у числа хода нет слова «Ход»")
 			end
