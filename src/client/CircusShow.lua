@@ -213,7 +213,7 @@ function Show.new(stage, parent)
 	-- общий свет огня на песке
 	s.glow = ghost("CircusGlow", Enum.PartType.Ball, Vector3.one, Circus.FLAME, folder)
 	s.fire = Instance.new("PointLight")
-	s.fire.Color, s.fire.Range, s.fire.Brightness, s.fire.Shadows = Circus.FLAME, 48, 0, false
+	s.fire.Color, s.fire.Range, s.fire.Brightness, s.fire.Shadows = Circus.GLOW, 48, 0, false
 	s.fire:SetAttribute("KeepInLite", true)
 	s.fire.Parent = s.glow
 	folder.Parent = parent
@@ -282,7 +282,7 @@ function Show.step(s, t, dt, puppets, feel)
 	-- выдох освещает всю арену и оседает
 	local heat = smooth(Show.EXHALE[1], Show.EXHALE[1] + 0.12, t) * (1 - smooth(Show.EXHALE[2] - 0.1, Show.EXHALE[2] + 0.5, t))
 	s.glow.CFrame = stage * CFrame.new(0, 5, heat > 0 and -1 or 9)
-	s.fire.Brightness = 2.2 * lit + 6 * heat
+	s.fire.Brightness = 2.2 * lit + 2.5 * heat
 	once(s, "exhale", t, Show.EXHALE[1], function()
 		feel("Rumble", 0.7, 1.2)
 		feel("Kick", 0, 1.5, 8)

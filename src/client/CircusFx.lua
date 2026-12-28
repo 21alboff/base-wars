@@ -16,9 +16,10 @@ local CircusFx = {}
 local V, rgb = Vector3.new, Color3.fromRGB
 local FAR = 130 -- дальше этого от камеры мелочь не рисуем
 local HOT, FLAME, EMBER = rgb(255, 240, 170), rgb(255, 150, 46), rgb(214, 54, 22)
+local GLOW = rgb(255, 196, 138) -- свет огня на песке: бледнее самого огня, иначе вся арена жёлтая
 local SOOT = rgb(70, 58, 56)
 local PATCHES = { rgb(206, 44, 44), rgb(240, 190, 70), rgb(60, 96, 170), rgb(236, 226, 206) } -- лоскуты шатра: летят из взрыва
-CircusFx.HOT, CircusFx.FLAME, CircusFx.EMBER = HOT, FLAME, EMBER
+CircusFx.HOT, CircusFx.FLAME, CircusFx.EMBER, CircusFx.GLOW = HOT, FLAME, EMBER, GLOW
 
 -- Точки в позе покоя, от пола под артистом: перед −Z, правый бок +X
 local TIPS = { TorchR = V(2.264, 4.57, -1.37), TorchL = V(-2.264, 4.57, -1.37) }
@@ -57,7 +58,7 @@ end
 local function burner(parent, props)
 	local pe = Instance.new("ParticleEmitter")
 	pe.Texture, pe.Color = Fx.TEX.puff, FIRE
-	pe.Rate, pe.LightEmission, pe.LightInfluence = 0, 1, 0
+	pe.Rate, pe.LightEmission, pe.LightInfluence = 0, 0.6, 0 -- при 1 клубы складываются в белое пятно
 	pe.Rotation, pe.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-90, 90)
 	pe.Transparency = seq({ 0, 0.25 }, { 0.6, 0.45 }, { 1, 1 })
 	for k, v in pairs(props) do
@@ -150,9 +151,9 @@ end
 -- Взрыв: огонь, копоть и лоскуты шатра
 -- quiet: взрыв уже записан в музыке выхода
 function CircusFx.blast(p, floor, size, quiet)
-	Fx.light(p + V(0, 2, 0), FLAME, 34 * size, 0.6, 8)
-	Fx.ball({ center = p + V(0, 1, 0), r = 2.6 * size, color = HOT, life = 0.18, alpha = 0.9 })
-	Fx.emit(p + V(0, 0.8, 0), { Texture = Fx.TEX.puff, Color = FIRE, LightEmission = 1, Size = seq({ 0, 1.5 * size }, { 0.3, 4.4 * size }, { 1, 1 }),
+	Fx.light(p + V(0, 2, 0), GLOW, 26 * size, 0.5, 4)
+	Fx.ball({ center = p + V(0, 1, 0), r = 1.2 * size, r1 = 2.6 * size, color = HOT, life = 0.18, alpha = 0.7 })
+	Fx.emit(p + V(0, 0.8, 0), { Texture = Fx.TEX.puff, Color = FIRE, LightEmission = 0.6, Size = seq({ 0, 1.5 * size }, { 0.3, 4.4 * size }, { 1, 1 }),
 		Transparency = seq({ 0, 0.1 }, { 0.5, 0.4 }, { 1, 1 }), Lifetime = NumberRange.new(0.3, 0.6), Speed = NumberRange.new(6 * size, 17 * size), Drag = 4 }, Fx.n(22), 0.7)
 	Fx.puffs({ at = p + V(0, 1.4, 0), color = SOOT, count = 8, size = 4 * size, speed = 9 * size, alpha = 0.75, life = 1.5, rise = 4 })
 	Fx.ring({ center = V(p.X, floor + 0.2, p.Z), r = 1, r1 = R.BOMB_R * 1.25 * size, width = 1, color = FLAME, core = HOT, life = 0.4 })
@@ -188,7 +189,7 @@ local function fakirKit(holder)
 	kit.folder.Name = "CircusFire"
 	kit.torches = { TorchR = flame(kit.folder, 1), TorchL = flame(kit.folder, 1) }
 	kit.light = Instance.new("PointLight")
-	kit.light.Color, kit.light.Range, kit.light.Brightness, kit.light.Shadows = FLAME, 24, 0, false
+	kit.light.Color, kit.light.Range, kit.light.Brightness, kit.light.Shadows = GLOW, 18, 0, false
 	kit.light:SetAttribute("KeepInLite", true)
 	kit.light.Parent = kit.torches.TorchR.core
 	-- струя изо рта: летит вдоль −Z детали
@@ -196,7 +197,7 @@ local function fakirKit(holder)
 	kit.jet = { pe = burner(kit.mouth, { Size = seq({ 0, 0.5 }, { 0.25, 2 }, { 0.8, 4.6 }, { 1, 5 }), Lifetime = NumberRange.new(0.45, 0.6),
 		Speed = NumberRange.new(38, 46), SpreadAngle = Vector2.new(R.STREAM_HALF * 0.8, R.STREAM_HALF * 0.8), EmissionDirection = Enum.NormalId.Front }) }
 	kit.jetLight = Instance.new("PointLight")
-	kit.jetLight.Color, kit.jetLight.Range, kit.jetLight.Brightness, kit.jetLight.Shadows = FLAME, 40, 0, false
+	kit.jetLight.Color, kit.jetLight.Range, kit.jetLight.Brightness, kit.jetLight.Shadows = GLOW, 26, 0, false
 	kit.jetLight:SetAttribute("KeepInLite", true)
 	kit.jetLight.Parent = kit.mouth
 	-- круг: пол и горелки по краю
@@ -204,7 +205,7 @@ local function fakirKit(holder)
 	kit.floor = { pe = burner(kit.ring, { Size = seq({ 0, 2.4 }, { 0.4, 2 }, { 1, 0.2 }), Lifetime = NumberRange.new(0.35, 0.6),
 		Speed = NumberRange.new(5, 11), SpreadAngle = Vector2.new(10, 10), EmissionDirection = Enum.NormalId.Top }) }
 	kit.ringLight = Instance.new("PointLight")
-	kit.ringLight.Color, kit.ringLight.Range, kit.ringLight.Brightness, kit.ringLight.Shadows = FLAME, 30, 0, false
+	kit.ringLight.Color, kit.ringLight.Range, kit.ringLight.Brightness, kit.ringLight.Shadows = GLOW, 20, 0, false
 	kit.ringLight.Parent = kit.ring
 	kit.edge = {}
 	for i = 1, EDGE do
@@ -224,7 +225,7 @@ local function jet(kit, from, dir, power, dt)
 		kit.mouth.CFrame = CFrame.lookAt(from, from + dir)
 		pour(kit.jet, 110 * power, dt)
 	end
-	kit.jetLight.Brightness = on and 5 * power or 0
+	kit.jetLight.Brightness = on and 2.2 * power or 0
 end
 
 local function fakir(st, srv, dt, at, bone, attr, first, near)
@@ -233,7 +234,7 @@ local function fakir(st, srv, dt, at, bone, attr, first, near)
 	local mouth = bone("Head") * MOUTH
 	if not model then
 		if st.cue and st.cue.jet then
-			jet(kit, mouth, st.cue.jet, 1, dt)
+			jet(kit, mouth, st.cue.jet, 0.45, dt) -- прямо в камеру: полная струя заливает кадр белым
 		else
 			jet(kit, mouth, nil, 0, dt)
 		end
@@ -276,7 +277,7 @@ local function fakir(st, srv, dt, at, bone, attr, first, near)
 			jet(kit, mouth, nil, 0, dt)
 		end
 		local fire = burning and move == "ring" and typeof(spot) == "Vector3"
-		kit.ringLight.Brightness = fire and 5 or 0
+		kit.ringLight.Brightness = fire and 2.2 or 0
 		if fire then
 			kit.ring.CFrame = CFrame.new(spot)
 			pour(kit.floor, 60, dt)
@@ -304,7 +305,7 @@ local function fakir(st, srv, dt, at, bone, attr, first, near)
 	for name, f in pairs(kit.torches) do
 		burnAt(f, bone(name) * TIPS[name], near and torch or math.min(torch, 0.5), srv, near and dt or 0)
 	end
-	kit.light.Brightness = 1.7 * math.min(torch, 2.2) * (1 + 0.1 * math.sin(srv * 17 % 6.283) * math.sin(srv * 7.1 % 6.283))
+	kit.light.Brightness = (model and 0.8 or 1.7) * math.min(torch, 2.2) * (1 + 0.1 * math.sin(srv * 17 % 6.283) * math.sin(srv * 7.1 % 6.283))
 end
 
 ------------------------------------------------------------------
@@ -426,7 +427,7 @@ local function hoopOf(kit)
 		h.tongues[i] = flame(kit.folder, 0.8)
 	end
 	h.light = Instance.new("PointLight")
-	h.light.Color, h.light.Range, h.light.Brightness, h.light.Shadows = FLAME, 18, 0, false
+	h.light.Color, h.light.Range, h.light.Brightness, h.light.Shadows = GLOW, 12, 0, false
 	h.light.Parent = h.tongues[1].core
 	return h
 end
@@ -439,7 +440,7 @@ local function hoopAt(kit, h, cf, level, srv, dt)
 		local a = i / TONGUES * 6.283
 		burnAt(f, cf * V(0, math.sin(a) * R.HOOP_R, math.cos(a) * R.HOOP_R), level, srv, dt)
 	end
-	h.light.Brightness = 2.4 * level
+	h.light.Brightness = 1.2 * level
 end
 
 local function drummer(st, srv, dt, at, bone, attr, first, near)

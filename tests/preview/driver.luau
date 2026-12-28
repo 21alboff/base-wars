@@ -6337,6 +6337,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
 				check(name .. "и сценка, и крупный план дольше трёх секунд", T.film or T.walk[2] == T.act[1]
 					and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
+				if T.circus then -- имя труппы вверху кадра: полоса здоровья ждёт, пока оно уйдёт
+					local sign = require("BossActs").Looks.fakir.sign
+					check(name .. "полоса здоровья не поверх имени", T.act[1] + sign.out + 0.22 <= T.bar[1] + 0.02 and T.bar[2] <= T.length + 0.001)
+				end
 				check(name .. "рёв после сценки и до конца показа", (T.circus or T.act[2] < T.roar[1]) and (T.roar[2] <= T.length + 0.001 or T.roar[1] > T.length)) -- факир выдыхает огонь, и из него загорается имя; за концом показа — босс без рёва
 				for _, at in ipairs(T.steps) do
 					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)

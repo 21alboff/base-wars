@@ -1081,7 +1081,7 @@ Acts.Looks = {
 
 -- Труппа: сценку, камеру и огонь ведёт CircusShow, здесь только имя над факиром. Секунды — от конца шага (11,25 с музыки),
 -- место — от рамки CircusShow.stage
-Acts.Looks.fakir = { circus = true, short = { 0, 1 }, roles = {}, sign = { beat = 0.5, rows = { 3.85, 4.5 }, step = 0.2, sag = 6.6, out = 6.05,
+Acts.Looks.fakir = { circus = true, short = { 0, 1 }, roles = {}, sign = { beat = 0.5, rows = { 3.85, 4.5 }, step = 0.2, sag = 6.6, out = 5.7,
 	at = { 0, 12.2, 4 }, height = 1.3, tilt = 2, yaw = 0 } }
 
 -- Имя кистью и доли музыки для сценки из клипов. warp: { секунда сценки, доля }; rows, sag — доли, как у named;

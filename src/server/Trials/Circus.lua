@@ -135,6 +135,12 @@ local function face(m, dir)
 	return CFrame.lookAt(floor, floor + dir)
 end
 
+local function flash(holder)
+	for _, p in ipairs(holder:GetChildren()) do
+		p.Transparency = 0.15
+	end
+end
+
 local SPOT = { ring = "RingSpot", bomb = "BombSpot" } -- приёмы, у которых метка — круг под героем
 local REACH = { ring = R.RING_REACH, bomb = R.BOMB_REACH }
 local function follow(m, now, hero, tools)
@@ -144,9 +150,7 @@ local function follow(m, now, hero, tools)
 		return
 	elseif now >= m.lockAt then
 		m.locked = true
-		for _, p in ipairs(m.telegraph:GetChildren()) do
-			p.Transparency = 0.15
-		end
+		flash(m.telegraph)
 		return
 	elseif hero.player ~= m.aimed then
 		return -- тот, в кого целил, выбыл: зона остаётся на месте
@@ -328,6 +332,7 @@ local function bomb(m, now, api)
 	model:SetAttribute("At", srv)
 	model.Parent = m.folder
 	local b = { model = model, part = p, from = from, to = m.spot, at = now, marks = m.telegraph }
+	flash(b.marks) -- бомба вылетела, место больше не сдвинется: пора уходить
 	m.telegraph = nil -- метка лежит, пока бомба не взорвётся
 	m.bombs = m.bombs or {}
 	table.insert(m.bombs, b)

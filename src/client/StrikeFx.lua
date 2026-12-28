@@ -730,7 +730,8 @@ function Fx.solid(o)
 end
 
 function Fx.ball(o)
-	local r0, r1 = o.r or 0.3, o.r1
+	local r0 = o.r or 0.3
+	local r1 = o.r1 or r0 -- без r1 шар не растёт
 	local a = o.alpha or 1
 	return Fx.solid({ shape = Enum.PartType.Ball, material = o.material, color = o.color, life = o.life, delay = o.delay, alive = o.alive, step = function(k)
 		local r = r0 + (r1 - r0) * out(k * 1.6)
