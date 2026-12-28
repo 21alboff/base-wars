@@ -7755,7 +7755,42 @@ if SCENARIO == "ui" then
 	require("LiteMode")
 	require("DraftUI")
 	require("SkillsUI")
+	local skillFx = workspace:FindFirstChild("SkillFx") or Instance.new("Folder")
+	skillFx.Name, skillFx.Parent = "SkillFx", workspace
 	require("GameFX")
+	do -- граница зоны способности: кольцо цвета эффектов класса, без неона (на свету он выцветает в белый)
+		local pal, camera = require("SkillShow").PAL, workspace.CurrentCamera
+		workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 0), WorldToViewportPoint = function()
+			return Vector3.zero, true
+		end }
+		for tag, want in pairs({ ["rogue.Q.B"] = pal.rogue.main, ["necro.Q.B"] = pal.necro.main, ["mage.Q.A"] = pal.mage.main }) do
+			local old = {}
+			for _, d in ipairs(workspace:GetDescendants()) do
+				old[d] = true
+			end
+			local zone = Instance.new("Part")
+			zone.Shape, zone.Size, zone.Color = Enum.PartType.Cylinder, Vector3.new(0.3, 24, 24), Color3.fromRGB(150, 120, 255)
+			zone.CFrame = CFrame.new((workspace.CurrentCamera.CFrame * CFrame.new(0, 0, -20)).Position)
+			zone:SetAttribute("Fx", tag)
+			zone.Parent = skillFx
+			skillFx.ChildAdded:__fire(zone)
+			local edges = 0
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if not old[d] and d ~= zone and d:IsA("BasePart") then
+					edges += 1
+					if d.Color ~= want or d.Material ~= Enum.Material.SmoothPlastic or d.Transparency > 0.5 then
+						error("граница зоны " .. tag .. " не цвета класса или плохо видна")
+					end
+					d:Destroy()
+				end
+			end
+			if edges < 16 then
+				error("граница зоны " .. tag .. " не нарисована: отрезков " .. edges)
+			end
+			zone:Destroy()
+		end
+		workspace.CurrentCamera = camera
+	end
 	require("ShopUI")
 	require("LaneDefenseUI")
 	require("HornUI")
