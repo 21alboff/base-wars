@@ -23,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local PAL = require(script.Parent:WaitForChild("SkillShow")).PAL
+local Blaze = require(script.Parent:WaitForChild("BlazeFx"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
@@ -654,6 +655,9 @@ local function zoneOutline(center, radius, color, hold, edgeOnly)
 	fadeOut(fill, hold)
 end
 
+-- Маг: по краю зоны тлеет разряд вместо гладких брусков. Скачок и Искажение рисуют его сами (SkillShow), нужное им время
+local OWN_EDGE = { ["mage.Q.A"] = true, ["mage.W.A"] = true }
+
 -- Цвет границы — цвет эффектов класса того, кто применил: у деталей сервера цвета прежние, бледные
 local function classColor(obj)
 	local class = string.match(obj:GetAttribute("Fx"), "^(%a+)%.")
@@ -745,7 +749,12 @@ local function onSkillPart(obj)
 		-- способность рисуют SkillAction и SkillShow; отсюда остаётся только чёткая граница зоны
 		local zone = obj.Shape == Enum.PartType.Cylinder and size.Y / 2 > 5 or obj:GetAttribute("Fx") == "rogue.Q.B"
 		if zone and visible(obj.Position) then
-			zoneOutline(obj.Position, (obj.Shape == Enum.PartType.Cylinder and size.Y or size.X) / 2, classColor(obj), nil, true)
+			local fx, radius = obj:GetAttribute("Fx"), (obj.Shape == Enum.PartType.Cylinder and size.Y or size.X) / 2
+			if string.sub(fx, 1, 5) ~= "mage." then
+				zoneOutline(obj.Position, radius, classColor(obj), nil, true)
+			elseif not OWN_EDGE[fx] then
+				Blaze.edge(obj.Position, radius, PAL.mage, ZONE_HOLD + 0.3)
+			end
 		end
 		return
 	end
