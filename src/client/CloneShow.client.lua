@@ -4,7 +4,6 @@
 -- а тела рисует каждый игрок у себя. Копия — слепок тела героя без суставов: каждый кадр её детали встают так,
 -- как мгновение назад стояли детали хозяина. Поэтому бег, прыжок, удары и способности повторяются сами.
 
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,7 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local HeroClones = require(Shared:WaitForChild("HeroClones"))
 local Sight = require(Shared:WaitForChild("Sight"))
-local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local HeroGhost = require(script.Parent:WaitForChild("HeroGhost"))
 local Show = require(script.Parent:WaitForChild("SkillShow"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
@@ -31,95 +30,6 @@ folder.Name = "SkillClones"
 folder.Parent = workspace
 
 local shows = {} -- [игрок] = { character, root, parts, history, bodies, untilT }
-
-local function partsOf(character)
-	local list = {}
-	for _, d in ipairs(character:GetDescendants()) do
-		if d:IsA("BasePart") then
-			table.insert(list, d)
-		end
-	end
-	return list
-end
-
--- Слепок тела героя. Возвращает модель и её детали в том же порядке, что parts у хозяина.
-local KEEP = { BasePart = true, Humanoid = true, Clothing = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true, DataModelMesh = true,
-	Decal = true, SurfaceAppearance = true, Model = true, Accoutrement = true, WrapTarget = true, FaceControls = true }
-local function kept(d)
-	if d:FindFirstChildWhichIsA("WrapLayer") then
-		return false -- слоёная одежда садится на тело только у живого героя, у копии она висела в воздухе рядом (Studio, ef8e1d6)
-	end
-	for name in pairs(KEEP) do
-		if d:IsA(name) then
-			return true
-		end
-	end
-	return false
-end
-local function copyBody(owner, character, parts, color)
-	local archivable = character.Archivable
-	character.Archivable = true
-	for i, p in ipairs(parts) do
-		p:SetAttribute("CloneIndex", i) -- по номеру найдём у слепка ту же деталь
-	end
-	local body = character:Clone()
-	character.Archivable = archivable
-	for _, p in ipairs(parts) do
-		p:SetAttribute("CloneIndex", nil)
-	end
-	if not body then
-		return nil
-	end
-	local own = {}
-	for _, d in ipairs(body:GetDescendants()) do
-		for _, tag in ipairs(CollectionService:GetTags(d)) do
-			CollectionService:RemoveTag(d, tag)
-		end
-		if not kept(d) then
-			d:Destroy() -- суставы, скрипты, звуки, искры и таблички над головой копии не нужны
-		elseif d:IsA("BasePart") then
-			d.Anchored = true
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			d.CastShadow = false
-			d.LocalTransparencyModifier = 0
-			local i = d:GetAttribute("CloneIndex")
-			if i then
-				own[i] = { part = d, seen = d.Transparency }
-			end
-		elseif d:IsA("Humanoid") then
-			d.RequiresNeck = false
-			d.BreakJointsOnDeath = false
-			d.EvaluateStateMachine = false -- иначе Humanoid сам включает столкновения головы и торса
-			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-			d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-		end
-	end
-	for _, tag in ipairs(CollectionService:GetTags(body)) do
-		CollectionService:RemoveTag(body, tag)
-	end
-	for name in pairs(body:GetAttributes()) do
-		body:SetAttribute(name, nil)
-	end
-	body.Name = "MageClone"
-	body:SetAttribute("CloneOf", owner.UserId)
-	local weapon = body:FindFirstChild("HeroSword")
-	if weapon then
-		weapon:SetAttribute("Ghost", GHOST) -- WeaponLook оденет посох копии полупрозрачным
-	end
-	if not LiteMode.isOn() then
-		local glow = Instance.new("Highlight")
-		glow.FillColor = color
-		glow.FillTransparency = 0.72
-		glow.OutlineColor = color:Lerp(Color3.new(1, 1, 1), 0.5)
-		glow.OutlineTransparency = 0.35
-		glow.DepthMode = Enum.HighlightDepthMode.Occluded
-		glow.Parent = body
-	end
-	body.Parent = folder
-	return body, own
-end
 
 -- quiet — хозяин ушёл далеко: копии убираем без вспышки, срок ещё идёт
 local function stop(player, quiet)
@@ -152,9 +62,9 @@ local function begin(player)
 		return -- далеко: пробуем снова раз в полсекунды (внизу)
 	end
 	local c = Config.HeroClasses.mage.color
-	local s = { character = character, root = root, hum = hum, parts = partsOf(character), history = {}, bodies = {}, untilT = untilT, start = os.clock(), spotAt = 0 }
+	local s = { character = character, root = root, hum = hum, parts = HeroGhost.parts(character), history = {}, bodies = {}, untilT = untilT, start = os.clock(), spotAt = 0 }
 	for i, place in ipairs(CLONES.places) do
-		local model, own = copyBody(player, character, s.parts, Color3.fromRGB(c[1], c[2], c[3]))
+		local model, own = HeroGhost.copy(character, s.parts, folder, { name = "MageClone", owner = player.UserId, color = Color3.fromRGB(c[1], c[2], c[3]), ghost = GHOST })
 		if model then
 			table.insert(s.bodies, { model = model, own = own, place = place, lag = LAG * i, offset = Vector3.zero, goal = Vector3.zero, shade = nil })
 		end

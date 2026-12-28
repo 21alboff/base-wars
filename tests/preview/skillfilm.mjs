@@ -14,8 +14,8 @@ let page = film.slice(film.indexOf("`<!doctype") + 1, film.indexOf("</script>`;"
 const swap = (a, b) => { if (!page.includes(a)) throw Error("в attackfilm.mjs нет: " + a); page = page.replace(a, () => b); };
 swap("function hero(n,a,cls){", "function blockHero(n,a,cls){");
 swap("window.stage=", "window.oldStage=");
-swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='TONE')tone(w);else if(w[0]=='CL')clones.push(w);else if(w[0]=='HIDE')hidden=true;else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);stagePart(extra);");
-swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];clones=[];hidden=false;");
+swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='TONE')tone(w);else if(w[0]=='CL')clones.push(w);else if(w[0]=='HIDE')hidden=true;else if(w[0]=='GIANT')giants.push(w);else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);giant();stagePart(extra);");
+swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];clones=[];giants=[];hidden=false;");
 swap("return r.domElement.toDataURL('image/jpeg',.93)", "return caption()");
 swap("window.ready=true;", `
 S.remove(SK);
@@ -30,10 +30,10 @@ const PARTS={Hips:'LowerTorso',Spine:'LowerTorso',Spine01:'UpperTorso',Spine02:'
 const NEXT={LeftArm:'LeftForeArm',LeftForeArm:'LeftHand',RightArm:'RightForeArm',RightForeArm:'RightHand',LeftUpLeg:'LeftLeg',LeftLeg:'LeftFoot',RightUpLeg:'RightLeg',RightLeg:'RightFoot'};
 const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI),V=(...a)=>new T.Vector3(...a),down=V(0,-1,0);
 const canvasMat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,...o});
-const HEROES={};
-function ghost(o){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(0x4a6cff);M.emissiveIntensity=.55;M.emissiveMap=null;o.castShadow=false}
-// mage1..3 — полупрозрачные копии мага (строки CL)
-for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
+const HEROES={},SHADE=0x7a2ad8; // тени Лиходея темнее копий мага
+function ghost(o,c=0x4a6cff){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(c);M.emissiveIntensity=c==SHADE?.2:.55;if(c==SHADE)M.color.set(0x2a1c3c);M.emissiveMap=null;o.castShadow=false}
+// mage1..3 — полупрозрачные копии мага (строки CL), rogue1..4 — тени Лиходея: стоят, где он был CL[4] кадров назад
+for(const key of ['mage','rogue','necro','mage1','mage2','mage3','rogue1','rogue2','rogue3','rogue4']){
  const c=key.replace(/[0-9]/,'');const g=(await load('/hero/'+c+'.glb')).scene;let m;g.updateMatrixWorld(true);g.traverse(o=>{if(o.isSkinnedMesh)m=o});
  m.removeFromParent();S.add(m);Object.assign(m,{frustumCulled:false,castShadow:true,receiveShadow:true,matrixAutoUpdate:false,matrixWorldAutoUpdate:false,bindMode:'detached'});
  m.matrix.identity();m.matrixWorld.identity();m.bindMatrix.identity();m.bindMatrixInverse.identity();m.material.metalness=0;m.material.roughness=.85;m.visible=false;
@@ -56,7 +56,7 @@ for(const key of ['mage','rogue','necro','mage1','mage2','mage3']){
   put(new T.IcosahedronGeometry(.13,1),canvasMat(0x66e0ff,{emissive:0x33bbff,emissiveIntensity:1.2}),'Head',mv(0,.9,-.74))}
  if(c=='necro'){for(const s of['LeftArm','RightArm']){put(new T.SphereGeometry(.46,16,10,0,6.3,0,1.7),canvasMat(0x3a3548,{metalness:.5,roughness:.4}),s,mv(0,-.02,0));put(new T.ConeGeometry(.1,.42,8),canvasMat(0xe2dac4),s,mv(0,.6,0))}
   put(new T.PlaneGeometry(1.7,3.1,6,8).translate(0,-1.55,0),canvasMat(0x3a1f55,{side:T.DoubleSide}),'Spine02',mv(0,.45,.52,-.12))}
- if(key!=c)for(const o of [m,...HEROES[key].gear.map(q=>q.o)])ghost(o);
+ if(key!=c)for(const o of [m,...HEROES[key].gear.map(q=>q.o)])ghost(o,c=='rogue'?SHADE:undefined);
 }
 const mat3=a=>{const M=new T.Matrix4().makeBasis(V(...a.slice(3,6)),V(...a.slice(6,9)),V(...a.slice(9,12)));return new T.Quaternion().setFromRotationMatrix(M)};
 const WP={};
@@ -67,13 +67,14 @@ const orbGlow=new T.Mesh(new T.IcosahedronGeometry(.46,2),canvasMat(0x9fe8ff,{em
 const sword=new T.Group();sword.matrixAutoUpdate=false;S.add(sword);
 let clones=[],past=[],hidden=false;const TOOLS={};
 for(let i=1;i<4;i++){const G=new T.Group(),orb=orbGlow.clone();for(const n in WP)if(n.startsWith('Staff')){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o));G.add(q)}G.matrixAutoUpdate=false;S.add(G,orb);TOOLS['mage'+i]=[G,orb]}
+for(let i=1;i<5;i++){const G=new T.Group(),orb=new T.Group();for(const n in WP)if(n.startsWith('Dagger')){const{g,sh}=WP[n],q=g.clone();q.position.set(...sh.center);q.scale.set(...sh.size);q.traverse(o=>o.isMesh&&ghost(o,SHADE));G.add(q)}G.matrixAutoUpdate=orb.matrixAutoUpdate=false;S.add(G,orb);TOOLS['rogue'+i]=[G,orb]}
 let armed='';
 function arm(cls){if(armed==cls)return;armed=cls;sword.clear();for(const n in WP)if(n.startsWith({mage:'Staff',rogue:'Dagger',necro:'Longsword'}[cls])){const{g,sh}=WP[n];g.position.set(...sh.center);g.scale.set(...sh.size);sword.add(g)}orbGlow.visible=cls=='mage'}
-function hero(cls,b){arm(cls);past.push(b);if(past.length>4)past.shift();if(!clones.length)past=[b];
- for(const c in HEROES){const i=+c.at(-1)||0,on=i?cls=='mage'&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
+function hero(cls,b){arm(cls);past.push(b);if(past.length>60)past.shift();if(cls=='rogue'){clones=clones.slice(-4)}else if(!clones.length)past=[b];
+ for(const c in HEROES){const i=+c.at(-1)||0,on=i?c.startsWith(cls)&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
  sword.visible=!hidden;orbGlow.visible=cls=='mage'&&!hidden;pose(cls,cls,b,sword,orbGlow);
- clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-2-i)],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
-  for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=.55*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=.55*w[3]});pose(key,cls,b2,...TOOLS[key])})}
+ clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-(w[4]?1+ +w[4]:2+i))],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
+  for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=(cls=='rogue'?.92:.55)*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=(cls=='rogue'?.92:.55)*w[3]});pose(key,cls,b2,...TOOLS[key])})}
 function pose(key,cls,b,sword,orbGlow){const h=HEROES[key];
  const rot={},pos={},half=mat3(b.LowerTorso).slerp(mat3(b.UpperTorso),.5);
  for(const n in PARTS){const r0=h.rest[n];if(!r0)continue;const q=n=='Spine'?half:mat3(b[PARTS[n]]);rot[n]={part:q,q:q.clone().multiply(turn).multiply(r0.c).multiply(r0.q)}}
@@ -94,10 +95,20 @@ function tone(w){const h=HERD[w[1]];if(!h)return;const M=h.m.material,hit=+w[2],
 const BN={};for(const n of BONES)BN[n]=(await load('/model/'+n)).scene;
 for(const n in BN){const g=BN[n],G=[];g.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g),c=b.getCenter(V()),z=b.getSize(V());g.traverse(o=>{if(!o.isMesh)return;const q=o.geometry.clone();q.applyMatrix4(o.matrixWorld);q.translate(-c.x,-c.y,-c.z);q.scale(1/z.x,1/z.y,1/z.z);q.rotateY(Math.PI);o.material.metalness=0;G.push([q,o.material])});BN[n]=G}
 function stagePart(f){for(const p of f.parts){const L=BN[p.s];if(!L)continue;const c=p.m;const M=new T.Matrix4().set(c[3],c[4],c[5],c[0],c[6],c[7],c[8],c[1],c[9],c[10],c[11],c[2],0,0,0,1).scale(V(...p.z));for(const[g,m]of L){const o=keep(new T.Mesh(g,m));o.matrixAutoUpdate=false;o.matrix.copy(M);o.castShadow=o.receiveShadow=true}}}
+// Костяной исполин (строки GIANT: движение, секунда, вес, x, z): модель со скелетом и движениями из Blender
+let giants=[],GI=null;const LOOP=n=>/^(Walk|Idle|Run|Beam|Drain)$/.test(n);
+if(GIANT){const g=await load('/giant.glb');GI={g:g.scene,mix:new T.AnimationMixer(g.scene),a:{}};const ARU=g.animations.some(a=>a.name=='Form');GI.aru=ARU;GI.s=ARU?.8:1;GI.ring=g.scene.getObjectByName('Ring');g.scene.scale.setScalar(GI.s);g.scene.rotation.y=Math.PI/2;
+ g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const M=o.material;if(ARU){M.metalness=0;M.roughness=.5;if(M.name=='Palette'){M.emissive=new T.Color(0xffffff);M.emissiveMap=M.map;M.emissiveIntensity=.45}return}M.metalness=0;M.roughness=.8;M.side=T.DoubleSide;M.color.set(0xeef3ff);
+  M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat vi=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))*4.,0.,1.)*step(.3,diffuseColor.g);totalEmissiveRadiance+=diffuseColor.rgb*vi*.8;')}});
+ for(const c of g.animations){const a=GI.mix.clipAction(c);a.setLoop(LOOP(c.name)?T.LoopRepeat:T.LoopOnce);a.clampWhenFinished=true;a.play();a.setEffectiveWeight(0);GI.a[c.name]=a}
+ GI.l=new T.PointLight(0x30ff90,0,16,1.6);S.add(g.scene,GI.l)}
+let ticks=0;function giant(){if(!GI)return;ticks++;GI.g.visible=giants.length>0;GI.l.intensity=0;if(!giants.length)return;for(const n in GI.a){GI.a[n].enabled=true;GI.a[n].paused=true;GI.a[n].setEffectiveWeight(0)}
+ for(const w of giants){const a=GI.a[w[1]],D=a.getClip().duration;a.time=LOOP(w[1])?+w[2]%D:Math.min(+w[2],D-1e-3);a.setEffectiveWeight(a.getEffectiveWeight()+ +w[3])}
+ GI.g.position.set(+giants[0][4],0,+giants[0][5]);GI.mix.update(0);if(GI.ring&&GI.aru){GI.ring.quaternion.multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),ticks*.045))}GI.g.updateMatrixWorld(true);if(GI.aru){const w0=giants[0],a=w0[1]=='Form'?+w0[2]:9;GI.g.scale.setScalar(GI.s*Math.min(1,.25+a/.3));const b0=GI.g.getObjectByName('Chest');b0.getWorldPosition(GI.l.position);GI.l.color.set(0x7a6cff);GI.l.position.x+=3;GI.l.position.y+=.5;GI.l.intensity=14;return}const b=GI.g.getObjectByName('Chest');b.getWorldPosition(GI.l.position);GI.l.position.x+=2.6;GI.l.position.y+=1;GI.l.intensity=GI.l.position.y>1?20:0}
 // подписи поверх кадра
 const flat=document.createElement('canvas');flat.width=W;flat.height=H;const g2=flat.getContext('2d');
 let labels=[];function caption(){g2.drawImage(r.domElement,0,0);const k=W/341;for(const w of labels){const p=V(...v(w[1])).project(cam),t=w.slice(5).join(' ');g2.globalAlpha=+w[4];g2.font='900 '+Math.round(16*k*w[2])+'px Montserrat,"DejaVu Sans",sans-serif';g2.textAlign='center';g2.textBaseline='middle';g2.lineJoin='round';g2.lineWidth=4*k;g2.strokeStyle='#14121c';const m=g2.measureText(t).width/2+5*k,x=Math.min(W-m,Math.max(m,(p.x+1)/2*W)),y=Math.max(14*k,(1-p.y)/2*H);g2.strokeText(t,x,y);g2.fillStyle='rgb('+w[3]+')';g2.fillText(t,x,y)}g2.globalAlpha=1;return flat.toDataURL('image/jpeg',.93)}
-window.shoot=(p,a,k,zoom,lift,side=0,up=0)=>{a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
+window.shoot=(p,a,k,zoom,lift,side=0,up=0,dx=0)=>{p=[p[0]+dx,p[1],p[2]];a=[a[0]+dx,a[1],a[2]];a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
 window.ready=true;`);
 swap("hero(cls);", "hero(cls,body);");
 const shapes = {};
@@ -105,9 +116,9 @@ for (const m of readFileSync(join(root, "src/shared/WeaponShapes.lua"), "utf8").
 const stage = {};
 for (const f of JSON.parse(readFileSync(dump + ".json", "utf8"))) (stage[f.id] ??= [])[f.f] = f;
 const bones = [...new Set(Object.values(stage).flat().flatMap((f) => f.parts.map((p) => p.s)).filter((n) => n.startsWith("Necro_")))];
-page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)};`) + "</script>";
+page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)},GIANT=${/^GIANT /m.test(readFileSync(dump, "utf8"))};`) + "</script>";
 
-const files = (u) => u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
+const files = (u) => u === "/giant.glb" ? process.env.GIANT : u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
   : u.startsWith("/blaze/") ? join(process.env.BLAZE, u.slice(7)) : u.startsWith("/fx/") ? join(models, u) : u.startsWith("/map/") ? join(models, u) : u.startsWith("/hero/") ? join(heroes, u.slice(6))
   : u.startsWith("/model/Weapon_") && process.env.WEAPONS ? join(process.env.WEAPONS, u.slice(7), "model.glb")
   : u.startsWith("/model/") ? ["bones", "weapons", "creeps"].map((d) => join(models, d, u.slice(7), "model.glb")).find(existsSync) || "" : join(tex, u.slice(5));
@@ -134,7 +145,7 @@ tab.on("pageerror", (e) => console.log("ошибка:", e.message));
 await tab.goto("http://127.0.0.1:" + server.address().port + "/");
 await tab.waitForFunction("window.ready", null, { timeout: 60000 });
 // у мага высокий посох и шляпа, у затмения солнце над головой: отходим и смотрим выше. Копии видны только сзади и сверху
-const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
+const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.06, 2.4, 0.7, 2, 2.3] : n === "rogue.R.A" ? [1.1, 0, -0.2, 6] : n === "necro.R.A" ? [1.2, 2.7, 0.8, 2.5, 2.4] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
 const every = +(process.env.EVERY || 1);
 for (const c of clips) {
   const cls = c.name.startsWith("strike.") ? c.name.slice(7) : c.name.split(".")[0];

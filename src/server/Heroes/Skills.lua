@@ -778,8 +778,11 @@ function Skills.inForm(player)
 	return s ~= nil and s.form ~= nil
 end
 
--- Удар в облике — луч сквозь всех на прямой. true — удар забрал облик, посох не бьёт
+-- Удар в облике — луч сквозь всех на прямой. true — удар забрал облик, посох не бьёт. Лиходей в танце руками не бьёт
 function Skills.beam(player, root, look)
+	if stOf(player).dance then
+		return true
+	end
 	local form = stOf(player).form
 	if not form then
 		return false
@@ -1070,6 +1073,216 @@ Cast.necro = {
 }
 
 ------------------------------------------------------------------
+-- Танец теней: ультимейт Лиходея. Герой невидим и неуязвим, ходит быстрее, а бьют за него тени (рисует UltShow).
+------------------------------------------------------------------
+Cast.rogue.R = function(player, sk, rank, v, root, aim)
+	local seen = false
+	for _, model in ipairs(near(player, root.Position, sk.radius)) do
+		seen = seen or Sight.clear(root.Position, getT(model).root.Position, { model, player.Character }, player:GetAttribute("MatchSide"))
+	end
+	if not seen then
+		return noRoom(player, root, "рядом нет врагов")
+	end
+	local time = sk.wait + sk.strikes * sk.beat
+	local ends = workspace:GetServerTimeNow() + time
+	local s = stOf(player)
+	s.dance = { sk = sk, next = now() + sk.wait, n = 0, count = {}, last = root.Position }
+	s.invulnUntil = math.max(s.invulnUntil or 0, now() + time + 0.4) -- вышел из тени: мгновение, чтобы осмотреться
+	player:SetAttribute("DanceUntil", ends)
+	player:SetAttribute("HasteMult", sk.speed)
+	player:SetAttribute("HasteUntil", ends)
+	deps.stopPush(player)
+	tagFx(ringFx(root.Position, sk.radius, classColor(player), 0.5), "rogue.R.A", player, { FxTime = time })
+	return true
+end
+
+local function endDance(player)
+	stOf(player).dance = nil
+	player:SetAttribute("DanceUntil", nil)
+end
+
+local function danceTick(player, s, t)
+	local dance, sk = s.dance, s.dance.sk
+	local _, _, root = charParts(player)
+	if not root then
+		endDance(player)
+		return
+	end
+	while s.dance and t >= dance.next do
+		dance.next += sk.beat
+		if dance.n >= sk.strikes then
+			-- все раны вспыхивают разом; кто успел уйти далеко или за стену, тех не достанет (отчёт dot 409)
+			for model in pairs(dance.count) do
+				local c = getT(model)
+				local at = c and c.root.Position
+				if at and levelWith(root.Position, at) and flat(at - root.Position).Magnitude <= sk.radius * 1.5 and hitCreep(player, model, sk.finish, root.Position, "strong") > 0 then
+					tagFx(ringFx(at, 3, classColor(player), 0.4), "rogue.R.A.burst", player)
+				end
+			end
+			tagFx(ringFx(root.Position, 5, classColor(player), 0.4), "rogue.R.A.end", player)
+			endDance(player)
+			return
+		end
+		dance.n += 1
+		-- кого били реже, тот и следующий; поровну — кто ближе
+		local list = {}
+		for _, model in ipairs(near(player, root.Position, sk.radius)) do
+			local at = getT(model).root.Position
+			if Sight.clear(root.Position, at, { model, player.Character }, player:GetAttribute("MatchSide")) then
+				table.insert(list, { model = model, at = at, key = (dance.count[model] or 0) * 1000 + (at - root.Position).Magnitude })
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.key < b.key
+		end)
+		for i = 1, math.min(sk.targets, #list) do
+			local e = list[i]
+			if hitCreep(player, e.model, sk.hits, root.Position) > 0 then
+				dance.count[e.model] = (dance.count[e.model] or 0) + 1
+				if i == 1 and (e.at - dance.last).Magnitude > 0.5 then
+					-- тень несётся от прошлой жертвы к новой
+					tagFx(boltFx(dance.last, e.at, classColor(player), 0.3), "rogue.R.A.hit", player, { FxFrom = dance.last, FxCount = dance.n })
+					dance.last = e.at
+				else
+					tagFx(ringFx(e.at, 2, classColor(player), 0.3), "rogue.R.A.cut", player, { FxCount = dance.n + 1 })
+				end
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------
+-- Костяной исполин: ультимейт Повелителя мёртвых. На сервере это невидимая деталь BoneGiant: сервер решает, где исполин
+-- и что делает (атрибуты Act и ActAt), тело с движениями рисует каждый игрок у себя (UltShow). Ранить его нельзя.
+------------------------------------------------------------------
+local giants = {} -- [игрок] = { part, pos, look, sk, untilT, act, actAt, hitAt, swing }
+
+local function dropGiant(player)
+	local g = giants[player]
+	if g then
+		giants[player] = nil
+		g.part:Destroy()
+	end
+end
+
+local function giantAct(g, name, t)
+	g.act, g.actAt = name, t
+	g.part:SetAttribute("Act", name)
+	g.part:SetAttribute("ActAt", workspace:GetServerTimeNow())
+end
+
+Cast.necro.R = function(player, sk, rank, v, root, aim)
+	dropGiant(player)
+	local look = flat(root.CFrame.LookVector).Unit
+	local side = player:GetAttribute("MatchSide")
+	local at = Sight.reach(root.Position, root.Position + look * sk.ahead, { player.Character }, side, 2)
+	local pos = Vector3.new(at.X, floorY(at), at.Z)
+	local part = Instance.new("Part")
+	part.Name = "BoneGiant"
+	part.Size = Vector3.new(1, 1, 1)
+	part.Transparency = 1
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CFrame = CFrame.lookAt(pos, pos + look)
+	part:SetAttribute("Owner", player.UserId)
+	local g = { part = part, pos = pos, look = look, sk = sk, untilT = now() + sk.rise + sk.duration, swing = 0 }
+	giants[player] = g
+	giantAct(g, "Rise", now())
+	tagFx(ringFx(pos + Vector3.new(0, 3, 0), 7, classColor(player), 1), "necro.R.A", player, { FxTime = sk.rise })
+	part.Parent = fxFolder
+	return true
+end
+
+local function giantTick(player, g, t, step)
+	local sk = g.sk
+	local _, _, root = charParts(player)
+	local passed = t - g.actAt
+	if g.act == "Sink" then
+		if passed >= sk.sink then
+			dropGiant(player)
+		end
+		return
+	elseif not root or flat(root.Position - g.pos).Magnitude > sk.leash * 2 then
+		giantAct(g, "Sink", t) -- хозяин погиб или перенёсся на другой конец карты: начатый удар не доводит
+		return
+	elseif g.act == "Rise" then
+		if passed < sk.rise then
+			return
+		end
+	elseif g.act == "Slam" or g.act == "Sweep" then
+		local move = g.act == "Slam" and sk.slam or sk.sweep
+		if g.hitAt and passed >= move.at then
+			g.hitAt = nil
+			local chest = g.pos + Vector3.new(0, 3, 0)
+			local center = chest + g.look * move.ahead
+			for _, model in ipairs(near(player, center, move.radius)) do
+				local c = getT(model)
+				local d = flat(c.root.Position - chest)
+				if g.act == "Slam" or d.Magnitude < 3 or g.look:Dot(d.Unit) > 0 then
+					if hitCreep(player, model, move.hits, chest, "strong", nil, nil, heroAt(player)) > 0 and move.stun then
+						Creeps.stun(model, move.stun)
+					end
+				end
+			end
+		end
+		if passed < move.time + sk.rest then
+			return
+		end
+	end
+	if t >= g.untilT then
+		giantAct(g, "Sink", t)
+		return
+	end
+	-- к ближайшему врагу, а без врагов за хозяином
+	local chest = g.pos + Vector3.new(0, 3, 0)
+	local side = player:GetAttribute("MatchSide")
+	local goal, best, stop = nil, math.huge, sk.reach
+	for _, model in ipairs(near(player, chest, sk.sight)) do
+		local at = getT(model).root.Position
+		local d = flat(at - g.pos).Magnitude
+		if d < best and flat(at - root.Position).Magnitude <= sk.leash and Sight.clear(chest, at, { model, player.Character }, side, nil, root.Position) then
+			goal, best = at, d
+		end
+	end
+	if goal and best <= sk.reach then
+		if best > 0.5 then
+			g.look = flat(goal - g.pos).Unit
+		end
+		g.part.CFrame = CFrame.lookAt(g.pos, g.pos + g.look)
+		g.swing += 1
+		g.hitAt = true
+		giantAct(g, g.swing % 2 == 1 and "Slam" or "Sweep", t)
+		return
+	end
+	if not goal then
+		goal, stop = root.Position, 9
+	end
+	local d = flat(goal - g.pos)
+	if d.Magnitude <= stop then
+		if g.act ~= "Idle" then
+			giantAct(g, "Idle", t)
+		end
+		return
+	end
+	local want = d.Unit
+	local turned = g.look:Lerp(want, math.min(1, step * 5))
+	g.look = turned.Magnitude > 0.05 and flat(turned).Unit or want
+	local go = math.min(sk.speed * step, d.Magnitude - stop + 0.1)
+	local to = Sight.reach(chest, chest + want * go, { player.Character }, side, 2)
+	if flat(to - chest).Magnitude < go * 0.2 then
+		if g.act ~= "Idle" then
+			giantAct(g, "Idle", t) -- упёрся в стену: ждёт, пока путь откроется
+		end
+		g.part.CFrame = CFrame.lookAt(g.pos, g.pos + g.look)
+		return
+	end
+	g.pos = Vector3.new(to.X, floorY(to), to.Z)
+	g.part.CFrame = CFrame.lookAt(g.pos, g.pos + g.look)
+	if g.act ~= "Walk" then
+		giantAct(g, "Walk", t)
+	end
+end
+
+------------------------------------------------------------------
 -- Вход: выбор варианта и применение навыка
 ------------------------------------------------------------------
 -- Новый уровень: если способность не ждёт выбора, а карточек положено больше, чем взято, — предложить три.
@@ -1231,6 +1444,9 @@ function Skills.use(player, slot, aim)
 		useForm(player, slot, root)
 		return
 	end
+	if s.dance then
+		return -- в тени: руки заняты
+	end
 	if refill(player, slot) <= 0 then
 		return
 	end
@@ -1287,7 +1503,7 @@ function Skills.use(player, slot, aim)
 		end
 		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
-			if it.castHaste and not s.form then -- у облика своя скорость
+			if it.castHaste and not s.form and not s.dance then -- у облика и танца своя скорость
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
 				player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + it.castHaste.time)
 			end
@@ -1449,6 +1665,8 @@ function Skills.reset(player, keepFirst)
 	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)
 	player:SetAttribute("ClonesUntil", nil)
+	endDance(player)
+	dropGiant(player)
 	endForm(player)
 	state[player] = nil
 	Skills.dismiss(player)
@@ -1471,6 +1689,17 @@ RunService.Heartbeat:Connect(function(dt)
 	acc = 0
 	local t = now()
 	manaTick(step)
+	for _, player in ipairs(Players:GetPlayers()) do
+		-- ультимейт на выбор только у мага, остальным он достаётся сам, как только открылся
+		local cls = classOf(player)
+		if HC[cls].R and not HC[cls].R.B and player:GetAttribute("MatchSide") and not player:GetAttribute("Skill_R") and Levels.rank("R", levelOf(player)) > 0 then
+			Skills.pick(player, "R", "A")
+			local _, _, root = charParts(player)
+			if root then
+				deps.notify(player, root.Position + Vector3.new(0, 4, 0), "новый ультимейт: " .. HC[cls].R.A.name)
+			end
+		end
+	end
 	for player, s in pairs(state) do
 		if player.Parent then
 			-- заряды «Второго заряда» копятся и без нажатий: интерфейс видит их сразу
@@ -1513,6 +1742,9 @@ RunService.Heartbeat:Connect(function(dt)
 			if s.form then
 				formTick(player, s, t)
 			end
+			if s.dance then
+				danceTick(player, s, t)
+			end
 			-- копии мага: срок вышел или герой погиб
 			if s.clones and (t >= s.clones.untilT or not charParts(player)) then
 				s.clones = nil
@@ -1548,6 +1780,9 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end
 		end
+	end
+	for player, g in pairs(giants) do
+		giantTick(player, g, t, step)
 	end
 	-- предметы из лавки гоблина: разряд, волна, яд вокруг, скелет из фонаря.
 	-- Эффекты одного вида не складываются: работает сильнейший (молния заменяет искру).

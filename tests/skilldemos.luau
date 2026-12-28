@@ -54,7 +54,7 @@ for id in pairs(Demos.scenes) do
 	check(want[id], id .. ": показ есть, а способности нет")
 	scenes += 1
 	local length = Demos.length(id)
-	check(length >= 2.5 and length <= 5, id .. ": длина " .. length)
+	check(length >= 2.5 and length <= (string.find(id, ".R.", 1, true) and 11 or 5), id .. ": длина " .. length)
 	local fx, moved, foes, first = 0, 0, nil, nil
 	for f = 0, math.floor(length * 60) - 1 do
 		local s = Demos.at(id, f / 60)
@@ -63,7 +63,7 @@ for id in pairs(Demos.scenes) do
 		finite(s.foes, id .. " волк")
 		finite(s.bones, id .. " скелет")
 		foes = foes or #s.foes
-		check(#s.foes == foes and foes <= 3, id .. ": волки пропадают")
+		check(#s.foes == foes and foes <= (string.find(id, ".R.", 1, true) and 5 or 3), id .. ": волки пропадают")
 		check(s.show >= 0 and s.show <= 1, id .. ": видимость")
 		for _, e in ipairs(s.fx) do
 			count[e.kind] = (count[e.kind] or 0) + 1
@@ -78,7 +78,7 @@ for id in pairs(Demos.scenes) do
 		first = first or s.hero.x
 		moved += (next(s.hero.pose) ~= nil or s.hero.x ~= first) and 1 or 0
 	end
-	check(fx > 0, id .. ": без эффектов")
+	check(fx > 0 or id == "necro.R.A", id .. ": без эффектов") -- исполин виден сам, модель ставит съёмка
 	-- герой что-то делает, а не стоит столбом
 	check(moved > 15, id .. ": герой не двигается")
 	local a, b = Demos.at(id, 0.5), Demos.at(id, 0.5 + length)
