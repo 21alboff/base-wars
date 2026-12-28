@@ -78,7 +78,7 @@ for id in pairs(Demos.scenes) do
 		first = first or s.hero.x
 		moved += (next(s.hero.pose) ~= nil or s.hero.x ~= first) and 1 or 0
 	end
-	check(fx > 0, id .. ": без эффектов")
+	check(fx > 0 or id == "necro.R.A", id .. ": без эффектов") -- исполин виден сам, модель ставит съёмка
 	-- герой что-то делает, а не стоит столбом
 	check(moved > 15, id .. ": герой не двигается")
 	local a, b = Demos.at(id, 0.5), Demos.at(id, 0.5 + length)
