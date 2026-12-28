@@ -1185,6 +1185,13 @@
    }
   },
   {
+   "name": "HeroSounds_131913796940435",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://131913796940435"
+   }
+  },
+  {
    "name": "BlazeTex_132204299922278",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1371,13 +1378,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://134951413426497"
-   }
-  },
-  {
-   "name": "HeroSounds_135234290747158",
-   "className": "Sound",
-   "properties": {
-    "SoundId": "rbxassetid://135234290747158"
    }
   },
   {
