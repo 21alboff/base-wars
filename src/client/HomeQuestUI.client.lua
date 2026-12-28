@@ -340,7 +340,7 @@ local function deskPage()
 			or string.format("%d монет меняются на 1 печать. Сегодня можно получить ещё %d.", Economy.COINS_PER_SEAL, offer.left)),
 		{ "Собрать: " .. c.stored, function()
 			send("collect")
-		end }, { offer.locked and "Обмен пока закрыт" or "Обменять на " .. offer.seals .. " печатей", function()
+		end }, { offer.locked and "Обмен пока закрыт" or "Обменять на печати: " .. offer.seals, function()
 			if offer.seals > 0 then
 				send("exchange", offer.seals)
 			end

@@ -628,6 +628,9 @@ phoneWindow(inviter, inviterClose, { size = inviter.Size, parts = {
 	[inviteList] = at(inviteList, 14, 76, PHONE_W - 28, 210),
 } })
 local invitedAt = {} -- userId -> когда позвали (кнопка на время становится «Позвали»)
+Players.PlayerRemoving:Connect(function(other)
+	invitedAt[other.UserId] = nil
+end)
 
 local function refreshInvite()
 	if not state then

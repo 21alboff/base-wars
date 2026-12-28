@@ -236,7 +236,8 @@ local function refresh()
 	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
 	loading = pick and LookDraw.now(h.model, part) == nil
 	note.Text = message or (loading and "Облик загружается…") or (more == nil and "Другой облик появится позже")
-		or (canBuy and data.currencies.seals < s.price and "Не хватает печатей: " .. (s.price - data.currencies.seals)) or ""
+		or (canBuy and data.currencies.seals < s.price and "Не хватает печатей: " .. (s.price - data.currencies.seals))
+		or (part == "interior" and "Осмотреться: ведите по экрану") or ""
 	switch.Visible = part == "interior" or h.model:GetAttribute("InteriorFrame") ~= nil
 	switch.Text = part == "interior" and "‹ Вернуться к фасаду" or "Посмотреть внутри"
 end
@@ -419,17 +420,30 @@ local function facadeView(model, aspect)
 	local dist = math.max(size.Y * 1.3 / (2 * tan), wide * 1.12 / (2 * tan * aspect * (1 - panelShare))) + size.Z * 0.35
 	local target = frame * CFrame.new(0, size.Y * 0.5, 0)
 	local ends = facePoints(frame, model:GetAttribute("LookSize"))
+	-- ближний нижний край дома крупнее середины: если он не входит в кадр, угол шире (отчёт dot 426)
+	local function fit(eye, fov)
+		local view, need = CFrame.lookAt(eye.Position, target.Position), math.tan(math.rad(fov) / 2)
+		for _, x in ipairs({ -0.5, 0.5 }) do
+			for _, y in ipairs({ 0, 1 }) do
+				for _, z in ipairs({ -0.5, 0.5 }) do
+					local p = view:PointToObjectSpace((frame * CFrame.new(x * size.X, y * size.Y, z * size.Z)).Position)
+					need = math.max(need, math.abs(p.Y) / math.max(-p.Z, 1) * 1.03)
+				end
+			end
+		end
+		return place(eye, target, math.deg(2 * math.atan(need)))
+	end
 	local first = nil
 	for _, near in ipairs({ 1, 0.8, 0.66 }) do -- если отовсюду мешает стена, подходим ближе с более широким углом
 		for _, turn in ipairs({ -30, 30, -14, 14 }) do
 			local eye = frame * CFrame.Angles(0, math.rad(turn), 0) * CFrame.new(0, size.Y * 0.62, dist * near)
 			first = first or eye
 			if clear(model, eye.Position, ends) then
-				return place(eye, target, math.deg(2 * math.atan(tan / near)))
+				return fit(eye, math.deg(2 * math.atan(tan / near)))
 			end
 		end
 	end
-	return place(first, target, FOV)
+	return fit(first, FOV)
 end
 
 -- Из угла у двери на всю комнату
@@ -441,6 +455,18 @@ local function roomView(model, aspect)
 	-- поворот вправо: середина комнаты встаёт в середину экрана, свободную от панели. Сдвинуть камеру нельзя, там стена
 	local turn = math.atan(math.tan(math.rad(ROOM_FOV) / 2) * aspect * panelShare)
 	return CFrame.new(eye) * CFrame.Angles(0, -turn, 0) * cf.Rotation, ROOM_FOV
+end
+
+-- В комнате можно осмотреться, ведя пальцем или мышью: на телефоне часть мебели закрывает панель (отчёт dot 427)
+local LOOK_RATE, LOOK_YAW, LOOK_PITCH = 0.3, 60, 22 -- градусов на точку экрана и пределы в стороны и вверх-вниз
+local look = nil -- { base, yaw, pitch } у экрана интерьера
+local drag = nil -- { input, at }: чем ведут и откуда
+local function lookAround(delta)
+	look.yaw = math.clamp(look.yaw + delta.X * LOOK_RATE, -LOOK_YAW, LOOK_YAW)
+	look.pitch = math.clamp(look.pitch + delta.Y * LOOK_RATE, -LOOK_PITCH, LOOK_PITCH)
+	local base = look.base
+	workspace.CurrentCamera.CFrame = CFrame.new(base.Position) * CFrame.Angles(0, math.rad(look.yaw), 0) * base.Rotation
+		* CFrame.Angles(math.rad(look.pitch), 0, 0)
 end
 
 local function point(jump)
@@ -457,8 +483,10 @@ local function point(jump)
 		unhide()
 		hideHero()
 		to, fov = roomView(m, area.X / math.max(area.Y, 1))
+		look = { base = to, yaw = 0, pitch = 0 }
 		jump = true -- сквозь стену не летаем
 	else
+		look = nil
 		to, fov = facadeView(m, area.X / math.max(area.Y, 1))
 		clearView(m, to.Position, m:GetAttribute("LookFrame"), m:GetAttribute("LookSize"))
 	end
@@ -478,6 +506,7 @@ local function close()
 		return
 	end
 	on, fly, message = false, nil, nil
+	look, drag = nil, nil
 	want = {}
 	unhide()
 	-- примерка снята: дальше домом снова управляет HomeLooks по выбору хозяина
@@ -732,6 +761,26 @@ UserInputService.InputBegan:Connect(function(input, taken)
 		step(1)
 	elseif input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.Backspace then
 		close()
+	end
+end)
+
+-- Нажатие ловим сами, даже если его забрал джойстик Roblox: в комнате герой всё равно стоит
+UserInputService.InputBegan:Connect(function(input)
+	local touch = input.UserInputType == Enum.UserInputType.Touch
+	if on and look and not drag and (touch or input.UserInputType == Enum.UserInputType.MouseButton1)
+		and input.Position.X < panel.AbsolutePosition.X then
+		drag = { input = touch and input or nil, at = input.Position }
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if drag and look and (input == drag.input or not drag.input and input.UserInputType == Enum.UserInputType.MouseMovement) then
+		lookAround(input.Position - drag.at)
+		drag.at = input.Position
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if drag and (input == drag.input or not drag.input and input.UserInputType == Enum.UserInputType.MouseButton1) then
+		drag = nil
 	end
 end)
 
