@@ -6,6 +6,7 @@
 -- выше опытный примерно в 3 из 10. Новому боссу нужна своя ветка в hazards: где сейчас опасно и с какого мига это видно.
 local TR, AR, Monsters = require("TrialRules"), require("ArenaRules"), require("Monsters")
 local GR, RR, MR, CR, PR = require("GravediggerRules"), require("RobotRules"), require("MinotaurRules"), require("CityRules"), require("PaladinRules")
+local YR = require("YetiRules")
 local SHARP = require("OgreRules").Sharp
 
 local SKILLS = { -- react — реакция, miss — доля проспанных замахов, aim — доля попаданий, tap — как часто жмёт в захвате
@@ -181,6 +182,22 @@ function hazards.paladin(m, now, add)
 		add("burst", ring(m.root.Position, PR.BURST_R + 0.5), true)
 	end
 end
+function hazards.yeti(m, _, add)
+	if m.windupUntil then
+		local f = m.move == "bite" and ring(m.biteAt, YR.BITE_R + 0.5) or m.move == "break" and function(p)
+			return YR.onCrack(m.cracks, p.X - m.drillAt.X, p.Z - m.drillAt.Z, 0)
+		end or zone(m.strikeAt, m.move == "hook" and YR.inHook or YR.inSlap, 0.95)
+		add(m.move .. m.attacks, f, m.move == "break" or m.locked)
+	end
+	if m.againAt then
+		add("again" .. m.attacks, zone(m.strikeAt, YR.inSlap, 0.95), true)
+	end
+	if m.water then
+		add(tostring(m.water), function(p)
+			return YR.onCrack(m.water.list, p.X - m.water.at.X, p.Z - m.water.at.Z, 0)
+		end, "seen")
+	end
+end
 function hazards.charge(m, _, add)
 	if m.windupUntil or m.dashUntil then
 		add("charge" .. m.attacks, lane(m.dashFrom, m.dashDir, 3.5, m.dashLen + 1), true)
@@ -233,6 +250,10 @@ local function fight(weapon, skill)
 		end
 		lastHit[model] = __NOW
 		hp -= math.floor(AR.blow(amount, weapon, HALL, HEALTH) + 0.5)
+		if opts.drag then -- крюк тащит
+			shove, stunned = flat(opts.drag.velocity) * opts.drag.time, __NOW + opts.drag.time
+			return "hit"
+		end
 		local far, d = PUSH[opts.knock or "weak"] or PUSH.weak, flat(pos - from)
 		if far > 0 then
 			shove, stunned = (d.Magnitude > 0.1 and d.Unit or Vector3.xAxis) * far, __NOW + 0.25

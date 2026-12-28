@@ -98,13 +98,13 @@ TrialRules.Levels = {
 	--   tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бейте тогда.",
 	--   fell = "Отойдите вбок за край красной полосы.", slow = "Бейте кабана сразу после его промаха." },
 	{
-		-- решение ilias 28.12.2026: йети вместо вожака со стаей. soon снимает тред «Сделать босса-йети», когда бой готов
-		name = "Йети", weapon = 4, time = 70, work = 1, seals = 25, repeatSeals = 5, boss = true, soon = true,
+		-- решение ilias 28.12.2026: йети вместо вожака со стаей
+		name = "Йети-рыбак", weapon = 4, time = 65, might = 0.85, work = 1.1, seals = 25, repeatSeals = 5, boss = true,
 		pack = { { "Yeti", 0, 8 } },
 		skin = { class = "Spear", variant = "frost", name = "Ледяной рыбак" },
-		tip = "Увидели метку на льду: сразу уходите. После удара бейте.",
-		fell = "Уходите, как только появилась метка.",
-		slow = "Бейте йети сразу после его удара.",
+		tip = "Красная полоса: сейчас полетит крюк, шаг вбок. Тень подо льдом замерла: выйдите из круга. После удара бейте.",
+		fell = "От крюка шаг вбок, от рыбы назад, от тени прочь из круга.",
+		slow = "Бейте йети, пока он сматывает леску и поднимает рыбу.",
 	},
 	{
 		name = "Каменный голем", weapon = 5, time = 70, might = 1.2, work = 1.65, seals = 35, repeatSeals = 6,
@@ -213,6 +213,10 @@ TrialRules.Monsters = {
 		windups = { slap = 1.1, throw = 1.35, pit = 1.4 } },
 	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.15, range = 4.5, speed = 12,
 		weight = 0, scale = 1, behavior = "bones", knock = "weak" },
+	-- Server.Trials.Yeti, зоны в YetiRules
+	Yeti = { name = "Йети-рыбак", look = "yeti", hp = 700, damage = 16, cooldown = 0.9, speed = 10, weight = 0.85,
+		scale = 1, behavior = "yeti", knock = "medium", hookMult = 0.9, slapMult = 0.75, biteMult = 1.4, waterMult = 0.4,
+		windups = { hook = 1.7, slap = 1.4, bite = 2.33, ["break"] = 1.6 } },
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
 		windups = { saw = 1.5, steam = 1.65, hammer = 1.3, ladle = 1.13 } },

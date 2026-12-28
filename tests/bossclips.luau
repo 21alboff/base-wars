@@ -1093,7 +1093,158 @@ do
 end
 
 -- Одна кость не доехала: полторы секунды ждём, потом босс двигается без неё, а доехавшую подхватывает
-for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city" }) do
+-- Выход йети: идёт из метели шагом клипа, рыбалка 1:1 со временем показа, лёд от ворот до стен, лунка, шлем на крюке и на льду; в бою тень и рыбина
+do
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local style, act, T = Styles.yeti, Acts.Looks.yeti, Bosses.Own[4]
+	local old = FX
+	local function near(p)
+		p = typeof(p) == "CFrame" and p.Position or p
+		check(p.X == p.X and p.Magnitude < 90, "брызги далеко")
+	end
+	local drawn = 0
+	FX = setmetatable({ TEX = {}, n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		near(o.at)
+	end, chunks = function(o)
+		near(o.center)
+		drawn += 1
+	end, emit = near, arc = function(o)
+		near(o.cf)
+	end }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	local RS = game:GetService("ReplicatedStorage")
+	local store = RS:FindFirstChild("WeaponModels") or Instance.new("Folder")
+	store.Name, store.Parent = "WeaponModels", RS
+	for _, name in ipairs({ "Yeti_Fish", "Yeti_Helmet" }) do
+		local m, p = Instance.new("Model"), Instance.new("Part")
+		m.Name, p.Name, p.Size, p.CFrame = name, name, Vector3.new(2, 7, 1), CFrame.new()
+		p.Parent, m.Parent = m, store
+	end
+	local function find(kit, name)
+		for _, p in ipairs(kit.folder:GetChildren()) do
+			if p.Name == name then
+				return p
+			end
+		end
+		return nil
+	end
+	local bones, order, seen = {}, {}, {}
+	for name in pairs(Clips.names("yeti")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local holder = Instance.new("Model")
+	local rig = { look = "yeti", scale = 1, height = 5.6 }
+	local pup = { actor = Clips.actor("yeti", bones), height = 5.6, holder = holder, ground = CFrame.new(), away = 0 }
+	table.clear(SOUNDS)
+	local last, jumps, slid, hung, landed, holes, long = nil, 0, 0, 0, nil, 0, 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		__NOW = t
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local speed = last and (last - away) * 60 or 0
+		check(speed > -1e-6, "йети пятится")
+		if speed > 7 then
+			jumps += 1
+		elseif a < 1 and f > 1 then
+			slid = math.max(slid, speed)
+		end
+		last, pup.away, pup.ground = away, away, CFrame.new(0, 0, away)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		Puppet.step(pup, style, { a = a, speed = speed, role = roles and roles[1], t = at, shout = -1, left = T.length - t, now = t, dt = 1 / 60 }, function() end)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		local c = t - T.act[1]
+		if c > 0.05 and c < 15.7 then
+			check(pup.shown == "IceFishing" and math.abs(pup.shownAt - c) < 0.03, string.format("рыбалка сбилась на %.2f с", c))
+		end
+		local kit = pup.kit
+		if kit then
+			long = math.max(long, kit.rope.Size.Z)
+			check(kit.rope.CFrame.Y > -1.5 and kit.rope.Size.Z < 22, string.format("верёвка улетела на %.2f с: %.1f", c, kit.rope.Size.Z))
+			local h = find(kit, "Yeti_Helmet")
+			if h and h.CFrame.Y > -100 then
+				check(c > 10.3 and h.CFrame.Y > -4, "шлем не вовремя")
+				hung = c < 11.86 and hung + 1 or hung
+				landed = c > 14 and h.CFrame.Position or landed
+			end
+			holes = math.max(holes, kit.hole.Size.Y)
+		end
+	end
+	check(jumps <= 1 and math.abs(slid - style.pace) < 0.05 and last == 0, string.format("шаг йети: склеек %d, быстрее всего %.2f, остаток %.1f", jumps, slid, last))
+	check(table.concat(order, " ") == "Idle Walk IceFishing" and pup.shown == style.idle, "порядок показа йети: " .. table.concat(order, " "))
+	check(hung > 60 and landed and landed.Z > 14 and landed.Z < 19 and landed.Y > 0.8, "шлем не долетел")
+	check(math.abs(holes - 2.5) < 0.05 and drawn >= 10, string.format("лунка %.2f, брызг %d", holes, drawn))
+	check((SOUNDS.YetiShow or 0) == 1 and (SOUNDS.CrowdCheer or 0) == 1 and #MOODS == 1, "звук выхода не один раз")
+	local ice = workspace:FindFirstChild("YetiIce")
+	check(ice, "льда нет")
+	local disc
+	for _, p in ipairs(ice:GetChildren()) do
+		disc = disc or p.Material == Enum.Material.Ice and p
+	end
+	check(math.abs(disc.Size.Y - 96) < 0.1 and (disc.CFrame.Position * Vector3.new(1, 0, 1) - Vector3.new(0, 0, -11)).Magnitude < 1.5, "лёд не на арене")
+	print(string.format("показ йети: %s, верёвка до %.1f", table.concat(order, " "), long))
+
+	-- бой: свой клип на каждый приём, тень ползёт к кругу, рыбина выпрыгивает и прячется
+	local folder, root = Instance.new("Model"), Instance.new("Part")
+	folder.Parent = workspace
+	root.CFrame = CFrame.new(0, 5.6, 0)
+	local st = { model = folder, root = root, yaw = 0, height = 5.6, actor = Clips.actor("yeti", bones) }
+	local shade, top, under = 0, -99, 0
+	local function run(name, from, seconds)
+		for i = 1, seconds * 60 do
+			__NOW += 1 / 60
+			st.actor:play(1, name, from + i / 60, 0.1)
+			st.actor:step(1 / 60)
+			style.after(st, __NOW, 1 / 60)
+			for n, p in ipairs(st.kit and st.kit.folder:GetChildren() or {}) do
+				if p.Name == "Yeti_Fish" and p.CFrame.Y > -100 then
+					if p.Material == Enum.Material.SmoothPlastic and p.Size.Z < 0.1 then
+						shade += 1
+					else
+						top = math.max(top, p.CFrame.Y)
+						under += 1
+					end
+				end
+			end
+		end
+	end
+	run("Idle", 0, 1)
+	folder:SetAttribute("BiteSpot", Vector3.new(6, 0.15, -18))
+	for move, m in pairs(style.moves) do
+		drawn = 0
+		folder:SetAttribute("Move", move)
+		folder:SetAttribute("WindupLen", m.strike)
+		folder:SetAttribute("WindupAt", __NOW)
+		run(m.clip, 0, m.strike)
+		folder:SetAttribute("WindupAt", nil)
+		folder:SetAttribute("StrikeAt", __NOW)
+		folder:SetAttribute(move == "slap" and "SlapAt" or "None", __NOW)
+		run(m.clip, m.strike, 1)
+		check(move == "slap" or drawn > 0, "лёд не летит: " .. move)
+	end
+	run("Idle", 0, 2)
+	check(shade > 100 and top > 6 and top < 12, string.format("рыбина: тень %d, высота %.1f", shade, top))
+	check(st.kit.fish[1][1].CFrame.Y < -100 and st.kit.pool.CFrame.Y < -100, "рыбина осталась на льду")
+	check(SOUNDS.YetiBite == 1 and SOUNDS.YetiBreak == 1, "звук рыбины или бура")
+	folder.Parent = nil
+	FX = old
+	print(string.format("бой йети: рыбина выпрыгивает на %.1f", top))
+end
+
+-- Одна кость не доехала: полторы секунды ждём, потом босс двигается без неё, а доехавшую подхватывает
+for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city", "yeti" }) do
 	local CS = game:GetService("CollectionService")
 	for _, m in ipairs(CS:GetTagged("TrialCreep")) do
 		m.Parent = nil

@@ -9,7 +9,8 @@
 Действие с именем Face… — лицо, второй слой поверх тела: в клип идут только кости, у которых в нём есть ключи.
 
 Поворот кости пишется в осях игры (перёд −Z, правый бок +X, верх +Y) относительно родителя, как Motor6D.Transform.
-Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL.
+Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL. Мелочи (борода, рыбки на поясе) хватает грубее:
+свойство кости loose — во сколько раз. Скрипт длиннее 200 тысяч знаков Roblox не примет.
 """
 import io, math, os, re, sys
 
@@ -265,12 +266,12 @@ def sample(rig, bones, up, action):
     return rows, n / fps
 
 
-def thin(track, k_tol=1):
-    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL × k_tol"""
+def thin(track, loose=1):
+    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL × loose"""
     keep, stack = {0, len(track) - 1}, [(0, len(track) - 1)]
     while stack:
         a, b = stack.pop()
-        worst, at = 1.0, None
+        worst, at = float(loose), None
         for i in range(a + 1, b):
             k = (i - a) / (b - a)
             q, p = track[a][0].slerp(track[b][0], k), track[a][1].lerp(track[b][1], k)
@@ -303,13 +304,14 @@ def clips(path, look):
         out.append('\t\t%s = { "%s", %.3f, %.3f, %.3f },' % (b, up[b] or "", *p))
     out.append("\t},")
     data, moved, count = {}, set(), 0
+    loose = {b: rig.data.bones[b].get("loose", 1) for b in bones}
     for a in sorted(bpy.data.actions, key=lambda a: a.name):
         data[a.name] = (*sample(rig, bones, up, a), a.use_cyclic)
         own = [b for b in bones if not a.name.startswith("Face") or b in keyed(a)]
         if not own:
             sys.exit("%s: ключи только у ручек, а клипу лица нужны ключи у самих костей" % a.name)
         data[a.name] += (own,)
-        moved |= {b for row in data[a.name][0] for b in own if row[b][1].length > TOL_POS}
+        moved |= {b for row in data[a.name][0] for b in own if row[b][1].length > TOL_POS * loose[b]}
     out.append("\tmoves = { %s }," % ", ".join("%s = true" % b for b in bones if b in moved))
     out.append("\tclips = {")
     for name, (rows, length, loop, own) in data.items():
@@ -318,7 +320,7 @@ def clips(path, look):
         for b in own:
             track = [r[b] for r in rows]
             line = []
-            for i in thin(track, LOOSE if b.startswith(SOFT) else 1.7 if len(data) > 12 else 1):
+            for i in thin(track, LOOSE if b.startswith(SOFT) else max(loose[b], 1.7 if look == "paladin" else 1)):
                 q, p = track[i]
                 line += [i, *(round(c * 1000) for c in (q.x, q.y, q.z))]
                 if b in moved:

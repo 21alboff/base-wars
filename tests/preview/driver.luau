@@ -5122,7 +5122,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin", Boss_Yeti = "yeti" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
@@ -5661,6 +5661,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		end
 		game:GetService("RunService").Heartbeat.Wait = function() end -- LightDirector пережидает смену неба
 		require("CreepLife")
+		if string.sub(RACE, -1) == "h" then -- у подробной модели бой виден целиком: клипы, лёд йети, фонарь могильщика
+			require("BossLife")
+		end
 		check("свет арены", require("LightDirector").current() == "Arena" and not pg.TrialUI.Platform.Visible)
 		local started = last("State").run.intro.startAt
 		local slow, home = nil, nil
@@ -5859,9 +5862,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		elseif second > 11 or short == "s" then
 			check("минотавр: стены ушли", maze == nil)
 		end
-		for _, q in ipairs(maze and maze:GetChildren() or {}) do -- сводка ниже закончит показ и уберёт стены: для кадра ставим такие же
+		local things = workspace:FindFirstChild("YetiThings", true)
+		local props = things and things:GetChildren() or {}
+		table.move(maze and maze:GetChildren() or {}, 1, maze and #maze:GetChildren() or 0, #props + 1, props)
+		for _, q in ipairs(props) do -- сводка ниже закончит показ и уберёт стены, верёвку и лунку: для кадра ставим такие же
 			local p = Instance.new("Part")
-			p.Size, p.CFrame, p.Color = q.Size, q.CFrame, q.Color
+			p.Size, p.CFrame, p.Color, p.Shape = q.Size, q.CFrame, q.Color, q.Shape
 			p.Parent = workspace
 		end
 		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
@@ -5893,7 +5899,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin", Boss_Yeti = "yeti" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -5901,7 +5907,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5, paladin = 8 })[look], r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5, paladin = 8, yeti = 5.6 })[look], r[4]), r[1]
 					end
 				end
 				if look == "ogre" then
@@ -6267,7 +6273,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
 				check(name .. "и сценка, и крупный план дольше трёх секунд", T.film or T.walk[2] == T.act[1]
 					and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
-				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
+				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and (T.roar[2] <= T.length + 0.001 or T.roar[1] > T.length)) -- за концом показа — босс без рёва
 				for _, at in ipairs(T.steps) do
 					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)
 				end

@@ -133,6 +133,7 @@ Bank.at = function(name, pos, extra)
 			end
 		end)
 	end
+	return s
 end
 
 ------------------------------------------------------------------
@@ -414,7 +415,7 @@ task.spawn(function()
 	while task.wait(0.25) do
 		local entry = currentTrack and Bank.Music[currentTrack]
 		local s = currentTrack and tracks[currentTrack]
-		if s and entry.loop and s.IsLoaded and (s.TimePosition > entry.loop.Max + 0.05 or s.TimePosition < entry.from - 0.05) then
+		if s and entry.loop and s.IsLoaded and (s.TimePosition > entry.loop.Max + 0.05 or s.TimePosition < (entry.lead and 0 or entry.from) - 0.05) then
 			s.TimePosition = themePlace(entry)
 		end
 	end

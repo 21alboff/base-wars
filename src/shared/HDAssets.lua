@@ -775,4 +775,7 @@ return {
 	["Look_Temple_WoodMan"] = { id = 90959624820977 },
 	["Boss_Paladin"] = { id = 127381991587831 },
 	["Paladin_Light"] = { id = 81031640075748 },
+	["Boss_Yeti"] = { id = 77268189365959 },
+	["Yeti_Fish"] = { id = 101738139039291 },
+	["Yeti_Helmet"] = { id = 105286748227499 },
 }

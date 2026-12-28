@@ -87,8 +87,10 @@ SIGNS = {  # level None — на Арене сейчас нет, запись х
              "back": (246, 190, 30), "mark": "tusks", "ink": (255, 250, 228), "trick": "mud", "slant": -0.05, "dry": 0.9, "drip": 0.7, "width": 1.24, "seed": 3},
     "grave": {"level": 2, "ru": ["МОГИЛЬЩИК"], "en": ["GRAVEDIGGER"], "face": [(226, 244, 255), (92, 138, 182)], "edge": (20, 30, 48), "rim": (6, 8, 16),
               "back": (62, 50, 44), "mark": "moon", "ink": (150, 190, 214), "trick": "mud", "slant": 0.03, "dry": 0.85, "drip": 0.5, "width": 0.98, "seed": 13},
-    "pack": {"level": 4, "ru": ["ВОЖАК", "И СТАЯ"], "en": ["PACK", "LEADER"], "face": [(255, 92, 70), (128, 6, 22)], "face2": [(214, 232, 246), (104, 134, 168)], "edge": (14, 12, 26), "rim": (4, 4, 12),
+    "pack": {"level": None, "ru": ["ВОЖАК", "И СТАЯ"], "en": ["PACK", "LEADER"], "face": [(255, 92, 70), (128, 6, 22)], "face2": [(214, 232, 246), (104, 134, 168)], "edge": (14, 12, 26), "rim": (4, 4, 12),
              "back": (26, 42, 78), "mark": "moon", "ink": (236, 240, 226), "trick": "claws", "slant": 0.05, "dry": 0.95, "drip": 0.6, "width": 1.02, "seed": 4},
+    "yeti": {"level": 4, "ru": ["ЙЕТИ", "РЫБАК"], "en": ["FISHING", "YETI"], "face": [(250, 254, 255), (112, 188, 226)], "face2": [(255, 226, 168), (214, 122, 56)], "edge": (22, 44, 78), "rim": (6, 16, 34),
+             "back": (38, 104, 140), "mark": "rays", "ink": (188, 238, 252), "trick": "cracks", "moss": (244, 250, 255), "slant": 0.02, "dry": 0.45, "drip": 0.3, "width": 1.2, "deep": 1.4, "seed": 14},
     "golem": {"level": 5, "ru": ["КАМЕННЫЙ", "ГОЛЕМ"], "en": ["STONE", "GOLEM"], "face": [(206, 206, 196), (112, 108, 116)], "edge": (58, 54, 66), "rim": (20, 18, 26),
               "back": (62, 98, 44), "mark": "rune", "ink": (92, 240, 250), "trick": "cracks", "slant": 0, "dry": 0.2, "drip": 0, "width": 1.26, "deep": 1.7, "seed": 5},
     "troll": {"level": 6, "ru": ["СТИВ"], "en": ["STEVE"],  # огр-щёголь, имя дал ilias
@@ -269,13 +271,14 @@ def letter(ch, look, rng, px=PX, row=0, at=0.0):
     if trick == "claws":
         A = A * (1 - scratch(A.shape, px, (off[0] + (1 - 0.5) * slant, off[1]), at, look["seed"] * 10 + row))
     rgb = lit(H, face, px, off[1] / (Hh / px), (off[1] + 1) / (Hh / px), base)
-    if crack is not None:  # в трещинах светится то же, что у голема в груди, сверху мох
+    if crack is not None:  # в трещинах светится то же, что у голема в груди, сверху мох, у йети снег
         glow = np.clip(gaussian_filter(crack, 3.0) * 1.7, 0, 0.75)[..., None]
         rgb = rgb * (1 - glow) + np.array(look["ink"]) * glow
         rgb = rgb * (1 - crack[..., None]) + np.array([232, 255, 255]) * crack[..., None]
         yy = np.mgrid[0:Hh, 0:W][0] / px - off[1]
+        grain = 0.07 if "moss" in look else 0.25
         moss = np.clip(noise(rng, H.shape, 5) * 1.4 + 1.6 - yy * 7.5, 0, 1)[..., None]
-        rgb = rgb * (1 - moss) + np.array([98, 168, 44]) * (0.75 + 0.25 * noise(rng, H.shape, 1.6)[..., None].clip(-1, 1)) * moss
+        rgb = rgb * (1 - moss) + np.array(look.get("moss", (98, 168, 44))) * (1 - grain + grain * noise(rng, H.shape, 1.6)[..., None].clip(-1, 1)) * moss
     if trick == "mud":  # брызги грязи снизу
         yy, xx = np.mgrid[0:Hh, 0:W] / px
         mud = np.zeros((Hh, W))

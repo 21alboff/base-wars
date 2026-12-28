@@ -58,6 +58,13 @@
    }
   },
   {
+   "name": "SoundBank_101900169325617",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://101900169325617"
+   }
+  },
+  {
    "name": "SkillFilms_101955078195527",
    "className": "SurfaceAppearance",
    "properties": {
@@ -548,6 +555,13 @@
    }
   },
   {
+   "name": "BossSigns_115422326179997",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://115422326179997"
+   }
+  },
+  {
    "name": "Theme_115868741411504",
    "className": "SurfaceAppearance",
    "properties": {
@@ -587,13 +601,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://116775420052643"
-   }
-  },
-  {
-   "name": "BossSigns_116819667660539",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://116819667660539"
    }
   },
   {
@@ -874,13 +881,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://124765768716522"
-   }
-  },
-  {
-   "name": "BossSigns_124782887682193",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://124782887682193"
    }
   },
   {
@@ -1231,6 +1231,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://132864879311084"
+   }
+  },
+  {
+   "name": "BossSigns_132883449258527",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132883449258527"
    }
   },
   {
@@ -1640,6 +1647,13 @@
    }
   },
   {
+   "name": "SoundBank_70527513561739",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://70527513561739"
+   }
+  },
+  {
    "name": "SoundBank_70708597158423",
    "className": "Sound",
    "properties": {
@@ -1665,6 +1679,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://71058391274990"
+   }
+  },
+  {
+   "name": "BossSigns_71126740950391",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://71126740950391"
    }
   },
   {
@@ -1784,6 +1805,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://73383411498041"
+   }
+  },
+  {
+   "name": "BossSigns_73400790069571",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://73400790069571"
    }
   },
   {
@@ -1917,6 +1945,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://76988743772275"
+   }
+  },
+  {
+   "name": "SoundBank_76999652422285",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://76999652422285"
    }
   },
   {
@@ -2074,6 +2109,13 @@
    }
   },
   {
+   "name": "SoundBank_81173714394587",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://81173714394587"
+   }
+  },
+  {
    "name": "BlazeTex_81233329659444",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2207,6 +2249,13 @@
    }
   },
   {
+   "name": "BossSigns_83630523973598",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83630523973598"
+   }
+  },
+  {
    "name": "init_83713187457492",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2326,6 +2375,13 @@
    }
   },
   {
+   "name": "BossSigns_86698456555652",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://86698456555652"
+   }
+  },
+  {
    "name": "BossSigns_86790594963759",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2344,6 +2400,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://86890992288070"
+   }
+  },
+  {
+   "name": "SoundBank_86917918324514",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://86917918324514"
    }
   },
   {
@@ -2806,13 +2869,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://98732244535617"
-   }
-  },
-  {
-   "name": "BossSigns_98864613658395",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://98864613658395"
    }
   },
   {
