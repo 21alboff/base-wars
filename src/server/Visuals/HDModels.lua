@@ -415,6 +415,12 @@ function HDModels.ramp(k, w, x, z0, y0, z1, y1, stone)
 	end
 end
 
+-- Цвет и материал стен залов главных башен на своей базе
+local HALL_WALLS = {
+	Midnight_Citadel = { Color3.fromRGB(172, 162, 190), Kit.Mat.Stone },
+	Temple_Citadel = { Color3.fromRGB(226, 202, 158), Kit.Mat.Plaster },
+}
+
 local Interior = {
 	Wall = 0.5, -- толщина стен
 	Inset = 0.72, -- стены сгенерированного дома от его габарита (крыша и цоколь шире стен)
@@ -583,8 +589,10 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		local r, g, b = string.match(wallC, "(%d+),(%d+),(%d+)")
 		wallC = r and Color3.fromRGB(tonumber(r), tonumber(g), tonumber(b))
 	end
-	wallC = typeof(wallC) == "Color3" and wallC or C.plaster
-	local wallM = Mat[tostring(shell:GetAttribute("WallMaterial"))] or Mat.Plaster
+	-- залы главных башен на своей базе: на белой штукатурке рисунка не видно ни при какой лампе (Studio, 9939dfec)
+	local own = HALL_WALLS[model:GetAttribute("Look")]
+	wallC = typeof(wallC) == "Color3" and wallC or own and own[1] or C.plaster
+	local wallM = Mat[tostring(shell:GetAttribute("WallMaterial"))] or own and own[2] or Mat.Plaster
 	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, wallC, wallM)
 	wallWithHoles(k, true, D / 2 - t / 2, W, H, t, holes.back, wallC, wallM)
 	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, wallC, wallM)

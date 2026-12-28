@@ -9896,6 +9896,40 @@ if SCENARIO == "ui" then
 					bad("камера за стеной двора, а стена не спрятана")
 				end
 				look("фасад", true)
+				-- главная башня с самым широким вторым фасадом видна целиком левее панели
+				do
+					for _ = 1, 3 do
+						if el("Title").Text ~= "Цитадель" then
+							el("Right").Activated:__fire()
+							step:__fire(1)
+							step:__fire(1)
+							for _ = 1, 10 do
+								step:__fire(0.1)
+							end
+						end
+					end
+					local size = require("BuildingLooks").Extra.facade_Kingdom_Citadel.size
+					local cam, ta = camera.CFrame, math.tan(math.rad(camera.FieldOfView) / 2)
+					local wide = ta * camera.ViewportSize.X / camera.ViewportSize.Y
+					local edge = rect(el("Panel")) / W * 2 - 1
+					local lo, hi = math.huge, -math.huge
+					for _, x in ipairs({ -0.5, 0.5 }) do
+						for _, z in ipairs({ -0.5, 0.5 }) do
+							local q = cam:PointToObjectSpace((made.Citadel:GetAttribute("LookFrame") * CFrame.new(x * size[1], 2, z * size[3])).Position)
+							lo, hi = math.min(lo, q.X / -q.Z / wide), math.max(hi, q.X / -q.Z / wide)
+						end
+					end
+					print(string.format("-- башня в кадре %dx%d: %.2f..%.2f, панель с %.2f, угол %.0f", W, H, lo, hi, edge, camera.FieldOfView))
+					if el("Title").Text ~= "Цитадель" or lo < -1 or hi > edge + 0.02 then
+						bad(string.format("редактор: %s срезана: %.2f..%.2f, панель с %.2f", el("Title").Text, lo, hi, edge))
+					end
+					for _ = 1, 3 do
+						if el("Title").Text ~= "Харчевня" then
+							el("Right").Activated:__fire()
+							step:__fire(1)
+						end
+					end
+				end
 				el("Extra").Activated:__fire()
 				if not made.Tavern:FindFirstChild("Look_facade") or not shown(el("BuySeals")) or shown(el("Put")) or not shown(el("BuyRobux")) then
 					bad("примерка нового фасада не работает")

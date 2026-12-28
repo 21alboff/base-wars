@@ -5,6 +5,7 @@
 -- Герой стоит у стола, остальные окна спрятаны. Что куплено и что стоит, решает сервер (HomeBase.Architect, LobbyShopServer).
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -34,6 +35,7 @@ local player = Players.LocalPlayer
 local FOV = 45 -- у фасада; у комнаты шире
 local ROOM_FOV = 68
 local CITADEL_FOV = 60
+local WIDEST = 80 -- шире не раскрываем и на самом маленьком экране
 local FLY = 0.55 -- секунд камера летит к следующему зданию
 
 ------------------------------------------------------------------
@@ -378,11 +380,22 @@ local function clear(model, eye, ends)
 end
 
 -- Двор тесный: соседние дома, жаровни и деревья между камерой и зданием прячем, пока камера стоит здесь
-local function clearView(model, eye, frame, size)
+local function clearView(model, cam, fov, aspect, frame, size)
+	local eye = cam.Position
 	unhide()
 	local ends, base = facePoints(frame, size), baseOf(model)
-	-- у самого края кадра мешают столбы соседних домов («Пагода», Studio, e2158660). Стены двора так не прячем: видна дыра
-	local wide = facePoints(frame, size * Vector3.new(1.8, 1, 1))
+	-- по краям кадра ближе здания торчат куски соседних домов (угол главной башни у «Пагоды», Studio, 9939dfec): прячем
+	-- соседа целиком. Стены двора так не прячем: видна дыра. Вокруг самой главной башни двор остаётся, она далеко
+	local wide = {}
+	if not string.find(tostring(model:GetAttribute("Look")), "_Citadel$") then
+		local deep = -cam:PointToObjectSpace(frame.Position).Z
+		local tan = math.tan(math.rad(fov) / 2)
+		for x = -1, 1, 0.2 do
+			for y = -1, 1, 0.25 do
+				table.insert(wide, cam * Vector3.new(x * deep * tan * aspect, y * deep * tan, -deep))
+			end
+		end
+	end
 	local whole = {}
 	for _, p in ipairs(base:GetDescendants()) do
 		if p:IsA("BasePart") and p.Transparency < 1 and not p:IsDescendantOf(model) then
@@ -430,7 +443,27 @@ local function facadeView(model, aspect)
 	local function place(eye, target, fov)
 		local cf = CFrame.lookAt(eye.Position, target.Position)
 		local tan = math.tan(math.rad(fov) / 2)
-		return cf * CFrame.new((eye.Position - target.Position).Magnitude * tan * aspect * panelShare, 0, 0), fov
+		-- камера сдвинута вправо, чтобы дом встал в середину свободной части. Ближние углы дома уходят при этом сильнее
+		-- середины и срезались («Коралловый дворец», 568×320), поэтому сдвиг не больше, чем они позволяют, а если тесно, угол шире
+		local shift = (eye.Position - target.Position).Magnitude * tan * aspect * panelShare
+		while true do
+			local least, most = -math.huge, math.huge
+			for _, x in ipairs({ -0.5, 0.5 }) do
+				for _, y in ipairs({ 0, 1 }) do
+					for _, z in ipairs({ -0.5, 0.5 }) do
+						local p = cf:PointToObjectSpace((frame * CFrame.new(x * size.X, y * size.Y, z * size.Z)).Position)
+						local reach = math.max(-p.Z, 1) * tan * aspect * 0.98
+						least, most = math.max(least, p.X - reach * (1 - 2 * panelShare)), math.min(most, p.X + reach)
+					end
+				end
+			end
+			if least <= most or fov >= WIDEST then
+				return cf * CFrame.new(math.min(math.max(shift, least), most), 0, 0), fov
+			end
+			fov = math.min(WIDEST, fov + 1)
+			tan = math.tan(math.rad(fov) / 2)
+			shift = (eye.Position - target.Position).Magnitude * tan * aspect * panelShare
+		end
 	end
 	if string.find(tostring(model:GetAttribute("Look")), "_Citadel$") then
 		-- Цитадель выше всех, а двор до ворот около 66 стадов: камера стоит во дворе почти у земли и смотрит снизу вверх
@@ -491,6 +524,17 @@ local function lookAround(delta)
 		* CFrame.Angles(math.rad(look.pitch), 0, 0)
 end
 
+-- Между зданиями камера летит, но не сквозь дом или стену: тогда кадр просто сменяется (Studio, 9939dfec)
+local function blocked(model, from, to)
+	for _, h in ipairs(houses) do
+		local frame, size = h.model:GetAttribute("LookFrame"), h.model:GetAttribute("LookSize")
+		if crosses({ CFrame = frame * CFrame.new(0, size.Y / 2, 0), Size = size }, from, to) then
+			return true
+		end
+	end
+	return not clear(model, from, { to })
+end
+
 local function point(jump)
 	local camera, m = workspace.CurrentCamera, house().model
 	if showing and showing ~= m then
@@ -499,18 +543,21 @@ local function point(jump)
 	showing = m
 	m:SetAttribute("LookEditing", part)
 	LookDraw.prepare(m)
-	local area = UiFit.area(gui)
+	-- угол камеры Roblox считает по всему экрану, вместе с полосой под вырез, а не по месту для окон
+	local screen = camera.ViewportSize
+	local aspect = screen.X / math.max(screen.Y, 1)
 	local to, fov
 	if part == "interior" then
 		unhide()
 		hideHero()
-		to, fov = roomView(m, area.X / math.max(area.Y, 1))
+		to, fov = roomView(m, aspect)
 		look = { base = to, yaw = 0, pitch = 0 }
 		jump = true -- сквозь стену не летаем
 	else
 		look = nil
-		to, fov = facadeView(m, area.X / math.max(area.Y, 1))
-		clearView(m, to.Position, m:GetAttribute("LookFrame"), m:GetAttribute("LookSize"))
+		to, fov = facadeView(m, aspect)
+		jump = jump or blocked(m, camera.CFrame.Position, to.Position)
+		clearView(m, to, fov, aspect, m:GetAttribute("LookFrame"), m:GetAttribute("LookSize"))
 	end
 	if jump then
 		fly = nil
@@ -590,6 +637,12 @@ local function open()
 			break
 		end
 	end
+	-- джойстик и прыжок: Roblox сам включал их обратно, если выключить только окно (Studio, 9939dfec)
+	local touch = GuiService.TouchControlsEnabled
+	GuiService.TouchControlsEnabled = false
+	table.insert(cleanup, function()
+		GuiService.TouchControlsEnabled = touch
+	end)
 	local hiddenGuis = {}
 	for _, g in ipairs(player.PlayerGui:GetChildren()) do
 		if g:IsA("ScreenGui") and g ~= gui and g.Enabled then
