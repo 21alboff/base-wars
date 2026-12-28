@@ -7943,7 +7943,7 @@ if SCENARIO == "ui" then
 		workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 0), WorldToViewportPoint = function()
 			return Vector3.zero, true
 		end }
-		for tag, want in pairs({ ["rogue.Q.B"] = pal.rogue.main, ["necro.Q.B"] = pal.necro.main, ["mage.Q.A"] = pal.mage.main }) do
+		for tag, want in pairs({ ["rogue.Q.B"] = pal.rogue.main, ["necro.Q.B"] = pal.necro.main }) do
 			local old = {}
 			for _, d in ipairs(workspace:GetDescendants()) do
 				old[d] = true
@@ -7968,6 +7968,35 @@ if SCENARIO == "ui" then
 				error("граница зоны " .. tag .. " не нарисована: отрезков " .. edges)
 			end
 			zone:Destroy()
+		end
+		do -- у мага вместо брусков тлеет разряд: SkillShow рисует его у Скачка и Искажения, GameFX у остальных зон
+			local Fx, edgeTex = require("StrikeFx"), require("BlazeTex").FxMage_Edge
+			local function glowing()
+				Fx.step(os.clock() + 0.2)
+				local n = 0
+				for _, b in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
+					n += b.ClassName == "Beam" and b.Enabled and b.Texture == edgeTex and 1 or 0
+				end
+				Fx.step(os.clock() + 60)
+				return n
+			end
+			for tag, draws in pairs({ ["mage.W.C"] = true, ["mage.Q.A"] = false }) do
+				local zone = Instance.new("Part")
+				zone.Shape, zone.Size = Enum.PartType.Cylinder, Vector3.new(0.3, 24, 24)
+				zone:SetAttribute("Fx", tag)
+				zone.Parent = skillFx
+				skillFx.ChildAdded:__fire(zone)
+				local n = glowing()
+				if draws and n < 8 or not draws and n > 0 then
+					error("граница зоны " .. tag .. ": отрезков разряда " .. n)
+				end
+				zone:Destroy()
+			end
+			require("SkillShow").play("mage.Q.A", { center = Vector3.new(0, 0, 0), r = 6 })
+			local n = glowing()
+			if n < 8 then
+				error("Скачок не показал границу: отрезков " .. n)
+			end
 		end
 		workspace.CurrentCamera = camera
 	end

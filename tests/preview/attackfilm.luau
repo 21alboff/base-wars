@@ -232,7 +232,13 @@ end
 local function dump()
 	dumpBits()
 	for _, b in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
-		if b.ClassName == "Beam" and b.Enabled then
+		if b.Name == "FxCard" and b.Enabled then
+			local im = b:FindFirstChildOfClass("ImageLabel")
+			local cell = im.ImageRectSize.X
+			local grid = math.floor(1024 / cell + 0.5)
+			local frame = im.ImageRectOffset.Y / cell * grid + im.ImageRectOffset.X / cell
+			print("F " .. table.concat({ string.sub(texOf(im.Image), 2), vec(b.Adornee.WorldPosition), n3(b.Size.X.Scale), "255,255,255", n3(-im.Rotation), "0", n3(im.ImageTransparency), "0", n3(b.Brightness), math.floor(frame), 0, "0,0,0", n3(b.StudsOffset.Z), grid }, " "))
+		elseif b.ClassName == "Beam" and b.Enabled then
 			local a0, a1 = b.Attachment0.WorldCFrame, b.Attachment1.WorldCFrame
 			if b.FaceCamera == false then
 				print("Q " .. table.concat({ texOf(b.Texture), vec((a0.Position + a1.Position) / 2), vec(a0.RightVector), vec(a0.UpVector), n3(b.Width0), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission), n3((a0.Position - a1.Position).Magnitude), n3(b.Brightness or 1) }, " "))

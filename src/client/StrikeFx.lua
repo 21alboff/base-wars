@@ -559,6 +559,144 @@ function Fx.quad(o)
 	return add(e, o.delay, o.life or 0.5)
 end
 
+-- Лента с картинкой, лицом к камере: разряд, луч. tex — одна картинка или список: из списка кадр меняется каждые every секунд.
+-- o: tex, life, delay, every, color, emission, bright, z, main, alive, step(k, t) -> конец a, конец b, ширина, непрозрачность
+function Fx.ray(o)
+	local b = nil
+	local frame, shown = -1, 0
+	local list = type(o.tex) == "table" and o.tex or { o.tex }
+	local e = { alive = o.alive }
+	function e.stop()
+		if b then
+			b.beam.Texture = ""
+			giveBeam(b)
+			b = nil
+		end
+	end
+	function e.step(k, t)
+		if not b then
+			if not room(1, o.main) then
+				return
+			end
+			b = takeBeam()
+			b.beam.TextureMode, b.beam.TextureLength, b.beam.TextureSpeed = Enum.TextureMode.Stretch, 1, 0
+			b.beam.Color = ColorSequence.new(o.color or WHITE)
+			b.beam.LightEmission, b.beam.Brightness = o.emission or 0.6, o.bright or 1.8
+			b.beam.ZOffset, b.beam.Segments = o.z or 0, 1
+			b.beam.CurveSize0, b.beam.CurveSize1 = 0, 0
+		end
+		local now = math.floor(t / (o.every or 0.045))
+		if now ~= frame then
+			frame = now
+			shown = #list > 1 and (shown + rng:NextInteger(0, #list - 2)) % #list + 1 or 1 -- тот же кадр подряд не идёт
+			b.beam.Texture = list[shown]
+		end
+		local from, to, width, alpha = o.step(k, t)
+		local cf = frameOf(from, to - from)
+		b.a0.WorldCFrame, b.a1.WorldCFrame = cf, cf + (to - from)
+		b.beam.Width0, b.beam.Width1 = width, width
+		b.beam.Transparency = NumberSequence.new(1 - math.clamp(alpha, 0, 1))
+		b.beam.Enabled = true
+	end
+	return add(e, o.delay, o.life or 0.2)
+end
+
+-- Объёмная картинка лицом к камере с кадрами на листе grid × grid (листы 1024): шар плазмы, щит, чёрная дыра.
+-- Частица за героем не едет, а BillboardGui стоит ровно в точке каждый кадр. Место берёт из предела лучей.
+-- o: tex, grid, fps (0 — кадр один и тот же), frame (с какого), life, delay, bright, z, main, alive, step(k, t) -> точка, размер, непрозрачность, поворот в градусах
+local SHEET = 1024
+local freeCards = {}
+function Fx.card(o)
+	local c = nil
+	local grid = o.grid or 4
+	local cell, first, shown = SHEET / grid, o.frame or 0, -1
+	local e = { alive = o.alive }
+	function e.stop()
+		if c then
+			beamsOut -= 1
+			c.gui.Enabled = false
+			table.insert(freeCards, c)
+			c = nil
+		end
+	end
+	function e.step(k, t)
+		if not c then
+			if not room(1, o.main) then
+				return
+			end
+			beamsOut += 1
+			c = table.remove(freeCards)
+			if not c then
+				local at, gui, image = Instance.new("Attachment"), Instance.new("BillboardGui"), Instance.new("ImageLabel")
+				at.Parent = workspace.Terrain
+				gui.Name, gui.Adornee = "FxCard", at
+				gui.AlwaysOnTop, gui.LightInfluence, gui.ResetOnSpawn, gui.ClipsDescendants, gui.Active = false, 0, false, false, false
+				image.BackgroundTransparency, image.BorderSizePixel, image.Size = 1, 0, UDim2.fromScale(1, 1)
+				image.Parent, gui.Parent = gui, folder
+				c = { at = at, gui = gui, image = image }
+			end
+			c.image.Image, c.image.ImageRectSize = o.tex, Vector2.new(cell, cell)
+			c.gui.Brightness = o.bright or 1.6
+			c.gui.StudsOffset = Vector3.new(0, 0, o.z or 0)
+			shown = -1
+		end
+		local n = (first + math.floor(t * (o.fps or 16))) % (grid * grid)
+		if n ~= shown then
+			shown = n
+			c.image.ImageRectOffset = Vector2.new(n % grid * cell, math.floor(n / grid) * cell)
+		end
+		local pos, size, alpha, turn = o.step(k, t)
+		c.at.WorldPosition = pos
+		c.gui.Size = UDim2.fromScale(size, size)
+		c.image.ImageTransparency = 1 - math.clamp(alpha, 0, 1)
+		c.image.Rotation = turn or 0
+		c.gui.Enabled = true
+	end
+	return add(e, o.delay, o.life or 0.5)
+end
+
+-- Граница круга по рельефу: полоса картинок вдоль края. o: center, r, tex, width, life, delay, alive, main, emission, bright, alpha(k, t)
+function Fx.edge(o)
+	local list = nil
+	local e = { alive = o.alive }
+	function e.stop()
+		for _, b in ipairs(list or {}) do
+			giveBeam(b)
+		end
+		list = nil
+	end
+	function e.step(k, t)
+		if not list then
+			local n = math.clamp(math.floor(o.r * (lite and 1.3 or 2.2)), 8, lite and 12 or 22)
+			if k > 0.5 or not room(n, o.main) then
+				return
+			end
+			list = {}
+			local function at(i)
+				local a = i / n * 2 * math.pi
+				return Fx.ground(o.center + Vector3.new(math.cos(a) * o.r, 0, math.sin(a) * o.r)) + Vector3.new(0, o.y or 0.55, 0)
+			end
+			for i = 1, n do
+				local b = takeQuad()
+				list[i] = b
+				local p, q = at(i - 1), at(i)
+				local x = (q - p).Unit
+				local y = x:Cross(Vector3.yAxis).Unit -- поперёк полосы, лежит в земле
+				b.a0.WorldCFrame = CFrame.fromMatrix(p - x * 0.05, x, y)
+				b.a1.WorldCFrame = CFrame.fromMatrix(q + x * 0.05, x, y)
+				b.beam.Texture, b.beam.Color = o.tex, ColorSequence.new(WHITE)
+				b.beam.LightEmission, b.beam.Brightness, b.beam.ZOffset = o.emission or 0.4, o.bright or 1.6, 0.1
+				b.beam.Width0, b.beam.Width1 = o.width, o.width
+				b.beam.Enabled = true
+			end
+		end
+		for i, b in ipairs(list) do -- жар бежит по кругу
+			b.beam.Transparency = NumberSequence.new(1 - math.clamp(o.alpha(k, t) * (0.8 + 0.2 * math.sin(t * 9 - i * 1.7)), 0, 1))
+		end
+	end
+	return add(e, o.delay, o.life or 0.5)
+end
+
 ------------------------------------------------------------------
 -- Детали: купол, осколки, шары
 ------------------------------------------------------------------

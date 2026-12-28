@@ -22,6 +22,7 @@ local G = function(x, z)
 	return V3(x, 0, z or 0)
 end
 local id, clock = nil, 0
+local TIP = nil -- навершие посоха в прошлом кадре
 local function sceneAt(t)
 	return Demos.at(id, math.min(t, Demos.length(id) - 1e-3))
 end
@@ -62,9 +63,18 @@ local function blows(class, times, second, out)
 			local h = hero()
 			Show.strike(class, n, h)
 			if class == "mage" then
-				Show.staffShot(h * V3(0, 1, -3.4), foe(1), n)
+				Show.staffShot(TIP or h * V3(0, 1, -3.4), foe(1), n)
 			end
 		end })
+		if class == "mage" then
+			table.insert(out, { at - 0.05, function()
+				Show.staffCharge({ power = n, time = 0.14, tip = function()
+					return TIP or hero() * V3(0, 1, -3.4)
+				end, look = function()
+					return hero().LookVector
+				end })
+			end })
+		end
 		if class ~= "mage" then
 			table.insert(out, { at + 0.12, function()
 				Show.bladeHit(class, foe(1), hero().Position, n == 3 and 1.5 or 1)
@@ -433,7 +443,14 @@ for _, name in ipairs(all) do
 		local s = now()
 		HERO_AT = heroCf(s.hero) * CFrame.new(0, 0.05, 0)
 		local pose, blade = posed(class, s.hero, clock)
+		local out = print
+		print = function(line) -- заодно запоминаем, где навершие посоха
+			local x, y, z = string.match(line, "^O ([-%d.]+)[ ,]([-%d.]+)[ ,]([-%d.]+)")
+			TIP = x and V3(tonumber(x), tonumber(y), tonumber(z)) or TIP
+			out(line)
+		end
 		bodyFrame("x", pose, blade, class) -- печатает и начало кадра
+		print = out
 		if s.hero.alpha < 0.5 then
 			print("HIDE 1") -- героя не видно: он сгусток энергии
 		end
