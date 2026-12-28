@@ -97,7 +97,8 @@ local buySeals = button(panel, "BuySeals", "go", 17)
 local sealPrice = SealPrice.new(buySeals, { text = 18, icon = 24 })
 local buyRobux = button(panel, "BuyRobux", "on", 17)
 local note = text(panel, "Note", 13, Glass.MUTED, Enum.Font.GothamMedium)
-note.TextWrapped = true
+note.TextWrapped, note.TextScaled = true, true -- длинный ответ сервера на телефоне мельчает, а не обрывается
+make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }, note)
 local switch = button(panel, "Switch", "on", 16)
 
 ------------------------------------------------------------------
@@ -370,6 +371,8 @@ end
 local function clearView(model, eye, frame, size)
 	unhide()
 	local ends, base = facePoints(frame, size), baseOf(model)
+	-- у самого края кадра мешают столбы соседних домов («Пагода», Studio, e2158660). Стены двора так не прячем: видна дыра
+	local wide = facePoints(frame, size * Vector3.new(1.8, 1, 1))
 	local whole = {}
 	for _, p in ipairs(base:GetDescendants()) do
 		if p:IsA("BasePart") and p.Transparency < 1 and not p:IsDescendantOf(model) then
@@ -380,6 +383,15 @@ local function clearView(model, eye, frame, size)
 						whole[group] = true
 					else
 						hiddenParts[p] = true
+					end
+					break
+				end
+			end
+			for _, to in ipairs(wide) do
+				if crosses(p, eye, to) then
+					local group = groupOf(p, base)
+					if group then
+						whole[group] = true
 					end
 					break
 				end
@@ -719,7 +731,7 @@ end)
 buyRobux.Activated:Connect(function()
 	local product = on and Products[lookId()] or 0
 	if on and product == 0 then -- товар в кабинете Roblox создаёт владелец при публикации
-		message = "Покупка за Robux откроется с выходом игры."
+		message = "Откроется с выходом игры."
 		refresh()
 	elseif product ~= 0 then
 		paidFor = lookId()
