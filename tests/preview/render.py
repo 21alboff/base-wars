@@ -36,6 +36,7 @@ MODULES = {
     "ArenaGuide": "src/client/ArenaGuide.client.lua",
     "UiFit": "src/client/UiFit.lua",
     "OneWindow": "src/client/OneWindow.lua",
+    "CoreCorner": "src/client/CoreCorner.lua",
     "Theme": "src/client/Theme.lua",
     "Modes": "src/shared/Modes.lua",
     "Parties": "src/shared/Parties.lua",

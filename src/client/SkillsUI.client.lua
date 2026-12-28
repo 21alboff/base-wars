@@ -1103,6 +1103,7 @@ local classFrame = make("Frame", {
 }, classGui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
 make("UIStroke", { Thickness = 1, Color = Color3.new(1, 1, 1), Transparency = 0.85 }, classFrame) -- тонкая светлая рамка общей темы (Theme)
+require(script.Parent:WaitForChild("CoreCorner")).follow(classFrame)
 make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -80, 0, 28),

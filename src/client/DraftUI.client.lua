@@ -79,6 +79,7 @@ end
 -- DisplayOrder 2: окна выбора этого интерфейса (боец на ход) лежат поверх панели умений и принимают тап первыми
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false, DisplayOrder = 2 }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local CoreCorner = require(script.Parent:WaitForChild("CoreCorner"))
 local UIS = game:GetService("UserInputService")
 local Glass = require(script.Parent:WaitForChild("Glass"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
@@ -117,6 +118,7 @@ local buildWait = make("Frame", {
 	BackgroundTransparency = 0.2,
 	Visible = false,
 }, gui)
+CoreCorner.follow(buildWait)
 corner(buildWait)
 make("UISizeConstraint", { MaxSize = Vector2.new(500, 52) }, buildWait)
 Theme.picture(buildWait, "WaitIcon", "hourglass", 28, UDim2.fromOffset(8, 12))
@@ -526,6 +528,10 @@ local racePanel = make("Frame", {
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.15,
 }, gui)
+CoreCorner.follow(racePanel)
+for _, attribute in ipairs({ "ArmyChoosing", "ShopOpen", "SkillWindow" }) do -- окна боя
+	CoreCorner.followAttribute(player, attribute)
+end
 corner(racePanel)
 local raceTitle = label(racePanel, "Выберите замок", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 14))
 raceTitle.TextSize = 18

@@ -10,7 +10,6 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -24,6 +23,7 @@ local LookDraw = require(Client:WaitForChild("LookDraw"))
 local ProfileClient = require(Client:WaitForChild("ProfileClient"))
 local SealPrice = require(Client:WaitForChild("SealPrice"))
 local Theme = require(Client:WaitForChild("Theme"))
+local CoreCorner = require(Client:WaitForChild("CoreCorner"))
 local UiFit = require(Client:WaitForChild("UiFit"))
 local HomeEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 local ShopEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
@@ -430,14 +430,9 @@ local function open()
 	end
 	-- список игроков и чат Roblox лежат поверх любых окон: на ПК список закрывал крестик
 	for _, name in ipairs({ "PlayerList", "Chat" }) do
-		pcall(function()
-			local core = Enum.CoreGuiType[name]
-			if StarterGui:GetCoreGuiEnabled(core) then
-				StarterGui:SetCoreGuiEnabled(core, false)
-				table.insert(cleanup, function()
-					pcall(StarterGui.SetCoreGuiEnabled, StarterGui, core, true)
-				end)
-			end
+		CoreCorner.hold(name, "architect", true)
+		table.insert(cleanup, function()
+			CoreCorner.hold(name, "architect", false)
 		end)
 	end
 	local anchored, kind, fov, cf = root.Anchored, camera.CameraType, camera.FieldOfView, camera.CFrame

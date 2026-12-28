@@ -232,6 +232,7 @@ end
         bm.read("tests/preview/battlemap_shim.luau"),
         "UiFitReal = (function()\n" + bm.read("src/client/UiFit.lua") + "\nend)()",
         "ThemeReal = (function()\n" + bm.read("src/client/Theme.lua") + "\nend)()",
+        "CoreCornerReal = (function()\n" + bm.read("src/client/CoreCorner.lua") + "\nend)()",
         "OneWindowReal = (function()\n" + bm.read("src/client/OneWindow.lua") + "\nend)()",
         setup,
         "do\n" + bm.read("src/client/MatchRewardUI.client.lua") + "\nend",

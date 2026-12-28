@@ -28,6 +28,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local CoreCorner = require(script.Parent:WaitForChild("CoreCorner"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -492,6 +493,7 @@ local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Si
 
 -- Большая карта
 local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTransparency = 0.05, Active = true, BorderSizePixel = 0 }, bigGui)
+CoreCorner.follow(big)
 corner(big, 10)
 local bigTitle = text(big, { Text = "Карта боя", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -96, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
 Theme.picture(big, "TitleIcon", "map", 30, UDim2.fromOffset(9, 3))
