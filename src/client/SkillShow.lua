@@ -15,13 +15,13 @@ local rgb = Color3.fromRGB
 local Show = {}
 
 -- leaf и leaves — чем рассыпается эффект (второй ролик 22.12): у мага и Повелителя лепестки, у Лиходея листья
--- tex — набор картинок «Могильного пламени» (BlazeFx), arc — плазма и разряды тайной магии (там же), hot — цвет искр и ядра; dark у Лиходея значит чёрный дым.
+-- tex — набор картинок «Могильного пламени» (BlazeFx), arc — печати и знаки мага мистики (там же), hot — цвет искр и ядра; dark у Лиходея значит чёрный дым.
 -- astral — прежняя палитра мага, на ней облик Арумагуса («Галактика»)
 local PAL = {
 	mage = { tex = "Mage", arc = true, hot = rgb(238, 205, 255), core = rgb(255, 246, 255), main = rgb(168, 52, 245), edge = rgb(230, 166, 255), accent = rgb(205, 120, 255) },
 	rogue = { tex = "Rogue", hot = rgb(232, 196, 255), core = rgb(255, 244, 255), main = rgb(155, 52, 255), edge = rgb(220, 160, 255), accent = rgb(196, 110, 255), dark = rgb(20, 12, 28) },
 	necro = { tex = "Necro", hot = rgb(205, 255, 222), core = rgb(242, 255, 244), main = rgb(24, 224, 122), edge = rgb(157, 255, 192), accent = rgb(120, 255, 170) },
-	astral = { tex = "Mage", arc = true, hot = rgb(205, 250, 255), core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
+	astral = { tex = "Mage", arc = true, hot = rgb(226, 214, 255), core = rgb(240, 232, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
 		leaf = "petal", leaves = { rgb(120, 240, 255), rgb(235, 130, 255), rgb(140, 165, 255) } },
 	nebula = { tex = "Mage", arc = true, hot = rgb(250, 205, 255), core = rgb(255, 240, 255), main = rgb(205, 90, 255), edge = rgb(235, 120, 255), accent = rgb(235, 130, 255) }, -- вторая краска Арумагуса
 }
@@ -84,7 +84,7 @@ local function flight(a, b, bend, high, time)
 	end
 end
 
--- МАГ. Скачок: тело срывается в разряд, сгусток плазмы пролетает дугой и бьёт в землю
+-- МАГ. Скачок: тело уходит в печать, сгусток магии пролетает дугой и бьёт в землю
 cast["mage.Q.A"] = function(c)
 	local p = PAL.mage
 	local r, hit = c.r, 0.18
@@ -99,7 +99,7 @@ cast["mage.Q.A"] = function(c)
 		local fly = flight(a, b, 0, 3.5, hit)
 		Blaze.orb(fly, 4.4, hit, { main = true, open = 0.03 })
 		Blaze.trail(fly, hit, p, { size = 2.4, every = 70, tail = 0.45, rise = 0.2 })
-		for i = 0, 2 do -- разряд тянется от места, где он стоял, за сгустком
+		for i = 0, 2 do -- знаки тянутся от места, где он стоял, за сгустком
 			Blaze.arc(a, fly, 2.6, 0.2, i * 0.05)
 		end
 	end
@@ -107,7 +107,7 @@ cast["mage.Q.A"] = function(c)
 	Blaze.arcs(up(c.center, 1.4), r * 1.9, 0.34, { delay = hit })
 	Blaze.slam(c.center, r, p, { delay = hit, rocks = 14 })
 	Blaze.edge(c.center, r, p, 0.9, { delay = hit })
-	for i = 0, 6 do -- разряды бьют от середины к краю по земле
+	for i = 0, 6 do -- цепочки знаков бегут от середины к краю по земле
 		local a = i * 0.9 + Fx.rand(-0.2, 0.2)
 		Blaze.arc(up(c.center, 1.2), up(Fx.ground(around(c.center, a, r * Fx.rand(0.75, 1))), 0.25), 2, 0.18, hit + 0.02 + i * 0.035)
 	end
@@ -117,7 +117,7 @@ cast["mage.Q.A"] = function(c)
 	Blaze.embers(c.center, r * 0.8, 1.2, p, { delay = hit + 0.1 })
 end
 
--- Магический щит: почти прозрачная оболочка, по ней ползут прожилки, у ног пробегают разряды. В конце лопается
+-- Магический щит: почти прозрачная оболочка, по ней плывут знаки, под ногами печать. В конце лопается
 cast["mage.Q.B"] = function(c)
 	local p = PAL.mage
 	local ground = Fx.ground(c.follow())
@@ -130,12 +130,12 @@ cast["mage.Q.B"] = function(c)
 	Blaze.dust(ground, 2.4, { count = 6 })
 	Blaze.scar(ground, 8.5, p, math.min(1.8, c.dur))
 	Blaze.shell(at, 9, c.dur, { alive = c.alive, main = true, open = 0.22, close = 0.12, burst = true })
-	-- вторая оболочка идёт с другого кадра и чуть меньше: прожилки не повторяют друг друга
+	-- вторая оболочка идёт с другого кадра и чуть меньше: знаки не повторяют друг друга
 	Blaze.shell(at, 8.4, c.dur, { alive = c.alive, open = 0.3, close = 0.12, alpha = 0.55, turn = 120, z = -0.6 })
 	Blaze.embers(ground, 3.4, c.dur, p, { alive = c.alive, at = function()
 		return c.follow() - UP * 2.6
 	end })
-	local function crackle(left) -- короткий разряд по оболочке или с неё в землю
+	local function crackle(left) -- короткая цепочка знаков по оболочке или с неё в землю
 		if left <= 0 or (c.alive and not c.alive()) then
 			return
 		end
@@ -204,7 +204,7 @@ cast["mage.W.A"] = function(c)
 			return up(around(center, phase + t * 5, r * (0.95 - 0.75 * k)), 0.6 + 3 * k * k)
 		end, hold - 0.1, p, { size = r * 0.42, every = 18, tail = 0.8, delay = t0 + 0.05, alpha = 0.65, emission = 0.1, soft = true })
 	end
-	for i = 1, Fx.n(13) do -- из дыры в землю бьют разряды
+	for i = 1, Fx.n(13) do -- из дыры в землю тянутся цепочки знаков
 		local a = i * 2.4 + Fx.rand(-0.4, 0.4)
 		local foot = Fx.ground(around(center, a, r * Fx.rand(0.45, 0.98)))
 		local wait = t0 + 0.12 + i * hold / 15
@@ -235,7 +235,7 @@ cast["mage.W.B"] = function(c)
 	Blaze.arcs(a + dir * 1.6, 6, 0.25)
 	Blaze.puff(a + dir * 1.6, p, 3.6, { count = 2, spread = 0.5, life = 0.6 })
 	Blaze.lance(a + dir * 1.2, b, 5, 0.62, { draw = time })
-	-- разряды бегут рядом с лучом, на них видно ширину удара
+	-- знаки бегут рядом с лучом, на них видно ширину удара
 	local n = Fx.n(math.clamp(math.floor(d.Magnitude / 5), 2, 6))
 	for i = 1, n do
 		local s = side * (i % 2 == 0 and 1.5 or -1.5)
@@ -270,11 +270,11 @@ cast["mage.W.C"] = function(c)
 	Blaze.dust(center, 4, { count = 9 })
 	Blaze.glint(up(center, 8), p, 10, 0.2)
 	Blaze.arcs(up(center, 8), 12, 0.35, { delay = 0.2 })
-	for i = 0, 4 do -- разряды с земли поднимают её вверх
+	for i = 0, 4 do -- знаки с земли поднимают её вверх
 		Blaze.arc(up(around(center, i * 1.26, 3.6), 0.2), sun, 3.2, 0.2, 0.04 + i * 0.05)
 	end
 	Blaze.hole(sun, 10, c.dur, { alive = c.alive, main = true, open = 0.4, close = 0.2 })
-	local function pulse(left) -- с диска срываются короткие разряды
+	local function pulse(left) -- с диска срываются знаки
 		if left <= 0 or (c.alive and not c.alive()) then
 			return
 		end
@@ -335,7 +335,7 @@ cast["mage.R.A"] = function(c)
 		Blaze.glint(b, p, 5, 0.22)
 		Blaze.scar(foot, 6, p, 1.4, { delay = 0.22 })
 		Blaze.dust(foot, 1.7, { delay = 0.22, count = 5 })
-		for i = 0, 2 do -- тело складывается из разрядов снизу вверх
+		for i = 0, 2 do -- тело складывается из печатей снизу вверх
 			Blaze.arcs(up(foot, 1 + i * 1.6), 5, 0.22, { delay = 0.22 + i * 0.08 })
 			Blaze.puff(up(foot, 0.8 + i * 1.6), p, 3, { delay = 0.22 + i * 0.06, life = 0.8, rise = 1.6, alpha = 0.75 })
 		end
@@ -343,7 +343,7 @@ cast["mage.R.A"] = function(c)
 	end
 end
 
--- Копия уходит: тело рассыпается разрядами. c.center — где она стояла
+-- Копия уходит: тело гаснет в печати. c.center — где она стояла
 cast["mage.R.A.end"] = function(c)
 	local p = PAL.mage
 	Blaze.glint(up(c.center, 2.6), p, 4)
@@ -444,16 +444,16 @@ cast["mage.R.B.beam"] = function(c)
 		local a, b = c.from(), c.to()
 		return a, a:Lerp(b, math.max(0.02, Fx.out(t / 0.12)))
 	end
-	-- струя плазмы: кадры меняются на ходу, поэтому она бурлит, а вокруг бьются разряды
+	-- поток магии со знаками и рваные пряди вокруг. Кадры не меняются: мельканием он походил бы на молнию
 	for i, w in ipairs({ 4.2, 5.4 }) do
-		Fx.ray({ tex = i == 1 and { Blaze.TEX.FxMage_Beam1, Blaze.TEX.FxMage_Beam2 } or { Blaze.TEX.FxMage_Beam3, Blaze.TEX.FxMage_Beam2 }, every = 0.05 + 0.02 * i, life = c.dur, alive = c.alive, emission = 0.45, bright = 2.2, z = 0.1 * i, main = i == 1, step = function(k, t)
+		Fx.ray({ tex = { i == 1 and Blaze.TEX.FxMage_Beam1 or Blaze.TEX.FxMage_Beam3 }, life = c.dur, alive = c.alive, emission = 0.45, bright = 2.2, z = 0.1 * i, main = i == 1, step = function(k, t)
 			local a, b = reach(t)
 			return a, b, w * size * (1 + 0.1 * math.sin(t * 31 + i)), (i == 1 and 1 or 0.7) * math.min(1, (1 - k) * 9)
 		end })
 	end
 	Blaze.arc(c.from, function(t)
 		return select(2, reach(t))
-	end, 4 * size, c.dur, 0, { alive = c.alive, every = 0.06 })
+	end, 4 * size, c.dur, 0, { alive = c.alive })
 	Blaze.orb(c.from, 4.4 * size, c.dur, { alive = c.alive })
 	-- два языка пламени вьются вокруг луча и бегут вперёд
 	for i = 0, 1 do

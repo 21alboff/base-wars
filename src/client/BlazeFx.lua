@@ -382,8 +382,8 @@ function B.bolt(a, b, pal, width, life, delay)
 end
 
 ------------------------------------------------------------------
--- Тайная магия: настоящие разряды и плазма (просьба ilias 28.12.2026: «эффекты мультяшные»). Картинки — tools/effects/arcane.py.
--- Палитры с arc = true берут отсюда ожог вместо трещин, рваную волну вместо кольца и ветвистый разряд вместо ломаной
+-- Маг мистики: магические печати (выбор ilias 28.12.2026, молнии отклонены). Картинки — tools/effects/mystic.py, вид runes.
+-- Палитры с arc = true берут отсюда печать вместо трещин, волну со знаками вместо кольца и цепочку знаков вместо ломаной
 ------------------------------------------------------------------
 local ARCS = { Tex.FxMage_Arc1, Tex.FxMage_Arc2, Tex.FxMage_Arc3 }
 
@@ -392,10 +392,11 @@ local function swell(k, t)
 	return math.min(1, t / 0.05) * (1 - k ^ 2.2)
 end
 
--- Разряд от a к b: ствол с ветками, форма меняется несколько раз за жизнь. a и b — точки или функции от времени
+-- Цепочка знаков от a к b. a и b — точки или функции от времени
 function B.arc(a, b, width, life, delay, o)
 	o = o or {}
-	life = (life or 0.2) * 1.7
+	life = life or 0.2
+	life = life < 0.5 and life * 1.7 or life -- короткой вспышки мало, чтобы разглядеть знаки
 	Fx.ray({ tex = { ARCS[math.random(1, 3)] }, life = life, delay = delay, emission = 0.6, bright = o.bright or 2.2, z = o.z or 0.2, alive = o.alive, main = o.main, step = function(k, t)
 		local p = type(a) == "function" and a(t) or a
 		local q = type(b) == "function" and b(t) or b
@@ -403,7 +404,7 @@ function B.arc(a, b, width, life, delay, o)
 	end })
 end
 
--- Разряды во все стороны из точки at(t): бегут по телу или бьют из места попадания
+-- Печать раскрывается в точке at(t) лицом к камере
 function B.arcs(at, size, life, o)
 	o = o or {}
 	local turn, way = rand(0, 360), rand(0, 1) < 0.5 and -1 or 1
@@ -426,12 +427,12 @@ local function body(name, bright, fps)
 		end })
 	end
 end
--- Шар плазмы, щит и чёрная дыра: at(t) — середина, size — поперечник картинки (само тело у шара 0,6 от него, у щита 0,93)
+-- Шар магии, щит и чёрная дыра: at(t) — середина, size — поперечник картинки (само тело у шара 0,6 от него, у щита 0,93)
 B.orb = body("FxMage_Orb", 1.9, 20)
 B.shell = body("FxMage_Shell", 1.8, 14)
 B.hole = body("FxMage_Hole", 1.8, 18)
 
--- Ожог: разряд выжег в земле ветвистый узор, жар в нём дрожит и гаснет
+-- Печать на земле: знаки горят, дрожат и гаснут
 function B.burn(center, size, pal, life, o)
 	o = o or {}
 	local cf = Fx.plane(center, size * 0.4) * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, o.rot or rand(0, 6.28), 0)
@@ -445,7 +446,7 @@ function B.burn(center, size, pal, life, o)
 	end })
 end
 
--- Волна: рваный гребень плазмы бежит по земле, за ним темнота и разряды
+-- Волна: светлый гребень бежит по земле, в нём пояс знаков
 function B.front(center, r, _, o)
 	o = o or {}
 	local cf = Fx.plane(center, r) * CFrame.new(0, o.y or 0.3, 0) * CFrame.Angles(0, rand(0, 6.28), 0)
@@ -455,7 +456,7 @@ function B.front(center, r, _, o)
 	end })
 end
 
--- Граница зоны: по земле вдоль края тлеет разряд. Она показывает, где бьёт, поэтому рисуется и в лёгкой графике
+-- Граница зоны: по земле вдоль края идёт пояс знаков. Она показывает, где бьёт, поэтому рисуется и в лёгкой графике
 function B.edge(center, r, _, life, o)
 	o = o or {}
 	Fx.edge({ center = center, r = r, tex = Tex.FxMage_Edge, width = math.clamp(r * 0.42, 1.8, 3.6), life = life, delay = o.delay, alive = o.alive, main = true, bright = 2, alpha = function(k, t)
@@ -463,7 +464,7 @@ function B.edge(center, r, _, life, o)
 	end })
 end
 
--- Луч плазмы от a к b: бьёт, рвётся на жгуты и рассыпается нитями
+-- Луч магии от a к b: бьёт, рвётся на жгуты и рассыпается нитями
 function B.lance(a, b, width, life, o)
 	o = o or {}
 	local draw = o.draw or 0.1
@@ -538,12 +539,12 @@ end
 -- Лучам этого мало: пока картинки нет в кадре, движок её выгружает, и луч рисуется сплошным белым. Их держит Fx.warm.
 function B.preload()
 	local beams = { Tex.Fx_Ring, Tex.Fx_SootCrack, Tex.Fx_SootGroove }
-	for _, set in ipairs({ "Mage", "Rogue", "Necro" }) do
+	for _, set in ipairs({ "Rogue", "Necro" }) do -- у мага нет ни следа клинка, ни трещин: его картинки ниже
 		for _, name in ipairs({ "Crack", "Groove", "Slash1", "Slash2", "Slash3", "Slash4" }) do
 			table.insert(beams, Tex["Fx" .. set .. "_" .. name])
 		end
 	end
-	for _, name in ipairs({ "Arc1", "Arc2", "Arc3", "Beam1", "Beam2", "Beam3", "Burn", "Wave", "Edge" }) do
+	for _, name in ipairs({ "Groove", "Arc1", "Arc2", "Arc3", "Beam1", "Beam2", "Beam3", "Burn", "Wave", "Edge" }) do
 		table.insert(beams, Tex["FxMage_" .. name])
 	end
 	table.insert(beams, Tex.Fx_SootBurn)

@@ -1,19 +1,67 @@
 {
+ "FxMage_Arc1": {
+  "id": 81233329659444,
+  "sha": "3deb82bc644e091c"
+ },
+ "FxMage_Arc2": {
+  "id": 132504359120471,
+  "sha": "e93b9f747867767c"
+ },
+ "FxMage_Arc3": {
+  "id": 75167180468708,
+  "sha": "7d1bd9061d4d4efa"
+ },
+ "FxMage_Arcs": {
+  "id": 100767891591123,
+  "sha": "fe1322eb70f08089"
+ },
+ "FxMage_Beam1": {
+  "id": 130420348717577,
+  "sha": "1265a955a1b3fa8e"
+ },
+ "FxMage_Beam2": {
+  "id": 118487278470507,
+  "sha": "9b56b8f245a9cdc5"
+ },
+ "FxMage_Beam3": {
+  "id": 119082215156313,
+  "sha": "66ebcc6ff9f52d4a"
+ },
  "FxMage_Blast": {
-  "id": 118782755353306,
-  "sha": "151643792dc1d81f"
+  "id": 132864879311084,
+  "sha": "ef35562305a4bf9d"
+ },
+ "FxMage_Burn": {
+  "id": 71163736857265,
+  "sha": "5e3012ce5ae02cee"
  },
  "FxMage_Crack": {
   "id": 135632045740437,
   "sha": "3d4b61f9c990431f"
  },
+ "FxMage_Edge": {
+  "id": 116095146578667,
+  "sha": "8b864fc9fa384d7f"
+ },
  "FxMage_Flame": {
-  "id": 105759421734056,
-  "sha": "3fc1e08bb9cfaf51"
+  "id": 105492611323391,
+  "sha": "1f4ef40bd165d25c"
  },
  "FxMage_Groove": {
-  "id": 106331656646852,
-  "sha": "b8c33011d01d90e4"
+  "id": 103565052592581,
+  "sha": "a6181dd53bf4c150"
+ },
+ "FxMage_Hole": {
+  "id": 121769003093379,
+  "sha": "7c3cf79b5de83ee8"
+ },
+ "FxMage_Orb": {
+  "id": 77080416398177,
+  "sha": "7de858ee3e1c2751"
+ },
+ "FxMage_Shell": {
+  "id": 126681143113303,
+  "sha": "d22aa008fda478ae"
  },
  "FxMage_Slash1": {
   "id": 86922240564102,
@@ -30,6 +78,10 @@
  "FxMage_Slash4": {
   "id": 133849351824485,
   "sha": "0d0791b3ff2b744d"
+ },
+ "FxMage_Wave": {
+  "id": 94489844185813,
+  "sha": "e3a64cccc0bfa9ab"
  },
  "FxNecro_Blast": {
   "id": 129647872860117,
@@ -106,6 +158,10 @@
  "Fx_Ring": {
   "id": 100557144064249,
   "sha": "4ddeea20c34a4872"
+ },
+ "Fx_SootBurn": {
+  "id": 96368832047054,
+  "sha": "f76280af6f335112"
  },
  "Fx_SootCrack": {
   "id": 140225948537805,
