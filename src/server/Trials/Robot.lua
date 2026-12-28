@@ -111,8 +111,10 @@ local function finish(m, now, heroes, api, tools)
 		tools.clear(m)
 		local landed = false
 		for _, h in ipairs(heroes) do
-			local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-			if R.inSaw(p.X, p.Z) then
+			if tools.caught(h, function(at)
+				local p = m.strikeAt:PointToObjectSpace(at)
+				return R.inSaw(p.X, p.Z)
+			end) then
 				landed = tools.hit(m, h, spec.damage, api) or landed
 			end
 		end
@@ -123,8 +125,9 @@ local function finish(m, now, heroes, api, tools)
 		tools.clear(m)
 		local landed = {}
 		for _, h in ipairs(heroes) do
-			local d = flat(h.root.Position - m.slamAt).Magnitude
-			if d <= R.HIT_R + R.TOUCH then
+			if tools.caught(h, function(at)
+				return flat(at - m.slamAt).Magnitude <= R.HIT_R + R.TOUCH
+			end) then
 				landed[h.player] = tools.hit(m, h, spec.damage * spec.slamMult, api, m.slamAt) or nil
 			end
 		end
@@ -156,8 +159,10 @@ local function jet(m, now, heroes, api, tools)
 	local j = m.jet
 	local t = now - j.from
 	for _, h in ipairs(heroes) do
-		local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-		if not j.hit[h.player] and R.inJet(p.X, p.Z, j.seen, t) then
+		if not j.hit[h.player] and tools.caught(h, function(at)
+			local p = m.strikeAt:PointToObjectSpace(at)
+			return R.inJet(p.X, p.Z, j.seen, t)
+		end) then
 			j.hit[h.player] = true -- одна струя обжигает один раз
 			j.landed = tools.hit(m, h, m.spec.damage * m.spec.jetMult, api) or j.landed
 		end
@@ -211,8 +216,9 @@ local function pools(m, now, heroes, api, tools)
 		end
 		for _, h in ipairs(heroes) do
 			for _, at in ipairs(s.spots) do
-				local d = h.root.Position - at
-				if R.inPool(d.X, d.Z, h.root.Position.Y - 3 - m.floorY) then
+				if tools.caught(h, function(p)
+					return R.inPool(p.X - at.X, p.Z - at.Z, p.Y - 3 - m.floorY)
+				end) then
 					landed = tools.hit(m, h, m.spec.damage * m.spec.splashMult, api, at) or landed
 					break
 				end

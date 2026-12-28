@@ -870,15 +870,29 @@ local function running(hero)
 	return v ~= nil and flat(v).Magnitude > 6
 end
 
--- Где герой будет через t секунд: боссы целят с упреждением
+-- Где герой будет через t секунд: боссы целят с упреждением. Считаем от места, где он на экране игрока
+local function lag(hero)
+	local p = hero.player
+	return Rules.lag(typeof(p) == "Instance" and p:IsA("Player") and p:GetNetworkPing() or 0)
+end
 local function ahead(m, hero, t)
 	local b, h = m.root.Position, hero.root.Position
 	if not running(hero) then
 		return h
 	end
+	t += lag(hero)
 	local v = hero.root.AssemblyLinearVelocity
 	local x, z = Rules.ahead(b.X, b.Z, h.X, h.Z, v.X, v.Z, t)
 	return Vector3.new(x, h.Y, z)
+end
+
+-- Достал ли удар: inside(место) — в опасной ли зоне. Герой цел, если вышел хотя бы на экране игрока: сервер видит его позади
+local function caught(hero, inside)
+	local h = hero.root.Position
+	if not inside(h) then
+		return false
+	end
+	return not running(hero) or inside(h + flat(hero.root.AssemblyLinearVelocity) * lag(hero))
 end
 
 -- У стоящего героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный.
@@ -1174,7 +1188,9 @@ local function finishAttack(m, now, hero, heroes, api)
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(heroes) do
-			if flat(h.root.Position - strikePos).Magnitude <= spec.radius and math.abs(h.root.Position.Y - pos.Y) < 10 then
+			if math.abs(h.root.Position.Y - pos.Y) < 10 and caught(h, function(p)
+				return flat(p - strikePos).Magnitude <= spec.radius
+			end) then
 				hitHero(m, h, spec.damage, api)
 			end
 		end
@@ -1185,10 +1201,11 @@ local function finishAttack(m, now, hero, heroes, api)
 		m.sweep = false
 		local look = m.sweepLook
 		for _, h in ipairs(heroes) do
-			local d = flat(h.root.Position - strikePos)
-			local along = d:Dot(look)
-			local across = (d - look * along).Magnitude
-			if along >= -SWEEP_BACK and along <= spec.sweepRadius and across <= spec.sweepRadius then
+			if caught(h, function(p)
+				local d = flat(p - strikePos)
+				local along = d:Dot(look)
+				return along >= -SWEEP_BACK and along <= spec.sweepRadius and (d - look * along).Magnitude <= spec.sweepRadius
+			end) then
 				hitHero(m, h, spec.sweepDamage, api)
 			end
 		end
@@ -1197,7 +1214,10 @@ local function finishAttack(m, now, hero, heroes, api)
 		if spec.look == "wolf" then
 			leapt(m, now, hero)
 		end
-		if (hero.root.Position - pos).Magnitude <= spec.range + 1.5 then
+		local function bitten(p)
+			return (p - pos).Magnitude <= spec.range + 1.5
+		end
+		if spec.look == "wolf" and bitten(hero.root.Position) or spec.look ~= "wolf" and caught(hero, bitten) then
 			local leader = not spec.leader and leaderAlive(m)
 			local mult = leader and leader.spec.howlMult or 1
 			hitHero(m, hero, spec.damage * mult, api)
@@ -1255,6 +1275,7 @@ function ogreFight(m)
 		warn = function(on)
 			m.head.Color = on and Color3.fromRGB(200, 60, 50) or m.headColor
 		end,
+		caught = caught,
 		onGround = function(root)
 			return math.abs(root.Position.Y - m.root.Position.Y) < 10
 		end,
@@ -1290,7 +1311,7 @@ local function pickHero(m, heroes)
 end
 
 tools = { show = show, stun = stun, windup = windup, stopWindup = stopWindup, push = push, telegraph = telegraphPart, clear = clearTelegraph, hit = hitHero,
-	ahead = ahead }
+	ahead = ahead, caught = caught }
 
 -- Один шаг мысли существа (раз в 0.1 с). heroes: живые герои боя { player, root }.
 function Monsters.think(m, now, heroes, api)
@@ -1347,7 +1368,10 @@ function Monsters.think(m, now, heroes, api)
 		local done = math.max(m.dashDone, Combat.dashSeen(m.dashSeen, now, m.dashNow))
 		for _, h in ipairs(heroes) do
 			local d = h.root.Position - m.dashFrom
-			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
+			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) and caught(h, function(p)
+				local o = p - m.dashFrom
+				return math.abs(o.X * dir.Z - o.Z * dir.X) <= Combat.DASH_WIDTH / 2
+			end) then
 				m.dashHit[h.player] = true
 				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
 				m.gored = hitHero(m, h, spec.damage, api, h.root.Position - dir * 6) or m.gored

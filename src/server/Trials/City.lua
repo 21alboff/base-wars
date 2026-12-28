@@ -137,8 +137,9 @@ end
 local function slam(m, heroes, api, tools, at, radius, mult)
 	local landed = {}
 	for _, h in ipairs(heroes) do
-		local d = h.root.Position - at
-		if R.inCircle(d.X, d.Z, radius) then
+		if tools.caught(h, function(p)
+			return R.inCircle(p.X - at.X, p.Z - at.Z, radius)
+		end) then
 			landed[h.player] = tools.hit(m, h, m.spec.damage * mult, api, at) or nil
 		end
 	end
@@ -176,8 +177,10 @@ local function beam(m, now, heroes, api, tools)
 	local b = m.beam
 	local t = now - b.from
 	for _, h in ipairs(heroes) do
-		local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-		if not b.hit[h.player] and R.inBeam(p.X, p.Z, b.seen, t) then
+		if not b.hit[h.player] and tools.caught(h, function(at)
+			local p = m.strikeAt:PointToObjectSpace(at)
+			return R.inBeam(p.X, p.Z, b.seen, t)
+		end) then
 			b.hit[h.player] = true -- один проход жжёт один раз
 			tools.hit(m, h, m.spec.damage * m.spec.beamMult, api)
 		end
@@ -320,8 +323,9 @@ local function rockets(m, heroes, api, tools)
 	v.holder:Destroy()
 	for _, h in ipairs(heroes) do
 		for _, at in ipairs(v.spots) do
-			local d = h.root.Position - at
-			if R.inCircle(d.X, d.Z, R.ROCKET_R) then
+			if tools.caught(h, function(p)
+				return R.inCircle(p.X - at.X, p.Z - at.Z, R.ROCKET_R)
+			end) then
 				tools.hit(m, h, m.spec.damage * m.spec.rocketMult, api, at) -- из залпа попадает одна
 				break
 			end
