@@ -272,6 +272,23 @@ local function unhide()
 		end
 	end
 	hiddenParts = {}
+	if player.Character then
+		player.Character:SetAttribute("EditorHidden", nil)
+	end
+end
+
+-- Герой стоит у стола и посохом загораживал тронный зал. Оружие прячет WeaponLook по атрибуту
+local function hideHero()
+	local character = player.Character
+	for _, p in ipairs(character and character:GetDescendants() or {}) do
+		if p:IsA("BasePart") or p:IsA("Decal") then
+			hiddenParts[p] = true
+			p.LocalTransparencyModifier = 1
+		end
+	end
+	if character then
+		character:SetAttribute("EditorHidden", true)
+	end
 end
 
 -- Двор тесный: соседние дома, стены и деревья между камерой и зданием прячем, пока камера стоит здесь
@@ -363,6 +380,7 @@ local function point(jump)
 	local to, fov
 	if part == "interior" then
 		unhide()
+		hideHero()
 		to, fov = roomView(m, area.X / math.max(area.Y, 1))
 		jump = true -- сквозь стену не летаем
 	else
@@ -664,11 +682,12 @@ local function deskHandle()
 end
 local handle, stewardHandle = nil, nil
 -- Столы в зале близко, и Roblox показывал кнопку дальнего. Работает кнопка только того, к которому герой ближе
-local function pickPrompt(at)
+local DESK_BIAS = 2 -- стол управляющего посередине зала и отбирал кнопку: вне заданий стол архитектора важнее
+local function pickPrompt(at, step)
 	local mine = handle and handle:FindFirstChild("ArchitectPrompt")
 	local other = stewardHandle and stewardHandle:FindFirstChild("WorkPrompt")
 	if mine and other then
-		local near = (handle.Position - at).Magnitude < (stewardHandle.Position - at).Magnitude
+		local near = (handle.Position - at).Magnitude < (stewardHandle.Position - at).Magnitude + (step and 0 or DESK_BIAS)
 		mine.Enabled, other.Enabled = near, not near
 	end
 end
@@ -679,10 +698,10 @@ local function updateMark()
 		handle, stewardHandle = deskHandle()
 		mark:SetAttribute("Race", home)
 	end
-	if home then
-		pickPrompt(root.Position)
-	end
 	local step = home and HomeQuest.step(data, home)
+	if home then
+		pickPrompt(root.Position, step)
+	end
 	-- пока идёт квест базы, к цели ведёт его пунктир, второй указатель только мешает
 	if on or not home or step and step ~= "talk" then
 		mark.Enabled = false

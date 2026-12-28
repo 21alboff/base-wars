@@ -475,8 +475,8 @@ end)
 -- ставит им Transparency = 1, и тогда прячем и нашу модель
 local function serverShown(d)
 	local body = d.model.Parent
-	if body and body:GetAttribute("FormHidden") then
-		return false -- «Арумагус»: вместо тела сгусток энергии (FormShow)
+	if body and (body:GetAttribute("FormHidden") or body:GetAttribute("EditorHidden")) then
+		return false -- «Арумагус»: вместо тела сгусток энергии (FormShow); или комнату смотрят в редакторе обликов
 	end
 	for _, o in ipairs(d.originals) do
 		if o.Parent and o.Transparency < 0.99 then
