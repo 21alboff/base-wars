@@ -756,7 +756,7 @@ function fallen.zone(_, info)
 end
 
 BossFx.List = { moon, grave, mist, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
-BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave, paladin = fallen, fakir = fire, juggler = fire, drummer = fire } -- кому облик положен по существу, а не по номеру арки
+BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave, paladin = fallen, yeti = frost, fakir = fire, juggler = fire, drummer = fire } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
 function BossFx.of(level, look)

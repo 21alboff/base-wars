@@ -208,6 +208,8 @@ MODULES = {
     "IntroRig": "src/shared/IntroRig.lua",
     "IntroBones": "tests/preview/introbones.luau",
     "CreepLife": "src/client/CreepLife.client.lua",
+    "BossLife": "src/client/BossLife.client.lua",
+    "BossFeet": "src/client/BossFeet.lua",
     "BeastPose": "src/client/BeastPose.lua",
     "BeastClips": "src/client/BeastClips.lua",
     "GiantPose": "src/client/GiantPose.lua",
@@ -217,6 +219,7 @@ MODULES = {
     "BossClips": "src/client/BossClips.lua",
     "RobotFx": "src/client/RobotFx.lua",
     "GravediggerFx": "src/client/GravediggerFx.lua",
+    "YetiFx": "src/client/YetiFx.lua",
     "CityFx": "src/client/CityFx.lua",
     "CircusFx": "src/client/CircusFx.lua",
     "CircusShow": "src/client/CircusShow.lua",
@@ -258,6 +261,8 @@ MODULES = {
     "City": "src/server/Trials/City.lua",
     "Robot": "src/server/Trials/Robot.lua",
     "GravediggerRules": "src/shared/GravediggerRules.lua",
+    "YetiRules": "src/shared/YetiRules.lua",
+    "Yeti": "src/server/Trials/Yeti.lua",
     "Gravedigger": "src/server/Trials/Gravedigger.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
@@ -373,7 +378,7 @@ def creep_mesh(line, src):
     _, name, scale, rest = line.split("|")
     rig = Rig(os.path.join(src, name, "model.glb"))
     if name.startswith("Boss_"):  # у боссов с клипами ноль модели на полу, а не в середине туловища
-        rig.P[:, 1] -= {"Boss_Robot": 5.6, "Boss_Gravedigger": 5.5, "Boss_Fakir": 5, "Boss_Juggler": 3, "Boss_Drummer": 4}.get(name, 8)
+        rig.P[:, 1] -= {"Boss_Robot": 5.6, "Boss_Gravedigger": 5.5, "Boss_Yeti": 5.6, "Boss_Fakir": 5, "Boss_Juggler": 3, "Boss_Drummer": 4}.get(name, 8)
     rig.P = rig.P * float(scale)
     mats = {}
     for part in rest.split(";"):
