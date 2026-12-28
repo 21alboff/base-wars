@@ -84,7 +84,7 @@ TrialRules.Levels = {
 	},
 	{
 		-- решение ilias 28.12.2026: труппа вместо пары волков
-		name = "Горелый шатёр", weapon = 3, time = 70, might = 1.05, work = 1.3, seals = 20, repeatSeals = 4, boss = true,
+		name = "Горелый шатёр", weapon = 3, time = 70, might = 1, work = 1.28, seals = 20, repeatSeals = 4, boss = true,
 		pack = { { "Fakir", 0, 9 }, { "Juggler", -7, 12 }, { "Drummer", 7, 11 } },
 		skin = { class = "Archer", variant = "circus", name = "Бродячий артист" },
 		tip = "Барабан ускоряет всю труппу: бейте барабанщика первым. Бомбу можно отбить ударом, обруч перепрыгнуть.",
