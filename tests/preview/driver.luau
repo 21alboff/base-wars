@@ -6383,7 +6383,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("пошёл отсчёт", math.abs(last("State").pad.startAt - clock - Arena.COUNTDOWN) < 0.01)
 		Request:__fire(A, "cancel")
 		check("отмена", last("State").pad.startAt == nil)
+		hum.Health = hum.MaxHealth * 0.4 -- раны прошлого боя
 		go(1)
+		check("бой начинается с полным здоровьем", hum.Health == hum.MaxHealth)
 		local run = last("State").run
 		check("бой начат: босс 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
 		do -- музыка, сценка и бой каждого босса сходятся по времени: доли — в TrialBosses.Own, дорожки — в SoundBank
