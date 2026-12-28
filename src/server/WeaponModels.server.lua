@@ -108,6 +108,11 @@ local function shareProp(name)
 	end
 	if m then
 		m.Name = name
+		local count = 0
+		for _, d in ipairs(m:GetDescendants()) do
+			count += (d:IsA("MeshPart") or d:IsA("Bone")) and 1 or 0
+		end
+		m:SetAttribute("Pieces", count) -- клиент ждёт столько сеток и костей: модель приезжает по частям (UltBody)
 		m.Parent = props
 	end
 end

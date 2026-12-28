@@ -178,7 +178,7 @@ cast["mage.W.A"] = function(c)
 	local t0, hold = 0.14, 1.9
 	local eye = up(center, 5.4)
 	Blaze.glint(eye, p, 9, t0)
-	Blaze.arcs(eye, r * 1.7, 0.3, { delay = t0 })
+	Blaze.arcs(eye, r * 1.1, 0.25, { delay = t0, alpha = 0.7 }) -- печать меньше круга: под ней видны враги и красные метки опасности
 	Blaze.scar(center, r * 2.2, p, hold + 0.5, { delay = t0, cool = 0.75 })
 	Blaze.border(center, r, p, hold, { delay = t0 })
 	Blaze.dust(center, r * 0.6, { delay = t0, count = 9 })
@@ -186,7 +186,9 @@ cast["mage.W.A"] = function(c)
 	Blaze.slabs(center, r * 0.72, 9, hold - 0.2, { delay = t0 + 0.05, size = r * 0.12 })
 	Blaze.hole(function()
 		return eye
-	end, r * 1.45, hold, { delay = t0 + 0.05, main = true, open = 0.3, close = 0.22 })
+	end, function(t)
+		return r * (1.4 - 0.35 * Fx.out(math.clamp((t - 0.4) / 0.4, 0, 1)))
+	end, hold, { delay = t0 + 0.05, main = true, open = 0.3, close = 0.22 })
 	-- глыбы поднимаются и медленно сходятся по спирали, в конце падают
 	for i = 1, Fx.n(12) do
 		local a, far, high, size, spin = i * 2.4, r * Fx.rand(0.35, 0.9), Fx.rand(1.6, 5.6), Fx.rand(0.35, 1), Fx.rand(-2, 2)
@@ -216,7 +218,7 @@ cast["mage.W.A"] = function(c)
 		Blaze.light(up(center, 3), p.main, r * 3, hold)
 	end)
 	Blaze.hit(eye, p, 1.4, { delay = t0 + hold, count = 40 })
-	Blaze.arcs(eye, r * 1.6, 0.25, { delay = t0 + hold })
+	Blaze.arcs(eye, r * 1.1, 0.25, { delay = t0 + hold, alpha = 0.7 })
 	Blaze.dust(center, r * 0.5, { delay = t0 + hold + 0.1, count = 6 })
 end
 
@@ -234,11 +236,11 @@ cast["mage.W.B"] = function(c)
 	Blaze.glint(a + dir * 1.6, p, 7)
 	Blaze.arcs(a + dir * 1.6, 6, 0.25)
 	Blaze.puff(a + dir * 1.6, p, 3.6, { count = 2, spread = 0.5, life = 0.6 })
-	Blaze.lance(a + dir * 1.2, b, 5, 0.62, { draw = time })
+	Blaze.lance(a + dir * 1.2, b, 7, 0.62, { draw = time }) -- сервер бьёт полосу шириной 7 (отчёт dot 423)
 	-- знаки бегут рядом с лучом, на них видно ширину удара
 	local n = Fx.n(math.clamp(math.floor(d.Magnitude / 5), 2, 6))
 	for i = 1, n do
-		local s = side * (i % 2 == 0 and 1.5 or -1.5)
+		local s = side * (i % 2 == 0 and 2.8 or -2.8)
 		local k0, k1 = (i - 1) / n, math.min(1, (i + 0.4) / n)
 		Blaze.arc(a:Lerp(b, k0) + dir * 1.5 + s * 0.5, a:Lerp(b, k1) + s, 2.4, 0.26, k0 * time + 0.02)
 	end
@@ -249,7 +251,7 @@ cast["mage.W.B"] = function(c)
 	end
 	local ga, gb = Fx.ground(a + dir * 2), Fx.ground(b)
 	if (gb - ga).Magnitude < 60 and math.abs(ga.Y - gb.Y) < 4 then
-		Blaze.gash(ga, gb, p, 1.6, { width = 3.4 })
+		Blaze.gash(ga, gb, p, 1.6, { width = 4.6 })
 	end
 	Blaze.hit(b, p, 1.4, { delay = time, dir = dir })
 	Blaze.arcs(b, 6.5, 0.28, { delay = time })
@@ -273,7 +275,7 @@ cast["mage.W.C"] = function(c)
 	Blaze.scar(center, 11, p, 1.8)
 	Blaze.dust(center, 4, { count = 9 })
 	Blaze.glint(up(center, 8), p, 10, 0.2)
-	Blaze.arcs(up(center, 8), 12, 0.35, { delay = 0.2 })
+	Blaze.arcs(up(center, 8), 8, 0.3, { delay = 0.2, alpha = 0.7 })
 	for i = 0, 4 do -- знаки с земли поднимают её вверх
 		Blaze.arc(up(around(center, i * 1.26, 3.6), 0.2), sun, 3.2, 0.2, 0.04 + i * 0.05)
 	end

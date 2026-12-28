@@ -15,11 +15,28 @@ local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UltBody = {}
 UltBody.__index = UltBody
 
--- nil — модель ещё не приехала: зовущий обходится без неё
-function UltBody.new(name, look, folder, scale)
+-- Образец модели, приехавший целиком: сеток и костей столько, сколько сосчитал сервер (отчёт dot 424)
+local function whole(name)
 	local store = ReplicatedStorage:FindFirstChild("BossProps")
 	local proto = store and store:FindFirstChild(name)
 	if not proto or not proto:FindFirstChildWhichIsA("MeshPart", true) then
+		return nil
+	end
+	local count = 0
+	for _, d in ipairs(proto:GetDescendants()) do
+		count += (d:IsA("MeshPart") or d:IsA("Bone")) and 1 or 0
+	end
+	return count >= (proto:GetAttribute("Pieces") or 1) and proto or nil
+end
+
+function UltBody.ready(name)
+	return whole(name) ~= nil
+end
+
+-- nil — модель ещё не приехала: зовущий обходится без неё
+function UltBody.new(name, look, folder, scale)
+	local proto = whole(name)
+	if not proto then
 		return nil
 	end
 	local model = proto:Clone()
@@ -64,14 +81,14 @@ end
 ------------------------------------------------------------------
 -- Краска заранее. Сетка приезжает раньше картинки, и первые секунды тело стояло белым (Studio, 28.12.2026). Поэтому, пока
 -- в бою есть герой этого класса, просим картинки скачать, а потом время от времени показываем у нижнего края экрана крошечную
--- почти прозрачную копию: картинку, которой давно не было в кадре, движок выгружает.
+-- почти прозрачную копию: картинку, которой давно не было в кадре, движок выгружает. В лобби копии нет, после боя её убираем.
 ------------------------------------------------------------------
 local TINY, AHEAD = 0.01, 5 -- размер копии и расстояние от камеры
 local SHOWN, EVERY = 3, 40 -- секунд в кадре и через сколько снова
 
 local function wanted(class)
 	for _, p in ipairs(Players:GetPlayers()) do
-		if p:GetAttribute("HeroClass") == class then
+		if p:GetAttribute("HeroClass") == class and (p:GetAttribute("MatchSide") or p:GetAttribute("InTrials")) then
 			return true
 		end
 	end
@@ -82,9 +99,13 @@ function UltBody.keepWarm(name, class, folder)
 	task.spawn(function()
 		local copy = nil
 		while true do
-			local store = ReplicatedStorage:FindFirstChild("BossProps")
-			local proto = store and store:FindFirstChild(name)
-			if not wanted(class) or not proto or not proto:FindFirstChildWhichIsA("MeshPart", true) then
+			local need = wanted(class)
+			local proto = need and whole(name)
+			if not proto then
+				if copy and not need then
+					copy:Destroy()
+					copy = nil
+				end
 				task.wait(2)
 				continue
 			end

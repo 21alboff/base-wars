@@ -56,7 +56,7 @@ folder.Parent = workspace
 UltBody.keepWarm("Ult_Arumagus", "mage", folder)
 
 local drain, stepBody -- ниже
-local function begin(player)
+local function begin(player, again)
 	stop(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -69,6 +69,7 @@ local function begin(player)
 	end
 	local s = { character = character, root = root, hum = hum, start = os.clock(), zoom = player == mine and mine.CameraMinZoomDistance or nil }
 	s.late = time < FORM.duration - 1
+	s.tryAt = again and math.huge or s.start + 1 -- второй раз заново не начинаем
 	s.body = UltBody.new("Ult_Arumagus", "arumagus", folder, SCALE)
 	if s.body and player == mine then
 		mine.CameraMinZoomDistance = math.min(ZOOM, mine.CameraMaxZoomDistance)
@@ -181,6 +182,12 @@ RunService:BindToRenderStep("FormShow", Enum.RenderPriority.Last.Value - 1, func
 		end
 		if s.body then
 			stepBody(player, s, now, dt)
+		elseif now >= s.tryAt then -- тело приехало посреди облика: показываем облик заново, уже с ним (отчёт dot 424)
+			s.tryAt = now + 1
+			if UltBody.ready("Ult_Arumagus") then
+				begin(player, true)
+				continue
+			end
 		end
 		local on = beamOn(player)
 		if on and not s.beam then
