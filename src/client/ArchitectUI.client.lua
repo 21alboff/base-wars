@@ -245,6 +245,7 @@ local function refresh()
 		local p = plain.frame.Position.X.Offset
 		buySeals.Size = robux and UDim2.new(0.5, -p - 3, 0, buySeals.Size.Y.Offset) or UDim2.new(1, -2 * p, 0, buySeals.Size.Y.Offset)
 		buyRobux.Text = "R$ " .. s.robux
+		Glass.button(buyRobux, ProfileClient.test and "off" or "on")
 	end
 	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
 	loading = pick and LookDraw.now(h.model, part) == nil
@@ -528,6 +529,10 @@ end
 local function blocked(model, from, to)
 	for _, h in ipairs(houses) do
 		local frame, size = h.model:GetAttribute("LookFrame"), h.model:GetAttribute("LookSize")
+		local other = LookDraw.now(h.model, "facade") and Looks.Extra["facade_" .. h.model:GetAttribute("Look")]
+		if other then -- второй дом бывает больше обычного
+			size = size:Max(Vector3.new(other.size[1], other.size[2], other.size[3]))
+		end
 		if crosses({ CFrame = frame * CFrame.new(0, size.Y / 2, 0), Size = size }, from, to) then
 			return true
 		end
@@ -802,7 +807,10 @@ buySeals.Activated:Connect(function()
 end)
 buyRobux.Activated:Connect(function()
 	local product = on and Products[lookId()] or 0
-	if on and product == 0 then -- товар в кабинете Roblox создаёт владелец при публикации
+	if on and ProfileClient.test then -- Roblox списал бы настоящие Robux, а покупка ушла бы в настоящий профиль (отчёт dot 441)
+		message = "Тестовый режим: без Robux."
+		refresh()
+	elseif on and product == 0 then -- товар в кабинете Roblox создаёт владелец при публикации
 		message = "Откроется с выходом игры."
 		refresh()
 	elseif product ~= 0 then
