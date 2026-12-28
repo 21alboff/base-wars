@@ -335,8 +335,8 @@ cast["mage.R.A"] = function(c)
 		Blaze.glint(b, p, 5, 0.22)
 		Blaze.scar(foot, 6, p, 1.4, { delay = 0.22 })
 		Blaze.dust(foot, 1.7, { delay = 0.22, count = 5 })
-		for i = 0, 2 do -- тело складывается из печатей снизу вверх
-			Blaze.arcs(up(foot, 1 + i * 1.6), 5, 0.22, { delay = 0.22 + i * 0.08 })
+		Blaze.arcs(up(foot, 2.6), 6.5, 0.3, { delay = 0.22 }) -- печать раскрывается, из неё выходит копия
+		for i = 0, 2 do
 			Blaze.puff(up(foot, 0.8 + i * 1.6), p, 3, { delay = 0.22 + i * 0.06, life = 0.8, rise = 1.6, alpha = 0.75 })
 		end
 		Blaze.sparks(up(foot, 2.5), p, 14, 13, nil, 0.3)
