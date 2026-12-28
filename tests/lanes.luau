@@ -79,7 +79,20 @@ do
 	tower.hp, a.x, a.z = 0, tower.x + 12, tower.z
 	Sim.pushUnit(m, a, -1, 0, 12)
 	check(inTower(), "упавшая башня толчку не мешает")
-	tower.hp, a.x, a.z = tower.maxHp, ax, az
+	tower.hp = tower.maxHp
+
+	-- Толкучка своих у башни: скользит вдоль края, внутрь не заходит, но и не прилипает (отчёт dot 404)
+	local edge = tower.x + tower.hx + a.hx
+	a.x, a.z = edge - 2, tower.z + 1.5
+	Sim.keepOut(m, a, edge, tower.z + 1)
+	check(not inTower() and a.z == tower.z + 1.5, "толкучка вдавила бойца в башню")
+	a.x, a.z = edge - 1.5, tower.z
+	Sim.keepOut(m, a, edge - 1, tower.z)
+	check(a.x == edge - 1, "стоявший внутри края ушёл глубже")
+	a.x, a.z = edge - 0.5, tower.z
+	Sim.keepOut(m, a, edge - 1, tower.z)
+	check(a.x == edge - 0.5, "из башни толкучка выпускает")
+	a.x, a.z = ax, az
 
 	-- Пушка: бьёт по самой плотной группе, урон по кругу
 	local c = group[1]
