@@ -1680,12 +1680,8 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	stepCrowd(dt)
 	local camera = workspace.CurrentCamera
 	local free = not show and camera and camera.CameraType == Enum.CameraType.Custom
-	local rule = run and not run.intro and Rules.Levels[run.level]
-	for _, p in ipairs(rule and run.group or {}) do
-		if p.id == player.UserId and not p.alive then
-			rule = nil -- погиб, а товарищи ещё бьются: камера возвращается к обычной
-		end
-	end
+	-- погиб, а товарищи ещё бьются: ArenaFight пуст (stepDark), и камера возвращается к обычной
+	local rule = run and not run.intro and player:GetAttribute("ArenaFight") and Rules.Levels[run.level]
 	BossView.step(rule and Rules.Monsters[rule.pack[1][1]].look, rule and monsters() or {}, free and camera or nil, dt)
 	WallView.step(free and arena() or nil, camera)
 	stepSleepers(dt)
