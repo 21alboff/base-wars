@@ -450,7 +450,7 @@ do
 				local far = 0
 				for a = 0, 350, 10 do
 					local x, z = t.x + 10 * math.cos(math.rad(a)), t.z + 10 * math.sin(math.rad(a))
-					local up = base + t.size[2] / 2 - Geo.walkHeight(x, z) - HERO
+					local up = base + LD.fortify.height - Geo.walkHeight(x, z) - HERO
 					far = math.max(far, math.sqrt(100 + up * up))
 				end
 				worst[side] = math.max(worst[side], far)

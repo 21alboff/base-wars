@@ -98,7 +98,7 @@ end
 local shopTitle = text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
 Theme.picture(window, "TitleIcon", "goblin", 46, UDim2.fromOffset(PAD - 2, 9))
 local sealIcon = Theme.picture(window, "SealIcon", "seal", 22, UDim2.fromOffset(PAD + 52, 34))
-local balanceText = text(window, { Name = "Balance", Size = UDim2.fromOffset(200, 22), Position = UDim2.fromOffset(PAD + 78, 34), TextSize = 16 })
+local balanceText = text(window, { Name = "Balance", Size = UDim2.fromOffset(136, 22), Position = UDim2.fromOffset(PAD + 78, 34), TextSize = 16 })
 -- ответ сервера, подсказка или полное описание товара, по карточке которого нажали
 local subtitle = text(window, { Name = "Note", Size = UDim2.fromOffset(W - 2 * PAD - 48 - 10 - 218, 48), Position = UDim2.fromOffset(PAD + 218, 6),
 	Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = MUTED })
@@ -471,7 +471,7 @@ refresh = function()
 	local now = math.floor(workspace:GetServerTimeNow())
 	local seals = profile.currencies.seals
 	subtitle.Text = note or ""
-	balanceText.Text = seals .. (ProfileClient.test and " · тестовый режим" or "")
+	balanceText.Text = seals .. (ProfileClient.test and " · тест" or "")
 	local dealSection = nil
 	for _, it in ipairs(Economy.Items) do
 		local row = rows[it.id]
