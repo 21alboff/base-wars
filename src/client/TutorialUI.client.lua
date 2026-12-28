@@ -1210,6 +1210,8 @@ local function checkCamps(root)
 		return
 	end
 	-- лагеря стоят ближе двух таких расстояний: говорим про ближайший живой, остальные ждут своей очереди (отчёт dot 367)
+	-- пока урок ведёт к первым зверям, про чужой лагерь говорим, только если герой уже в нём: в бою его относит (Studio, 2009a932)
+	local own = current == "fight" and easyCamp() or nil
 	local best, near = nil, CAMP_HINT_RADIUS
 	for _, m in ipairs(folder:GetChildren()) do
 		local kind = m.Name == "CampMarker" and m:GetAttribute("CampKind")
@@ -1217,7 +1219,8 @@ local function checkCamps(root)
 		if kind and (not bill or bill.Enabled) then -- лагерь не зачищен: метка видна
 			local d = m.Position - root.Position
 			local far = Vector3.new(d.X, 0, d.Z).Magnitude
-			if far < near then
+			local level = m:GetAttribute("CampLevel")
+			if far < near and (own == nil or level == own or far < REACH_CAMP) then
 				best, near = kind, far
 			end
 		end

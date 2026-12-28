@@ -11590,6 +11590,13 @@ if SCENARIO == "ui" then
 				golem.Position = Vector3.new(cx + 40, 3, cz)
 				golem:SetAttribute("CampKind", "golem")
 				golem.Parent = folder
+				marker.Position = Vector3.new(cx - 40, 3, cz) -- героя отнесло от волков, до голема 35 стадов
+				hrp.Position = Vector3.new(cx + 5, 3, cz)
+				pass(2)
+				if text.Text == T.CAMP_HINTS.golem then
+					bad("урок, шаг fight: подсказка голема, хотя герой не у него")
+				end
+				marker.Position = Vector3.new(cx, 3, cz)
 				hrp.Position = Vector3.new(cx + 40, 3, cz)
 				pass(3) -- в подсказке голема две фразы: за три секунды не прочесть
 				if text.Text ~= T.CAMP_HINTS.golem then
