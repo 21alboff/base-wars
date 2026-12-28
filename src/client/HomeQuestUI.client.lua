@@ -191,7 +191,7 @@ local function talkPage()
 	if not data then
 		return { "Гоблин-управляющий", "Секунду, ищу ваши бумаги. Прогресс ещё загружается.", { "Подождать", close } }
 	elseif goal and goal.full then
-		return { "Гоблин-управляющий", string.format("%s: склад полон, доход больше не копится. Соберите %d монет.", ISLANDS[call] or Races.get(call).name, goal.stored),
+		return { "Гоблин-управляющий", string.format("%s: склад полон, доход больше не копится. Соберите монеты: %d.", ISLANDS[call] or Races.get(call).name, goal.stored),
 			{ "Отплыть к замку", sail }, { "Позже", close } }
 	elseif not race then
 		return { "Гоблин-управляющий", "Замок работает, лесопилка и каменоломня копят монеты. Заходите почаще и собирайте доход.\n\n"
@@ -292,7 +292,7 @@ local function plotPage()
 	table.insert(lines, string.format("Цена: %d монет, в казне замка %d", offer.price, coins))
 	local text = table.concat(lines, "\n")
 	if coins < offer.price then
-		return { plot.name, text, { "Не хватает " .. offer.price - coins .. " монет", close } }
+		return { plot.name, text, { "Не хватает монет: " .. offer.price - coins, close } }
 	end
 	return { plot.name, text, { "Построить за " .. offer.price, function()
 		send("buildPlot", plotId)
@@ -335,7 +335,7 @@ local function deskPage()
 	local now = math.floor(workspace:GetServerTimeNow())
 	local c = Economy.castle(data, race, now)
 	local offer = Economy.exchangeOffer(data, now, race)
-	return { "Стол управляющего", string.format("В казне замка: %d монет\nНакоплено в зданиях: %d из %d\nДоход: %d в час\n\n", c.coins, c.stored, c.cap, c.rate)
+	return { "Стол управляющего", string.format("Монет в казне замка: %d\nНакоплено в зданиях: %d из %d\nДоход: %d в час\n\n", c.coins, c.stored, c.cap, c.rate)
 		.. (offer.locked and Economy.EXCHANGE_LOCKED .. "."
 			or string.format("%d монет меняются на 1 печать. Сегодня можно получить ещё %d.", Economy.COINS_PER_SEAL, offer.left)),
 		{ "Собрать: " .. c.stored, function()
@@ -559,7 +559,7 @@ end
 
 local function goalText(g)
 	if g.full then
-		return string.format("Склад полон: соберите %d монет", g.stored)
+		return string.format("Склад полон, соберите монеты: %d", g.stored)
 	elseif g.kind == "collect" then
 		return string.format("%s: %d из %d монет. Соберите доход +%d", g.plot.name, g.coins, g.price, g.stored)
 	elseif g.kind == "build" then
@@ -601,7 +601,7 @@ local function lobbyGoal(data)
 	local collect = g.full or g.kind == "collect"
 	local t = { key = race .. (collect and " collect" or " build"), title = collect and "Замок: соберите доход" or "Замок: можно строить", done = g.plot and math.min(1, g.coins / g.price) or 1 }
 	if g.full then
-		t.text = string.format("%s: склад полон, %d монет", ISLANDS[race] or Races.get(race).name, g.stored)
+		t.text = string.format("%s: склад полон, монет: %d", ISLANDS[race] or Races.get(race).name, g.stored)
 	elseif g.kind == "collect" then -- карточка в лобби уже, чем в замке, а «соберите доход» сказано в заголовке
 		t.text = string.format("%s: %d из %d монет, доход +%d", g.plot.name, g.coins, g.price, g.stored)
 	else
