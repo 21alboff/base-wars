@@ -975,6 +975,16 @@ do
 			else
 				local kept = next(move == "bomb" and st.kit.flying or st.kit.rolling)
 				check(kept, "не рисуется: " .. move)
+				if move == "bomb" then
+					local f = st.kit.flying[kept]
+					run(style.idle, 0, 0.3)
+					check(f.hint.Enabled, "над бомбой нет подсказки")
+					thing:SetAttribute("Home", Vector3.new(0, 1, -12))
+					thing:SetAttribute("BackTo", Vector3.new(0, 3, 0))
+					thing:SetAttribute("BackAt", __NOW)
+					run(style.idle, 0, 0.1)
+					check(not f.hint.Enabled, "подсказка висит над отбитой бомбой")
+				end
 				thing.Parent = nil
 				run(style.idle, 0, 0.1)
 				check(not next(move == "bomb" and st.kit.flying or st.kit.rolling), "осталась после боя: " .. move)

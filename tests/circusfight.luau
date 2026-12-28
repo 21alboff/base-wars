@@ -95,6 +95,10 @@ local function fight(seconds, how)
 		return h.root.Position + h.root.AssemblyLinearVelocity * t
 	end
 	local api = { broadcast = function() end }
+	function api.credit(who, dealt)
+		check(who == "Аня" and dealt > 0, "урон бомбы не тому")
+		log.credit = (log.credit or 0) + dealt
+	end
 	function api.own(model, m, hit)
 		table.insert(own, { model = model, hit = hit })
 	end
@@ -180,7 +184,7 @@ check((hops.moves.hoop or 0) >= 3, "мало обручей: " .. (hops.moves.ho
 local back = 0
 local bat = fight(60, function(w, _)
 	for _, b in ipairs(w.bombs) do
-		if b.model.Parent and b.hit() == 0 then
+		if b.model.Parent and b.hit("Аня") == 0 then
 			back += 1
 		end
 	end
@@ -191,6 +195,11 @@ for _, h in ipairs(bat.hits) do
 end
 print(string.format("отбил бомб: %d, оглушил: %d", back, bat.stuns))
 check(back >= 3 and bat.stuns >= back - 1 and hurt == 0, "бомбу не отбить")
+check((bat.credit or 0) > 0, "урон отбитой бомбы не засчитан")
+
+-- Струя не горит, пока обруч катится мимо героя
+check(R.clash("stream", 10, "hoop", 11) and R.clash("hoop", 11, "stream", 10) and not R.clash("stream", 10, "hoop", 12), "струя и обруч вместе")
+check(R.clash("ring", 10, "bomb", 10.5) and not R.clash("ring", 10, "hoop", 11), "промежуток между номерами")
 
 -- 4. Без барабанщика факир бьёт реже; без обоих — последний номер, почти без пауз
 local function pace(l, from)

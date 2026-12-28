@@ -42,6 +42,18 @@ C.BEAT_FOR, C.BEAT_STILL = 7.5, 1.2 -- столько бьёт до обруча
 C.BEAT_NEAR = 30
 C.GAP = 0.9 -- два номера труппы не приходятся на один миг: между ударами не меньше стольких секунд
 
+C.HOOP_PASS = 0.4 -- столько после встречи с героем обруч ещё мешает
+-- Мешают ли друг другу два номера: удар в t1 приёмом move1 и в t2 приёмом move2. Кроме общего промежутка струя не горит,
+-- пока обруч катится мимо героя: у стены от обоих сразу некуда деться (отчёт dot 435)
+function C.clash(move1, t1, move2, t2)
+	if math.abs(t1 - t2) < C.GAP then
+		return true
+	elseif move1 == "hoop" and move2 == "stream" then
+		move1, t1, move2, t2 = move2, t2, move1, t1
+	end
+	return move1 == "stream" and move2 == "hoop" and t2 > t1 - C.GAP - C.HOOP_PASS and t2 < t1 + C.STREAM_TIME + C.HOOP_PASS
+end
+
 C.FINALE_REST, C.FINALE_FAST = 0.22, 0.76 -- последний номер: доля отдыха и длины замаха
 C.FINALE_TIME = 2 -- втягивает огонь
 C.FINALE_LOCK = 0.8 -- не короче
@@ -75,7 +87,7 @@ function C.inCircle(dx, dz, r)
 	return dx * dx + dz * dz <= r * r
 end
 
--- Горящий круг: сквозь стену огня не пройти и внутри не устоять, но над песком перепрыгнуть край можно
+-- Горящий круг: огонь выше прыжка, ни внутри, ни сквозь край не устоять — только выбежать до вспышки
 function C.inRing(dx, dz)
 	return C.inCircle(dx, dz, C.RING_R)
 end
