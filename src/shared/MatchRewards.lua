@@ -338,6 +338,8 @@ local function plural(n, one, few, many)
 	return d == 1 and h ~= 11 and one or d >= 2 and d <= 4 and (h < 12 or h > 14) and few or many
 end
 
+MatchRewards.plural = plural
+
 -- То же словами, для надписи при входе. Первой строкой — ближайшая награда за печати (отчёт dot 348). Дни и недели считаются по UTC, поэтому «сегодня» и «завтра» примерные.
 function MatchRewards.goalText(data, now)
 	local g = MatchRewards.goals(data, now)

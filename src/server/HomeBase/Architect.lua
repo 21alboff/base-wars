@@ -37,6 +37,14 @@ function Architect.build(b, api)
 	for _, d in ipairs(b.model:GetDescendants()) do
 		if d:IsA("Model") and type(d:GetAttribute("Look")) == "string" then
 			table.insert(b.houses, d)
+			-- сколько деталей в доме и в комнате: карточка редактора ждёт, пока они доедут все (LookDraw.sample)
+			for _, name in ipairs({ "HD", "Interior" }) do
+				local m, n = d:FindFirstChild(name), 0
+				for _, p in ipairs(m and m:GetDescendants() or {}) do
+					n += p:IsA("BasePart") and 1 or 0
+				end
+				d:SetAttribute(name .. "Parts", n)
+			end
 		elseif d.Name == "ArchitectDesk" then
 			desk = d
 		end
