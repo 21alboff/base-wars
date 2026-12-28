@@ -18,7 +18,7 @@ local Show = {}
 -- tex — набор картинок «Могильного пламени» (BlazeFx), arc — плазма и разряды тайной магии (там же), hot — цвет искр и ядра; dark у Лиходея значит чёрный дым.
 -- astral — прежняя палитра мага, на ней облик Арумагуса («Галактика»)
 local PAL = {
-	mage = { tex = "Mage", arc = true, hot = rgb(200, 238, 255), core = rgb(246, 253, 255), main = rgb(46, 140, 255), edge = rgb(159, 228, 255), accent = rgb(120, 210, 255) },
+	mage = { tex = "Mage", arc = true, hot = rgb(238, 205, 255), core = rgb(255, 246, 255), main = rgb(168, 52, 245), edge = rgb(230, 166, 255), accent = rgb(205, 120, 255) },
 	rogue = { tex = "Rogue", hot = rgb(232, 196, 255), core = rgb(255, 244, 255), main = rgb(155, 52, 255), edge = rgb(220, 160, 255), accent = rgb(196, 110, 255), dark = rgb(20, 12, 28) },
 	necro = { tex = "Necro", hot = rgb(205, 255, 222), core = rgb(242, 255, 244), main = rgb(24, 224, 122), edge = rgb(157, 255, 192), accent = rgb(120, 255, 170) },
 	astral = { tex = "Mage", arc = true, hot = rgb(205, 250, 255), core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
@@ -1147,16 +1147,12 @@ strike.necro = {
 	end,
 }
 
--- Маг не рубит, а стреляет: взмах посоха — короткий отблеск, главное здесь заряд и полёт (staffCharge, staffShot)
+-- Маг не рубит, а стреляет: за посохом нет следа взмаха (дугу ilias отклонил 28.12.2026). Заряд на навершии
+-- и выстрел рисуют staffCharge и staffShot, а третий, сильный удар ещё гонит волну по земле.
 strike.mage = {
-	function(cf, p) -- выпад посохом
-		Blaze.glint(cf * Vector3.new(0, 0.8, -3.6), p, 3.2)
-	end,
-	function(cf, p) -- взмах слева направо
-		Blaze.slash(cf, 5, 75, -70, p, { y = 0.8, tilt = 16, life = 0.3, width = 0.6, smoke = 3 })
-	end,
-	function(cf, p) -- посох колесом перед собой и залп
-		Blaze.slash(cf, 5.4, 110, -40, p, { y = 1, tilt = 80, life = 0.34, width = 0.7, smoke = 4 })
+	function() end,
+	function() end,
+	function(cf, p)
 		Blaze.wave(Fx.ground(cf.Position), 3.6, p, { life = 0.35, alpha = 0.7 })
 	end,
 }

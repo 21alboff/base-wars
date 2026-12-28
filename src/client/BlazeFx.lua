@@ -387,28 +387,31 @@ end
 ------------------------------------------------------------------
 local ARCS = { Tex.FxMage_Arc1, Tex.FxMage_Arc2, Tex.FxMage_Arc3 }
 
--- Мерцание разряда: вспыхивает, гаснет, вспыхивает слабее
-local function flicker(k, t)
-	return (1 - k ^ 3) * (0.72 + 0.28 * math.sin(t * 95)) * (k > 0.45 and k < 0.6 and 0.35 or 1)
+-- Струя магии проступает и тает плавно: мерцание делало из неё молнию, а маг у нас мистик (ilias 28.12.2026)
+local function swell(k, t)
+	return math.min(1, t / 0.05) * (1 - k ^ 2.2)
 end
 
 -- Разряд от a к b: ствол с ветками, форма меняется несколько раз за жизнь. a и b — точки или функции от времени
 function B.arc(a, b, width, life, delay, o)
 	o = o or {}
-	Fx.ray({ tex = ARCS, life = life or 0.2, delay = delay, every = o.every or 0.05, emission = 0.75, bright = o.bright or 2.2, z = o.z or 0.2, alive = o.alive, main = o.main, step = function(k, t)
+	life = (life or 0.2) * 1.7
+	Fx.ray({ tex = { ARCS[math.random(1, 3)] }, life = life, delay = delay, emission = 0.6, bright = o.bright or 2.2, z = o.z or 0.2, alive = o.alive, main = o.main, step = function(k, t)
 		local p = type(a) == "function" and a(t) or a
 		local q = type(b) == "function" and b(t) or b
-		return p, q, math.min(width, (q - p).Magnitude * 0.6), flicker(k, t)
+		return p, q, math.min(width, (q - p).Magnitude * 0.6) * (1 + 0.25 * k), swell(k, t)
 	end })
 end
 
 -- Разряды во все стороны из точки at(t): бегут по телу или бьют из места попадания
 function B.arcs(at, size, life, o)
 	o = o or {}
-	local turn = rand(0, 360)
-	Fx.card({ tex = Tex.FxMage_Arcs, grid = 2, fps = o.fps or 18, frame = math.floor(rand(0, 3.99)), life = life, delay = o.delay, bright = 2, z = o.z or 0.6, alive = o.alive, step = function(k, t)
+	local turn, way = rand(0, 360), rand(0, 1) < 0.5 and -1 or 1
+	life *= 1.8
+	-- кадр один на всю жизнь: вихрь раскрывается и медленно поворачивается, а не скачет
+	Fx.card({ tex = Tex.FxMage_Arcs, grid = 2, fps = 0, frame = math.floor(rand(0, 3.99)), life = life, delay = o.delay, bright = 2, z = o.z or 0.6, alive = o.alive, step = function(k, t)
 		local p = type(at) == "function" and at(t) or at
-		return p, size * (0.75 + 0.25 * Fx.out(t / 0.08)), flicker(k, t) * (o.alpha or 1), turn + math.floor(t * 9) * 77
+		return p, size * (0.45 + 0.55 * Fx.out(t / 0.22) + 0.12 * k), swell(k, t) * (o.alpha or 1), turn + way * 70 * Fx.out(k)
 	end })
 end
 
