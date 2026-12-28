@@ -172,7 +172,7 @@ local function guardian(k, x, z, s)
 	Kit.noShadow(b.ball(0.7, 0.5, 0.7, -1.3, C.gold, Mat.Metal)) -- шар под лапой
 end
 
-function S.gateDecor(k, gateW, height, gh, side, rng)
+function S.gateDecor(k, gateW, height, gh, side, rng, towers)
 	-- арка-пайфан: красная балка, черепичная кровля и золотая доска с надписью
 	local y = gh + (height + 3 - gh) * 0.55
 	k.box(gateW + 3, 1.2, 1.2, 0, y - 0.6, -4.0, LACQUER, Mat.Wood)
@@ -182,7 +182,8 @@ function S.gateDecor(k, gateW, height, gh, side, rng)
 	for _, e in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(0.9, gh, 0.9, e * (gateW / 2 + 0.4), gh / 2, -4.0, LACQUER, Mat.Wood))
 		lantern(k, e * (gateW / 2 - 1.2), y - 2.4, -4.4, 1.1, e == 1)
-		guardian(k, e * (gateW / 2 + 7.4), -7.8, 1.0) -- сбоку от жаровни, иначе лев её закрывает
+		-- лев сбоку от жаровни, иначе закрывает её; в матче перед привратной башней: ближе к стене он внутри неё
+		guardian(k, e * (gateW / 2 + (towers and 5.5 or 7.4)), towers and -13.2 or -7.8, 1.0)
 	end
 end
 
