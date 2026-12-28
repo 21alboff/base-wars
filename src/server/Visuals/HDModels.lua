@@ -276,6 +276,9 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 			KeepWalls.add(model, string.match(template.Name, "^(%a+)_Citadel"), origin * CFrame.new((lo.X + hi.X) / 2, 0, (lo.Z + hi.Z) / 2))
 		else
 			Solids.add(model, template.Name, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi.Y - lo.Y)
+			if opts and opts.look then
+				HDModels.ownShell(model) -- казарма: под вторым фасадом её прежние скаты и стены не остаются
+			end
 		end
 	else
 		-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)

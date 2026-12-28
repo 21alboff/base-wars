@@ -19,6 +19,7 @@ local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local Client = script.Parent
 local Glass = require(Client:WaitForChild("Glass"))
+local MatchRewards = require(Shared:WaitForChild("MatchRewards"))
 local ItemStage = require(Client:WaitForChild("ItemStage"))
 local LookDraw = require(Client:WaitForChild("LookDraw"))
 local ProfileClient = require(Client:WaitForChild("ProfileClient"))
@@ -192,6 +193,15 @@ local function stageOf(c, model, look)
 	end)
 end
 
+local BOUGHT, DONE = "Куплено, уже стоит", "Готово"
+local LOADING = { [BOUGHT] = "Куплено. Облик загружается…", [DONE] = "Облик загружается…" } -- модель ещё едет, а на экране прежний дом
+-- Сколько печатей не хватает и сколько это матчей, если все проиграть: обещать меньше нельзя
+local function lackText(lack)
+	local matches = math.ceil(lack / MatchRewards.SEALS.lose)
+	return string.format("Ещё %d %s, до %d %s", lack, MatchRewards.plural(lack, "печать", "печати", "печатей"),
+		matches, matches % 10 == 1 and matches % 100 ~= 11 and "матча" or "матчей")
+end
+
 local function refresh()
 	if not on then
 		return
@@ -236,8 +246,8 @@ local function refresh()
 	end
 	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
 	loading = pick and LookDraw.now(h.model, part) == nil
-	note.Text = message or (loading and "Облик загружается…") or (more == nil and "Другой облик появится позже")
-		or (canBuy and data.currencies.seals < s.price and "Не хватает печатей: " .. (s.price - data.currencies.seals))
+	note.Text = loading and (message == nil and "Облик загружается…" or LOADING[message]) or message or (more == nil and "Другой облик появится позже")
+		or (canBuy and data.currencies.seals < s.price and lackText(s.price - data.currencies.seals))
 		or (part == "interior" and "Осмотреться: ведите по экрану") or ""
 	switch.Visible = part == "interior" or h.model:GetAttribute("InteriorFrame") ~= nil
 	switch.Text = part == "interior" and "‹ Вернуться к фасаду" or "Посмотреть внутри"
@@ -704,7 +714,7 @@ put.Activated:Connect(function()
 	local id = lookId()
 	want[id] = { tried, os.clock() + 4 } -- сразу показываем новым; не подтвердит сервер — вернётся само
 	HomeEvent:FireServer("setLook", { id, tried })
-	tried, message = nil, "Готово"
+	tried, message = nil, DONE
 	refresh()
 	task.delay(4.1, refresh)
 end)
@@ -749,7 +759,7 @@ ShopEvent.OnClientEvent:Connect(function(out)
 		id, pending, asking = asking, nil, nil
 	end
 	if on and id then
-		message = out.ok and "Куплено, уже стоит" or tostring(out.text)
+		message = out.ok and BOUGHT or tostring(out.text)
 		tried = nil
 		if out.ok then
 			want[id] = { true, os.clock() + 4 } -- копия профиля может прийти позже ответа

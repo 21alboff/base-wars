@@ -457,17 +457,51 @@ local function ready(part, look, house)
 	return pictures[key] == true or os.clock() - pictures[key] > PATIENCE
 end
 
+-- Сделать деталь твёрдой, но не прямо в герое: он стоял под навесом, а стена вернулась в него (отчёт dot 429)
+local Players = game:GetService("Players")
+local function heroIn(p)
+	local character = Players.LocalPlayer and Players.LocalPlayer.Character
+	local root = character and character.PrimaryPart
+	if not root then
+		return false
+	end
+	local at, h = p.CFrame:PointToObjectSpace(root.Position), p.Size / 2
+	return math.abs(at.X) < h.X + 1 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1
+end
+local waiting = setmetatable({}, { __mode = "k" }) -- деталь -> ждёт, пока герой отойдёт
+local function harden(p)
+	if not heroIn(p) then
+		p.CanCollide = true
+		return
+	end
+	local mark = {}
+	waiting[p], p.CanCollide = mark, false
+	task.spawn(function()
+		repeat
+			task.wait(0.2)
+			if waiting[p] ~= mark or not p:IsDescendantOf(workspace) then
+				return -- деталь снова спрятали или дома уже нет
+			end
+		until not heroIn(p)
+		waiting[p], p.CanCollide = nil, true
+	end)
+end
+
 -- Спрятать деталь и вернуть, как было
 local function hide(p, undo)
 	if p:IsA("BasePart") then
-		local t, c = p.Transparency, p.CanCollide
+		local t, c = p.Transparency, p.CanCollide or waiting[p] ~= nil
+		waiting[p] = nil
 		if p:GetAttribute("LookWas") == nil then
 			p:SetAttribute("LookWas", t) -- копии для карточки редактора (LookDraw.sample)
 		end
 		p.Transparency, p.CanCollide = 1, false
 		table.insert(undo, function()
 			if p.Parent then
-				p.Transparency, p.CanCollide = t, c
+				p.Transparency = t
+				if c then
+					harden(p)
+				end
 				p:SetAttribute("LookWas", nil)
 			end
 		end)
@@ -637,6 +671,12 @@ local function draw(house, part, look)
 	folder.Parent = house
 	drawn[house] = drawn[house] or {}
 	drawn[house][part] = { look = look, undo = undo }
+	for _, p in ipairs(folder:GetDescendants()) do
+		if p:IsA("BasePart") and p.CanCollide then
+			harden(p) -- после folder.Parent: до него в деталь не упереться
+		end
+	end
+	return true
 end
 
 function LookDraw.set(house, part, look)
@@ -651,25 +691,22 @@ function LookDraw.set(house, part, look)
 	if not look then
 		return
 	end
-	if ready(part, look, house) then
-		draw(house, part, look)
+	if ready(part, look, house) and draw(house, part, look) then
 		return
 	end
 	want(house, part, look)
-	task.spawn(function() -- модели едут: ждём, пока просьба не изменилась
-		for _ = 1, 240 do
-			task.wait(0.25)
-			if not wanted[house] or wanted[house][part] ~= look then
+	task.spawn(function() -- модели едут: ждём, пока просьба не изменилась или дом не убрали, пусть и дольше минуты
+		local tries = 0
+		while true do
+			tries += 1
+			task.wait(tries <= 240 and 0.25 or 1)
+			if not wanted[house] or wanted[house][part] ~= look or not house:IsDescendantOf(workspace) then
 				return
 			end
-			if ready(part, look, house) then
+			if ready(part, look, house) and draw(house, part, look) then
 				want(house, part, nil)
-				draw(house, part, look)
 				return
 			end
-		end
-		if wanted[house] and wanted[house][part] == look then
-			want(house, part, nil) -- не приехали: в следующий раз попросят снова
 		end
 	end)
 end
@@ -682,6 +719,18 @@ function LookDraw.prepare(house)
 			ready(part, race .. "_" .. building, house)
 		end
 	end
+end
+
+-- Доехали ли с сервера все детали обычного дома или его комнаты (Architect пишет их число). Дольше SCANT не ждём
+local SCANT = 12
+local asked = setmetatable({}, { __mode = "k" }) -- дом -> когда карточку попросили впервые
+local function whole(house, name)
+	local n = 0
+	for _, d in ipairs(house[name]:GetDescendants()) do
+		n += d:IsA("BasePart") and 1 or 0
+	end
+	asked[house] = asked[house] or os.clock()
+	return n >= (house:GetAttribute(name .. "Parts") or 0) or os.clock() - asked[house] > SCANT
 end
 
 -- Копия для карточки редактора: дом целиком или главный предмет комнаты. look — вариант, nil — обычный вид.
@@ -724,10 +773,12 @@ function LookDraw.sample(house, part, look)
 		end
 	elseif part == "facade" then
 		local hd, frame = house:FindFirstChild("HD"), house:GetAttribute("LookFrame")
-		if not hd or typeof(frame) ~= "CFrame" then
+		if not hd or typeof(frame) ~= "CFrame" or not whole(house, "HD") then
 			return nil
 		end
 		take(hd, frame * CFrame.Angles(0, math.pi, 0))
+	elseif not house:FindFirstChild("Interior") or not whole(house, "Interior") then
+		return nil
 	else -- самый большой предмет обычной комнаты
 		local best, volume = nil, 0
 		for _, d in ipairs(house.Interior:GetDescendants()) do

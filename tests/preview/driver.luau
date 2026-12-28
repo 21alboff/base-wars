@@ -4806,6 +4806,78 @@ if SCENARIO == "castledecor" then
 			end
 		end
 		local hall = houses[race .. "_Citadel"]
+		-- модель едет дольше минуты: облик всё равно встаёт сам; стена не возвращается в героя (отчёты dot 429 и 430)
+		do
+			local id, late = nil, nil
+			for name, m in pairs(houses) do
+				local extra = Looks.Extra[Looks.id("facade", string.match(name, "^(%a+)_(%a+)$"))]
+				local shell = false
+				for _, p in ipairs(m:GetDescendants()) do
+					shell = shell or p:GetAttribute("HouseShell") == true
+				end
+				if extra and shell and not string.find(name, "_Citadel$") and (not id or name < id) then
+					id = name
+				end
+			end
+			late = houses[id]
+			local model = game:GetService("ReplicatedStorage").LookModels:FindFirstChild("Look_House_" .. id)
+			local home, wait, spawn, threads = model.Parent, task.wait, task.spawn, {}
+			model.Parent = nil
+			task.wait = coroutine.yield
+			task.spawn = function(f, ...)
+				local co = coroutine.create(f)
+				table.insert(threads, co)
+				assert(coroutine.resume(co, ...))
+			end
+			local function run(times)
+				for _ = 1, times do
+					for i = #threads, 1, -1 do
+						if coroutine.status(threads[i]) == "dead" then
+							table.remove(threads, i)
+						else
+							assert(coroutine.resume(threads[i]))
+						end
+					end
+				end
+			end
+			LookDraw.set(late, "facade", id)
+			run(400)
+			assert(not LookDraw.now(late, "facade") and LookDraw.asked(late, "facade") == id, "облик перестали ждать")
+			model.Parent = home
+			run(5)
+			assert(LookDraw.now(late, "facade") == id, "опоздавшая модель не встала сама")
+			local wall = nil
+			for _, p in ipairs(late:GetDescendants()) do
+				if p:GetAttribute("HouseShell") and p:GetAttribute("LookWas") ~= nil then
+					wall = p
+				end
+			end
+			assert(wall or race == "Kingdom", "у второго облика не сняты стены обычного дома: " .. id)
+			if race ~= "Kingdom" then
+				assert(houses[race .. "_Barracks"]:FindFirstChild("Form"):GetAttribute("HouseShell"), "стены обычной казармы останутся под вторым фасадом")
+			end
+			if wall then -- у домов Королевства обычные стены остаются
+				local Players = game:GetService("Players")
+				local me, root = Players.LocalPlayer, Instance.new("Part")
+				if not me then
+					me = Instance.new("Model")
+					Players.LocalPlayer = me
+				end
+				local was, body = me.Character, Instance.new("Model")
+				root.CFrame, root.Parent, body.PrimaryPart = wall.CFrame, body, root
+				me.Character = body
+				LookDraw.set(late, "facade", nil)
+				run(3)
+				assert(not wall.CanCollide, "стена вернулась прямо в героя")
+				root.CFrame += Vector3.new(0, 200, 0)
+				run(2)
+				assert(wall.CanCollide, "стена не стала твёрдой, когда герой отошёл")
+				me.Character = was
+				print("-- опоздавшая модель и герой в стене: " .. id .. " проверен")
+			end
+			LookDraw.set(late, "facade", nil)
+			task.wait, task.spawn = wait, spawn
+		end
 		-- лестница на крышу главной башни: перед ней и над парапетом свободно с обычным и со вторым фасадом
 		for _, id in ipairs({ "", race .. "_Citadel" }) do
 			LookDraw.set(hall, "facade", id ~= "" and id or nil)
