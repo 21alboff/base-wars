@@ -2714,6 +2714,35 @@ if SCENARIO == "lobby" then
 		check("на карте " .. nCamps .. " кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == nCamps and mobs >= nCamps)
 		local altars = workspace:FindFirstChild("HeroAltars")
 		check("у алтарей стоят казна и гоблин", altars ~= nil and altars:FindFirstChild("Treasury1") ~= nil and altars:FindFirstChild("Goblin2") ~= nil)
+		do -- прилавок навеса ниже, чем у лавки из деталей: на нём склянки, а не висящие кубы (Studio, 552366b)
+			local storage = game:GetService("ServerStorage")
+			local had = storage:FindFirstChild("HDModels")
+			local store = had or Instance.new("Folder")
+			store.Name, store.Parent = "HDModels", storage
+			local mine = {}
+			for name, size in pairs({ Shop_Goblin_Empty = Vector3.new(7.7, 7, 5), Reward_Elixir = Vector3.new(2.4, 3.16, 2.5) }) do
+				if not store:FindFirstChild(name) then
+					local m, p = Instance.new("Model"), Instance.new("Part")
+					m.Name, p.Size, p.Parent, m.Parent = name, size, m, store
+					table.insert(mine, m)
+				end
+			end
+			local shop = require("Heroes").buildGoblin(2)
+			local flasks, foot = 0, shop:FindFirstChild("Counter").Position.Y - 1.3
+			for _, m in ipairs(shop:GetChildren()) do
+				local p = m.Name == "Flask" and m:FindFirstChildWhichIsA("BasePart", true)
+				if p and math.abs(p.Position.Y - p.Size.Y / 2 - foot - 2.02) < 0.05 then
+					flasks += 1
+				end
+			end
+			check("на прилавке гоблина две склянки и нет кубов", flasks == 2 and not shop:FindFirstChild("Relic") and not shop:FindFirstChild("Potion"))
+			for _, m in ipairs(mine) do
+				m:Destroy()
+			end
+			if not had then
+				store:Destroy()
+			end
+		end
 		check("у гоблина есть лавка", game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes"):FindFirstChild("Shop") ~= nil)
 		local a = last("State", A).army
 		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)
@@ -10336,12 +10365,29 @@ if SCENARIO == "ui" then
 			-- плашка с числами перекрывала экран (ilias): у карты только кружок хода, казна полоской под картой, золото у магазина
 			-- уровень армии золотым кругом под очками, рядом сколько золота в казне (ilias: плашек с надписями нет)
 			local armyOrb, need = find("BattleUI", "ArmyOrb"), find("BattleUI", "ArmyNeed")
+			local gunnerWas, beat = localPlayer:GetAttribute("Gunner"), game:GetService("RunService").Heartbeat
+			if gunnerWas ~= nil then -- за пушкой на низком экране на месте круга стоит «Встать»
+				local stand = find("LaneDefenseUI", "Stand")
+				apart({ { stand, "«Встать»" }, { armyOrb, "уровень армии" }, { need, "казна у круга армии" } })
+				localPlayer:SetAttribute("Gunner", nil)
+				beat:__fire(1 / 30)
+			end
 			if not shown(armyOrb) or armyOrb.Number.Text == "" or not string.find(need.Text, "/", 1, true) then
 				bad("телефон: нет круга уровня армии с казной")
 			end
 			inside(armyOrb, "уровень армии")
 			finger(armyOrb, "уровень армии", 44)
+			do -- покоящийся джойстик Roblox на телефоне: круг 88 с серединой в (66, низ − 56); он ложился на «Армия 0/21» (Studio, 552366b)
+				for _, o in ipairs({ armyOrb, need, find("BattleUI", "ArmyWord") }) do
+					local x, y, _, h = rect(o)
+					if shown(o) and x < 110 and y + h > H - 100 then
+						bad(string.format("телефон: джойстик лежит на %s (%d,%d)", o.Name, x, y))
+					end
+				end
+			end
 			apart({ { armyOrb, "уровень армии" }, { need, "казна у круга армии" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			localPlayer:SetAttribute("Gunner", gunnerWas)
+			beat:__fire(1 / 30)
 			if not string.find(find("BattleUI", "ChipTurn").Number.Text, "^Ход %d") then
 				bad("телефон: у числа хода нет слова «Ход»")
 			end

@@ -168,8 +168,10 @@ local function finish(m, now, heroes, api, tools)
 	if move == "slap" then
 		tools.clear(m)
 		for _, h in ipairs(heroes) do
-			local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-			if R.inSlap(p.X, p.Z) then
+			if tools.caught(h, function(at)
+				local p = m.strikeAt:PointToObjectSpace(at)
+				return R.inSlap(p.X, p.Z)
+			end) then
 				tools.hit(m, h, spec.damage * spec.slapMult, api)
 			end
 		end
@@ -177,8 +179,10 @@ local function finish(m, now, heroes, api, tools)
 	elseif move == "throw" then
 		tools.clear(m)
 		for _, h in ipairs(heroes) do
-			local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-			if R.inThrow(p.X, p.Z) and tools.hit(m, h, spec.damage * spec.throwMult, api) and standing(h) then
+			if tools.caught(h, function(at)
+				local p = m.strikeAt:PointToObjectSpace(at)
+				return R.inThrow(p.X, p.Z)
+			end) and tools.hit(m, h, spec.damage * spec.throwMult, api) and standing(h) then
 				h.player:SetAttribute("SlowMult", R.SLOW)
 				h.player:SetAttribute("SlowUntil", workspace:GetServerTimeNow() + R.SLOW_TIME)
 			end
@@ -201,8 +205,10 @@ local function pits(m, now, heroes, api, tools)
 	for i = #m.pits, 1, -1 do
 		local pit = m.pits[i]
 		for _, h in ipairs(heroes) do
-			local d = h.root.Position - pit.at
-			if not pit.hit[h.player] and R.inPit(d.X, d.Z, h.root.Position.Y - 3 - m.floorY) then -- корень героя в 3 стадах над ногами
+			if not pit.hit[h.player] and tools.caught(h, function(at)
+				local d = at - pit.at
+				return R.inPit(d.X, d.Z, at.Y - 3 - m.floorY)
+			end) then -- корень героя в 3 стадах над ногами
 				pit.hit[h.player] = trap(m, now, h, api, tools) or nil
 			end
 		end
@@ -335,7 +341,9 @@ function Bones.think(m, now, heroes, hero, api, tools)
 			m.nextAttack = now + m.spec.cooldown
 			m.holdUntil = now + REST
 			for _, h in ipairs(heroes) do
-				if flat(h.root.Position - m.biteAt).Magnitude <= R.BITE_R + R.TOUCH then
+				if tools.caught(h, function(at)
+					return flat(at - m.biteAt).Magnitude <= R.BITE_R + R.TOUCH
+				end) then
 					tools.hit(m, h, m.spec.damage, api)
 				end
 			end

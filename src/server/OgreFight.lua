@@ -47,6 +47,14 @@ function Ogre:play(act, len)
 end
 
 -- Занят приёмом: тычок его не сбивает
+-- В зоне ли герой. На Арене хозяин прощает задержку сети (host.caught), в лагере судим по месту на сервере
+function Ogre:caught(h, inside)
+	if self.host.caught then
+		return self.host.caught(h, inside)
+	end
+	return inside(h.root.Position)
+end
+
 function Ogre:busy()
 	return self.act ~= nil or self.hold ~= nil
 end
@@ -212,7 +220,9 @@ function Ogre:flyingCane(now, heroes)
 			self:unmarkCane()
 			local late = now > c.landAt + 0.5 -- огр терял цель: круг давно погас, никого не бьём
 			for _, h in ipairs(late and {} or heroes) do
-				if flat(h.root.Position - c.to).Magnitude <= t.radius and self.host.onGround(h.root) then
+				if self:caught(h, function(p)
+					return flat(p - c.to).Magnitude <= t.radius
+				end) and self.host.onGround(h.root) then
 					self.host.hit(h, t.mult, { knock = "medium", from = c.to })
 				end
 			end
@@ -236,7 +246,8 @@ local WINDUP = { hit = "HitWindup", punch = "PunchWindup", smash = "SmashWindup"
 function Ogre:begin(now, move, target)
 	local m, host = self.moves[move], self.host
 	local pos = host.root.Position
-	local d = flat(target.root.Position - pos)
+	local aim = m.lock and host.ahead and move ~= "throw" and host.ahead(target, m.windup) or target.root.Position -- Арена: сразу целит по бегущему
+	local d = flat(aim - pos)
 	local look = d.Magnitude > 0.1 and d.Unit or flat(host.root.CFrame.LookVector).Unit
 	host.hum:MoveTo(pos)
 	host.root.CFrame = CFrame.lookAt(pos, pos + look)
@@ -329,7 +340,9 @@ function Ogre:strike(now, heroes)
 	if move == "smash" then
 		self:play("Smash")
 		for _, h in ipairs(heroes) do
-			if flat(h.root.Position - act.to).Magnitude <= m.radius and host.onGround(h.root) then
+			if self:caught(h, function(p)
+				return flat(p - act.to).Magnitude <= m.radius
+			end) and host.onGround(h.root) then
 				host.hit(h, m.mult, { knock = "huge", from = act.to })
 			end
 		end
@@ -343,9 +356,11 @@ function Ogre:strike(now, heroes)
 		end
 	else
 		for _, h in ipairs(heroes) do
-			local d = flat(h.root.Position - pos)
-			local ahead = d.Magnitude < 1 or d.Unit:Dot(act.look) >= m.cos -- зашёл за спину — мимо
-			if h.player == act.target and ahead and d.Magnitude <= m.reach + 1 and host.onGround(h.root) then
+			if h.player == act.target and self:caught(h, function(p)
+				local d = flat(p - pos)
+				local ahead = d.Magnitude < 1 or d.Unit:Dot(act.look) >= m.cos -- зашёл за спину — мимо
+				return ahead and d.Magnitude <= m.reach + 1
+			end) and host.onGround(h.root) then
 				if move ~= "grab" then
 					host.hit(h, m.mult, { knock = "medium" })
 				elseif not held[h.player] and not h.player:GetAttribute("Teleporting") and host.hit(h, 0.2, { knock = "none" }) then

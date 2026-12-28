@@ -617,6 +617,10 @@ local function groundAt(pos)
 	end
 	rayParams.FilterDescendantsInstances = skip
 	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), rayParams)
+	if hit and hit.Position.Y > pos.Y + 1.5 and not hit.Instance:IsA("Terrain") then
+		-- попали на верх стога, стены или крыши: граница лежит на земле под ними, а не висит в воздухе
+		hit = workspace:Raycast(pos + Vector3.new(0, 1.5, 0), Vector3.new(0, -30, 0), rayParams)
+	end
 	return hit and hit.Position or pos
 end
 
