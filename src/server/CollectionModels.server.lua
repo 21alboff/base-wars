@@ -17,6 +17,8 @@ local Kit = require(Server.Visuals:WaitForChild("Kit"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Races = require(Shared:WaitForChild("Races"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
+local LookRooms = require(Shared:WaitForChild("LookRooms"))
 local WeaponShapes = require(Shared:WaitForChild("WeaponShapes"))
 
 local out = Instance.new("Folder")
@@ -126,8 +128,24 @@ for id in pairs(Cosmetics.SwordStyles) do
 	end
 end
 
+-- Облики зданий своей базы на карточках лавки: дом целиком или главный предмет комнаты. Вместе с миром эти модели
+-- не грузятся (их берёт LookStock, когда построен замок расы), поэтому каждую просим отдельно
+local function lookPiece(name)
+	if not HDModels.fetch(name) then
+		return
+	end
+	local model = HDModels.actor(name, CFrame.new(), { height = 8 })
+	if model then
+		model:SetAttribute("Box", model:GetExtentsSize())
+		publish(name, model)
+	end
+end
+
 -- Модели из облака подъезжают по одной уже после старта: пробуем снова, пока не соберём все
 if ServerStorage:WaitForChild("HDModels", 60) then
+	for _, l in ipairs(Looks.list(Races.Order)) do
+		task.spawn(lookPiece, LookRooms.showpiece(l.part, l.race, l.building))
+	end
 	for _ = 1, 60 do
 		for name, make in pairs(MAKE) do
 			local ok, model = pcall(make)

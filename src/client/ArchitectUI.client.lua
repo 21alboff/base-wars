@@ -132,7 +132,7 @@ local function layout()
 	local low, tiny = area.Y < 340, area.Y < 300 -- низкий экран телефона
 	local m = low and 8 or (compact and 12 or 24)
 	local w = compact and 236 or 340
-	local tall = compact and 46 or 58
+	local tall = tiny and 40 or (compact and 46 or 58) -- на самом низком экране каждый пиксель под панель
 	head.Position, head.Size = UDim2.fromOffset(m, m), UDim2.fromOffset(compact and 236 or 300, compact and 50 or 66)
 	headIcon.Position = UDim2.new(0, 10, 0.5, 0)
 	headIcon.Size = UDim2.fromOffset(compact and 34 or 44, compact and 34 or 44)
