@@ -3432,6 +3432,13 @@ if SCENARIO == "lobby" then
 			hb:__fire(0.2)
 			check("пришёл на базу: всё на герое", A:GetAttribute("Stash") == nil and A:GetAttribute("Item_" .. items[1].id) == true
 				and A:GetAttribute("Item_" .. items[2].id) == true and A:GetAttribute("Potions") == potions + 1)
+			workspace:SetAttribute("MatchOver", true)
+			A:SetAttribute("Stash", items[2].id)
+			hb:__fire(0.25)
+			hb:__fire(0.25)
+			check("после падения Цитадели вещи с базы уже не выдаются", A:GetAttribute("Stash") == items[2].id)
+			workspace:SetAttribute("MatchOver", nil)
+			A:SetAttribute("Stash", nil)
 			check("на базе вещь сразу на герое", Heroes.buy(A, items[3].id) == nil and A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Stash") == nil)
 			Heroes.buy(A, items[4].id)
 			check("больше четырёх вещей не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
@@ -7573,6 +7580,10 @@ if SCENARIO == "ui" then
 		Tip.show = function(target, ...)
 			local x, y, w, h = rect(target)
 			target.AbsolutePosition, target.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			if target.Parent.ClassName ~= "ScreenGui" then -- описание шкалы армии встаёт рядом со всем рядом
+				x, y, w, h = rect(target.Parent)
+				target.Parent.AbsolutePosition, target.Parent.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			end
 			return show(target, ...)
 		end
 	end
@@ -12186,6 +12197,10 @@ if SCENARIO == "ui" then
 			if not string.find(row.Buy.Text, "базе") then
 				bad("лавка: у купленного вдали не написано, что оно на базе: " .. row.Buy.Text)
 			end
+			localPlayer:SetAttribute("Stash", "potion")
+			if not string.find(list.Row_potion.Note.Text, "ждёт на базе") then
+				bad("лавка: у зелья, купленного вдали, не написано, что оно на базе")
+			end
 			-- четыре вещи сразу: ряд целиком на экране и ничего не задевает
 			local all = {}
 			for _, it in ipairs(Cfg.Goblin.items) do
@@ -12205,6 +12220,26 @@ if SCENARIO == "ui" then
 				if compact and shown(find("BattleUI", "ArmyNeed")) then
 					apart({ { s, "вещь " .. i }, { find("BattleUI", "ArmyNeed"), "казна у круга армии" }, { find("SkillsUI", "Level"), "уровень героя" } })
 				end
+			end
+			-- все места заняты, а в списке ещё вещь: отметку можно снять (отчёт dot 401)
+			local extra
+			for _, it in ipairs(Cfg.Goblin.items) do
+				if not it.stack and not table.find(all, it.id) and it.class == thing.class then
+					extra = it
+				end
+			end
+			if not extra then
+				bad("проверка лавки: нет пятой вещи своего класса")
+			else
+				localPlayer:SetAttribute("Wish", extra.id)
+				reopen(0)
+				local r = list["Row_" .. extra.id]
+				r.Wish.MouseButton1Click:__fire()
+				if not shown(r.Wish) or sent[#sent] ~= "wish:" .. extra.id then
+					bad("лавка: мест нет, и отметку не снять")
+				end
+				apart({ { r.Wish, "значок списка" }, { r.Buy, "«Мест нет»" } })
+				localPlayer:SetAttribute("Wish", nil)
 			end
 			localPlayer:SetAttribute("Gunner", gunner)
 			localPlayer:SetAttribute("Stash", nil)
