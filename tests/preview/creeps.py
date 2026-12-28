@@ -122,7 +122,7 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
     mods["Monsters"], mods["TrialRules"], mods["TrialBosses"] = "src/server/Trials/Monsters.lua", "src/shared/TrialRules.lua", "src/shared/TrialBosses.lua"
-    mods["ArenaRules"] = "src/shared/ArenaRules.lua"
+    mods["ArenaRules"], mods["BossViewRules"] = "src/shared/ArenaRules.lua", "src/shared/BossViewRules.lua"
     for mind in ("Minotaur", "Robot", "City", "Gravedigger", "Paladin", "Yeti", "Circus"):  # их зовёт Monsters
         mods[mind], mods[mind + "Rules"] = "src/server/Trials/%s.lua" % mind, "src/shared/%sRules.lua" % mind
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
