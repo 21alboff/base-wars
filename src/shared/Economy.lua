@@ -520,13 +520,13 @@ end
 ------------------------------------------------------------------
 -- Наборы: постоянный состав, только за Robux, случайного внутри нет. part.key — ключ обычного товара.
 -- mode: для Арены, для базы или для всех режимов. cover — живая обложка (SetCover): чем дороже набор, тем эпичнее. Уровней оружия тут нет, и силы в матчах набор не даёт.
--- Состав и цены ещё выбирает ilias: пока номер набора в ShopProducts 0, вкладки «Наборы» в лавке нет.
+-- part.key из MatchRewards.SetOnly — облик, которого отдельно не купить. Состав и цены утвердил ilias 28.12.2026. Пока номер набора в ShopProducts 0, вкладки «Наборы» в лавке нет.
 ------------------------------------------------------------------
 Economy.SetModes = { { id = "weapon", name = "Только для Арены" }, { id = "base", name = "Только для базы" }, { id = "all", name = "Для всех режимов" } }
 Economy.Sets = {
 	{ id = "set_arena", mode = "weapon", name = "Набор гладиатора", robux = 199, cover = "arena", parts = { { key = "dummy2" }, { key = "dummy4" }, { key = "stone", n = 5 } } },
 	{ id = "set_base", mode = "base", name = "Набор хозяина", robux = 249, cover = "base", parts = { { key = "sawmill2" }, { key = "quarry2" }, { key = "storage2" } } },
-	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, cover = "night", parts = { { key = "power2" }, { key = "base_Midnight" } } },
+	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, cover = "night", parts = { { key = "power2" }, { key = "base_Midnight" }, { key = "frame_conqueror" } } },
 }
 
 -- Печати за Robux. Одна печать тут не дешевле, чем в товарах с ценой в Robux: напрямую брать никогда не дороже (tests/economy.luau).
@@ -536,7 +536,7 @@ Economy.SealPacks = {
 	{ id = "seals_1500", seals = 1500, robux = 559, name = "Сундук печатей", stage = "Reward_Seals_3", cover = "seals3" },
 }
 
--- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности,
+-- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности (без обликов, которые есть только в наборе),
 -- owned — всё постоянное уже есть, locked — есть часть: второй раз за неё платить не предлагаем.
 function Economy.setView(data, set)
 	local v = { id = set.id, name = set.name, robux = set.robux, full = 0, parts = {} }
@@ -546,8 +546,8 @@ function Economy.setView(data, set)
 		fresh[p.key] = p
 	end
 	for _, part in ipairs(set.parts) do
-		local good, n = fresh[part.key], part.n or 1
-		v.full += good.robux * n
+		local good, n = fresh[part.key] or MatchRewards.SetOnly[part.key], part.n or 1
+		v.full += (good.robux or 0) * n -- облик только из набора отдельной цены не имеет
 		local owned = Economy.hasPaid(data, part.key)
 		if owned ~= nil then
 			lasting += 1
@@ -564,7 +564,10 @@ end
 function Economy.hasPaid(data, key)
 	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
 	local storage = tonumber(string.match(key, "^storage(%d+)$"))
-	if mult then
+	local look = MatchRewards.SetOnly[key]
+	if look then
+		return Schema.isUnlocked(data, look.kind, look.unlock)
+	elseif mult then
 		return data.trials.dummy >= (table.find(TrialRules.DummyMults, mult) or math.huge)
 	elseif storage then
 		return data.shop.storage >= storage
@@ -640,6 +643,15 @@ function Economy.grantPaid(data, key, now)
 		settle(data, now)
 		data.shop.storage = storage
 		return true, "Склад на " .. Economy.StorageHours[storage] .. " часов"
+	end
+	local look = MatchRewards.SetOnly[key]
+	if look then
+		if Schema.isUnlocked(data, look.kind, look.unlock) then
+			return instead(1) -- своей цены у облика нет
+		end
+		Schema.unlock(data, look.kind, look.unlock)
+		MatchRewards.equip(data, look.slot, look.unlock) -- куплено только что: сразу видно над героем
+		return true, look.name
 	end
 	local it = byId[key]
 	if not it or not it.give or it.id == "storage" then

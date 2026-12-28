@@ -67,6 +67,8 @@ local KINDS = {
 		flash = rgb(190, 225, 255),
 		halo = rgb(120, 220, 255),
 		motes = { n = 26, color = rgb(140, 240, 255), up = 0.16, size = 3 },
+		-- замок Полуночи сзади, перед ним сила и во всю ширину крылатая рамка
+		places = { { x = 0.2, y = 0.42, w = 0.4, h = 0.46, z = 6 }, { x = 0.67, y = 0.36, w = 0.6, h = 0.6, z = 6 }, { x = 0.5, y = 0.76, w = 0.7, h = 0.46, z = 9 } },
 	},
 	seals1 = { fill = rgb(44, 26, 36), glows = { { x = 0.5, y = 0.6, size = 0.7, color = rgb(210, 60, 60), alpha = 0.35 } }, motes = { n = 4, color = rgb(255, 150, 130), up = 0.12, size = 2 } },
 	seals2 = { fill = rgb(56, 30, 34), glows = { { x = 0.5, y = 0.6, size = 0.9, color = rgb(255, 120, 60), alpha = 0.5 } }, motes = { n = 9, color = rgb(255, 200, 120), up = 0.18, size = 2 } },

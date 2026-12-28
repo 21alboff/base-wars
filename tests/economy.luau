@@ -3,6 +3,7 @@ local Schema = require("../src/shared/ProfileSchema")
 local Rules = require("../src/shared/TrialRules")
 local Economy = require("../src/shared/Economy")
 local Products = require("../src/shared/ShopProducts")
+local MatchRewards = require("../src/shared/MatchRewards")
 
 local failed = 0
 local function check(ok, text)
@@ -178,6 +179,14 @@ for _, set in ipairs(Economy.Sets) do
 	for _, part in ipairs(set.parts) do
 		check(Economy.hasPaid(a, part.key) ~= false, "в наборе не выдано " .. part.key)
 	end
+	for _, part in ipairs(set.parts) do
+		local look = MatchRewards.SetOnly[part.key]
+		if look then
+			check(not listed[part.key] and Products[part.key] == nil, "облик набора отдельно не продаётся: " .. part.key)
+			check(MatchRewards.worldLook(a).CosFrame == look.unlock, "купленная рамка сразу надета")
+			check(MatchRewards.equip(a, "frame", "") and MatchRewards.worldLook(a).CosFrame == nil, "купленную рамку можно снять")
+		end
+	end
 	local b = player()
 	Economy.grantPaid(b, set.parts[1].key, NOW)
 	check(Economy.setView(b, set).locked ~= nil, "за уже купленное второй раз не платят: " .. set.id)
@@ -210,7 +219,6 @@ end
 
 -- Темп: matches матчей в день, minutes минут у манекена, половина побед, база и повторы на Арене.
 -- dummyGoal — до какой ступени игрок покупает манекены.
-local MatchRewards = require("../src/shared/MatchRewards")
 local function pace(matches, minutes, dummyGoal)
 	local p = player()
 	p.base.built["Kingdom.p1"] = true -- без единого здания обмен закрыт

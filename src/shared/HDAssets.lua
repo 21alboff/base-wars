@@ -658,4 +658,5 @@ return {
 	["Weapon_Longsword_Guard"] = { id = 91568177320428 },
 	["Ult_Arumagus"] = { id = 119261047258757 },
 	["Ult_BoneGiant"] = { id = 73911897021634 },
+	["Reward_FrameConqueror"] = { id = 120466842945480 },
 }

@@ -2298,6 +2298,13 @@
    }
   },
   {
+   "name": "Cosmetics_92969733679676",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92969733679676"
+   }
+  },
+  {
    "name": "BossSigns_93113394395023",
    "className": "SurfaceAppearance",
    "properties": {
