@@ -1120,7 +1120,8 @@ function SkillDemos.camera(id, aspect)
 	local wide = S[id].wide * 0.93
 	local high = max(wide / aspect, 9.5) -- низкому окну нужен весь рост героя с подписью над ним
 	local d = high / 2 / math.tan(math.rad(FOV / 2))
-	return { 0, 2.6 + d * 0.21, d * 0.978 }, { 0, 2.6, 0 }, FOV
+	local y = string.sub(id, 1, 8) == "mage.W.C" and 4 or 2.6 -- чёрная дыра затмения висит над героем
+	return { 0, y + d * 0.21, d * 0.978 }, { 0, y, 0 }, FOV
 end
 
 return SkillDemos

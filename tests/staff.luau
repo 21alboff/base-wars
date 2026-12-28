@@ -216,9 +216,49 @@ do
 			seen[b.Texture] = true
 		end
 	end
-	check(count == 29, "в кадре держится картинок лучей: " .. count .. " вместо 29")
+	check(count == 34, "в кадре держится картинок лучей: " .. count .. " вместо 34")
 	check(seen[require({ __module = "BlazeTex" }).Fx_Ring], "кольцо не держится в кадре")
 	check((Fx.count()) == 0, "квадратики с картинками заняли запас лучей")
+end
+
+-- разряд, шар плазмы и граница мага: держатся свой срок, убирают за собой, разряд не повторяет кадр подряд
+do
+	local Blaze, Tex = require({ __module = "BlazeFx" }), require({ __module = "BlazeTex" })
+	local V, folder = Vector3.new, workspace:FindFirstChild("StrikeFx")
+	local at = CLOCK + 50
+	CLOCK = at
+	Fx.step(at)
+	local before = Fx.count()
+	Blaze.arc(V(0, 3, 0), V(8, 3, 0), 2, 0.4)
+	Blaze.orb(function(t)
+		return V(t * 10, 3, 0)
+	end, 4, 0.4)
+	Blaze.edge(V(0, 0, 0), 6, nil, 0.4)
+	local last, changed, ring, card = nil, 0, 0, nil
+	for i = 1, 11 do
+		CLOCK = at + i * 0.03
+		Fx.step(CLOCK)
+		ring = 0
+		for _, b in ipairs(folder:GetChildren()) do
+			if b.Name == "FxCard" and b.Enabled then
+				card = b
+			elseif b.ClassName == "Beam" and b.Enabled then
+				if b.Texture == Tex.FxMage_Edge then
+					ring += 1
+				elseif string.find(b.Texture, "%d") and b.FaceCamera ~= false then
+					changed += last and last ~= b.Texture and 1 or 0
+					last = b.Texture
+				end
+			end
+		end
+	end
+	check(ring >= 8, "граница мага не нарисована: " .. ring)
+	check(last ~= nil and changed == 0, "струя мага мерцает, как молния: " .. changed) -- молнии ilias отклонил 28.12.2026
+	check(card ~= nil and math.abs(card.Adornee.WorldPosition.X - 3.3) < 0.2, "шар плазмы не едет за точкой")
+	CLOCK = at + 1
+	Fx.step(CLOCK)
+	check((Fx.count()) == 0 and before == 0, "эффекты мага не убрали за собой: " .. (Fx.count()))
+	check(card ~= nil and not card.Enabled, "шар плазмы остался на экране")
 end
 
 -- «Зелье» на телефоне: касание пьёт, палец уехал с кнопки или касание прервано — не пьёт
