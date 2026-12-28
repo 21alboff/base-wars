@@ -58,7 +58,7 @@ local me = { isInstance = true, GetAttribute = function() return "mage" end }
 local folder = { WaitForChild = function(_, n) return n end }
 local mods = { SoundBank = bank, HeroSounds = clips, SkillShow = show, SoundLoader = { add = function(_, ids, f) f(ids[1]) end } }
 local require = function(n) return mods[n] end
-local script = { Parent = folder }
+local script = { Parent = folder, SetAttribute = function() end }
 local game = { GetService = function(_, n)
 	if n == "Players" then return { LocalPlayer = me } end
 	if n == "ReplicatedStorage" then return { WaitForChild = function() return folder end } end
