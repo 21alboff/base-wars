@@ -354,7 +354,8 @@ local function roundTower(k, d, height, side, rng)
 end
 
 -- Ворота линии: проём высотой gh с башенками по бокам. Возвращает ничего; сама створка строится отдельно на каждый матч.
-local function gatehouse(k, gateW, height, side, rng, gh)
+-- towers — матч: перед воротами встанут привратные башни (Map.GateTowerOut, BattleSim), и предметы у ворот отходят от них наружу
+local function gatehouse(k, gateW, height, side, rng, gh, towers)
 	local stone = stoneOf(rng)
 	for _, e in ipairs({ -1, 1 }) do
 		local x = e * (gateW / 2 + 3.5)
@@ -371,7 +372,12 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 		end
 		Kit.noShadow(k.box(0.5, 2.6, 0.3, x, height * 0.55, -4.52, C.dark, Mat.Slate))
 		Kit.noShadow(k.box(0.5, 2.6, 0.3, x, height + 2, -4.52, C.dark, Mat.Slate))
-		brazier(k, x, Kit.lift(k, x, -7.2), -7.2) -- перед воротами, у каждой башенки, на настоящей земле
+		-- жаровня на настоящей земле: у башенки, а в матче у наружного переднего угла привратной башни
+		local bx, bz = x, -7.2
+		if towers then
+			bx, bz = e * (gateW / 2 + 10), -13.2
+		end
+		brazier(k, bx, Kit.lift(k, bx, bz), bz)
 		banner(k, x, height + 4.5, -4.55, 2.4, 8, side)
 	end
 	-- перемычка над проёмом и «арка» из ступенчатых камней
@@ -396,7 +402,7 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 	-- мощёный порог
 	k.box(gateW, 0.3, 12, 0, 0.1, 0, C.stoneDark, Mat.Pavement)
 	if Kit.Shape.gateDecor then
-		Kit.Shape.gateDecor(k, gateW, top - 3, gh, side, rng) -- украшения считают верх перемычки как height + 3
+		Kit.Shape.gateDecor(k, gateW, top - 3, gh, side, rng, towers) -- украшения считают верх перемычки как height + 3
 	end
 end
 
@@ -773,7 +779,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		for _, e in ipairs({ -1, 1 }) do
 			wallRun(f.sub(e * (gateW / 2 + 7 + runLen / 2), 0, 0, 0, 0, 0), runLen, H, side, rng, true)
 		end
-		gatehouse(f, gateW, H, side, rng, Map.GateHeight)
+		gatehouse(f, gateW, H, side, rng, Map.GateHeight, originOverride == nil)
 		local worldZ = f.origin.Position.Z
 		local lane = (worldZ < -1 and 1) or (worldZ > 1 and 3) or 2
 		gates[lane] = f.origin

@@ -593,6 +593,32 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			for i, y in ipairs(s1) do
 				assert(math.abs(y - s0[i]) < 0.01, race .. ": сдвинулась стена")
 			end
+			do -- жаровни и львы у ворот: снаружи привратной башни, не в проходе и не друг в друге (Studio, 6940589)
+				local M, half = Config.Map, Config.Buildings.GateTower.size[1] * 1.25 / 2
+				local n = {}
+				for _, phi in ipairs({ -60, 0, 60 }) do
+					local face = CFrame.new(-M.CitadelX, 0, 0) * CFrame.Angles(0, math.rad(-90 - phi), 0) * CFrame.new(0, 0, -M.CastleApothem)
+					local seen = {}
+					for _, d in ipairs(__YARD:GetDescendants()) do
+						local what = d:IsA("Model") and (string.match(d.Name, "_(Brazier)$") or string.match(d.Name, "^Prop_(GuardianLion)")
+							or string.match(d.Name, "^Prop_(Chest)") or string.match(d.Name, "^Prop_(Barrel)"))
+						local q = what and face:PointToObjectSpace(d:FindFirstChildWhichIsA("BasePart", true).Position)
+						if q and q.Z < -4 and q.Z > -20 and math.abs(q.X) < 24 and q.Y < REAL + 8 then
+							n[what] = (n[what] or 0) + 1
+							local gap = math.max(math.abs(math.abs(q.X) - M.GateTowerSide) - half, math.abs(q.Z + M.GateTowerOut) - half)
+							assert(what == "Chest" or what == "Barrel" or gap > 1.3 and math.abs(q.X) > M.GateWidth / 2 + 2, string.format("%s: %s внутри башни ворот или в проходе: x %.1f z %.1f", race, what, q.X, q.Z))
+							for _, o in ipairs(seen) do
+								local apart = math.sqrt((o[2].X - q.X) ^ 2 + (o[2].Z - q.Z) ^ 2)
+								assert(apart > 1.8, string.format("%s: %s и %s у ворот стоят друг в друге (%.1f)", race, what, o[1], apart))
+								assert((what ~= "Brazier" and o[1] ~= "Brazier") or apart > 2.8, string.format("%s: %s закрывает жаровню (%.1f)", race, what, apart))
+							end
+							table.insert(seen, { what, q })
+						end
+					end
+				end
+				assert(n.Brazier == 6 and (n.GuardianLion or 0) == (race == "Temple" and 6 or 0),
+					string.format("%s: у ворот жаровен %s, львов %s", race, tostring(n.Brazier), tostring(n.GuardianLion)))
+			end
 			if race == "Pirates" then -- сундук и бочка у ворот не внутри башни (HD-башня шире своей коробки на четверть) и не в проходе
 				local M = Config.Map
 				local n, half = 0, Config.Buildings.GateTower.size[1] * 1.25 / 2
@@ -1255,8 +1281,8 @@ if SCENARIO == "matchintro" then
 	hum.HipHeight = 2
 	hum.Parent = body
 	body.PrimaryPart = root
-	local hx = -(Config.Map.CitadelX - Config.Hero.altarForward - 5) * f
-	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, 0) + 3, 0), Vector3.new(0, IntroGeo.walkHeight(hx, 0) + 3, 0))
+	local hx, hz = -(Config.Map.CitadelX - Config.Hero.altarForward - 10) * f, -7 -- как altarSpawn в Heroes
+	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, hz) + 3, hz), Vector3.new(0, IntroGeo.walkHeight(hx, hz) + 3, hz))
 	root.Anchored = false
 	body.Parent = workspace
 	me.Character = body
@@ -13017,6 +13043,21 @@ if SCENARIO == "canopy" then
 	Visuals.Landmarks.build(world, Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config))
 	Visuals.Camps.build(world, Visuals.Geo, Visuals.Camps.sites(Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config)))
 	local blocks = game:GetService("CollectionService"):GetTagged(Rules.BLOCK_TAG)
+	-- деревья своей базы приезжают заготовками LobbyHD: кроны тоже тают, а дома и дальняя роща нет
+	local store = Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", game:GetService("ServerStorage")
+	local homes = Instance.new("Folder")
+	homes.Parent = workspace
+	local LobbyHD = require("LobbyHD")
+	local tagged = { Green_Cypress = true, Haven_PalmA = true, Lotus_Pine_1 = true, Night_TreeB = true, Green_CypressFar = false, Isle_Tall = false }
+	local homeX = 1000
+	for name in pairs(tagged) do
+		local m, p = Instance.new("Model"), Instance.new("Part")
+		m.Name, p.Size, p.Parent, m.Parent = name, Vector3.new(7, 25, 7), m, store
+		homeX += 200
+		LobbyHD.site(homes, name, CFrame.new(homeX, 0, 0), { 75, 25, 75 }, {})
+	end
+	LobbyHD.apply(homes)
 	require("Canopy")
 	local function look(eye, hero, seconds)
 		camera.CFrame, root.CFrame = CFrame.new(eye), CFrame.new(hero)
@@ -13035,6 +13076,17 @@ if SCENARIO == "canopy" then
 	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
 	camera.CameraType = Enum.CameraType.Scriptable
 	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == 0, "в заставке деревья должны быть целыми")
+	do
+		camera.CameraType = Enum.CameraType.Custom
+		for _, site in ipairs(homes:GetChildren()) do
+			local name, p = site:GetAttribute("HD"), site:FindFirstChildWhichIsA("BasePart", true)
+			assert(p and p:HasTag(Rules.TAG) == tagged[name], name .. ": метка кроны стоит не там")
+			local eye = p.Position + Vector3.new(0, 5, 0)
+			look(eye, eye + Vector3.new(0, -14, 14), 1)
+			assert((p.LocalTransparencyModifier or 0) == (tagged[name] and Rules.Inside or 0), name .. ": камера внутри, прозрачность не та")
+		end
+		look(far, near, 1)
+	end
 	-- мельница: прозрачны все её детали и крылья, стены остаются твёрдыми
 	assert(#blocks > 0, "постройки не помечены")
 	local kinds = {}
