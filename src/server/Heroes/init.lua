@@ -2037,7 +2037,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if side and hum and root then
 			local st = stateOf(p)
 			bankGold(p, st, side, home, step)
-			if home and p:GetAttribute("Stash") then
+			if home and p:GetAttribute("Stash") and not workspace:GetAttribute("MatchOver") then
 				takeStash(p)
 			end
 		elseif p:GetAttribute("Depositing") then

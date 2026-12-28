@@ -116,7 +116,9 @@ function ArmyScore.new(gui, Theme, scales)
 		for _, c in ipairs(cells) do
 			HintTip.attach(c[1], function()
 				return about(c[2])
-			end)
+			end, { beside = function() -- на телефоне сбоку от всех трёх шкал, на планшете под плашкой: соседние числа видны
+				return c[1].Parent, c[1].Parent ~= row
+			end })
 		end
 	end
 

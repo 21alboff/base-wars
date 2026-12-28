@@ -15,13 +15,14 @@ local HintTip = {}
 local HOLD = 0.35 -- столько держать кнопку
 local TAP = 0.35 -- касание дольше или со сдвигом — это уже джойстик или камера
 local SLIP = 14
-local STAY = 5 -- столько описание видно после касания
+local STAY, STAY_MAX, READ = 5, 10, 14 -- столько описание видно после касания: длинное дольше, по 14 букв в секунду
 local AFTER_HOLD = 1.5 -- и столько после того, как палец отпустил кнопку
 local PAD = 10
 
 local player = Players.LocalPlayer
 local gui, frame, title, body
 local lifted = setmetatable({}, { __mode = "k" }) -- элементы панели героя: описание встаёт над всей панелью, а не на здоровье
+local beside = setmetatable({}, { __mode = "k" }) -- маленькая часть целого (шкала армии): описание встаёт рядом со всем целым, а не с ней
 local owner, untilT = nil, nil -- чьё описание на экране и до какого времени (nil — пока наведена мышь или держат)
 local finger = nil -- касание, которое держит описание открытым
 
@@ -88,7 +89,17 @@ function HintTip.show(target, head, text, seconds)
 	local h = PAD + th + 3 + bh + PAD
 	local p, s = target.AbsolutePosition, target.AbsoluteSize
 	local x, y
-	if touch then -- сбоку, чтобы палец и соседние кнопки не закрывали
+	local whole, below = nil, false
+	if beside[target] then
+		whole, below = beside[target]()
+	end
+	if whole and touch then
+		p = Vector2.new(whole.AbsolutePosition.X, p.Y)
+		s = Vector2.new(whole.AbsoluteSize.X, s.Y)
+	end
+	if whole and touch and below then
+		x, y = p.X + s.X / 2 - w / 2, p.Y + s.Y + 8
+	elseif touch then -- сбоку, чтобы палец и соседние кнопки не закрывали
 		if p.X + s.X / 2 > a.X / 2 then
 			x = math.min(p.X, a.X + UiFit.wheelLeft(gui)) - 8 - w
 		else
@@ -113,15 +124,16 @@ end
 
 -- text() -> заголовок, описание (nil — сейчас показывать нечего).
 -- o.hold — кнопка срабатывает по касанию: описание по удержанию; o.mouse — только мышь;
--- o.panel — элемент панели героя
+-- o.panel — элемент панели героя; o.beside() -> целое, частью которого служит target, и true, если вставать под ним
 function HintTip.attach(target, text, o)
 	o = o or {}
-	lifted[target] = o.panel
+	lifted[target], beside[target] = o.panel, o.beside
 	local tip, press, held = {}, nil, false
 	local function open(seconds)
 		local head, note = text()
 		if head then
-			HintTip.show(target, head, note or "", seconds)
+			note = note or ""
+			HintTip.show(target, head, note, seconds and math.clamp((utf8.len(note) or #note) / READ, seconds, STAY_MAX))
 			return true
 		end
 		return false
@@ -154,7 +166,7 @@ function HintTip.attach(target, text, o)
 		press = mine
 		if o.hold then
 			task.delay(HOLD, function()
-				if press == mine and not UiFit.isGestureInput(input) and visible(target) then
+				if press == mine and (input.Position - mine.from).Magnitude <= SLIP and not UiFit.isGestureInput(input) and visible(target) then
 					held = open(nil)
 					finger = held and input or nil
 				end

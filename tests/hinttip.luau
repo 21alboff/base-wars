@@ -69,6 +69,7 @@ local env = {
 	task = { delay = function(t, fn) table.insert(delayed, { now + t, fn }) end },
 	os = { clock = function() return now end },
 	typeof = type,
+	utf8 = utf8,
 }
 local HintTip = loadTip(env)
 
@@ -139,6 +140,15 @@ UIS.InputEnded.fire(input)
 pass(1)
 check("короткое нажатие без описания", not shown())
 
+-- палец съехал с кнопки: это джойстик или камера, описание не нужно
+b, tip = button({ hold = true })
+input = down(b)
+pass(0.1)
+input.Position = vec(560, 220)
+pass(1)
+check("палец съехал: описания нет", not shown() and not tip.held())
+UIS.InputEnded.fire(input)
+
 -- второй палец не прячет описание, которое держит первый
 b = button({ hold = true })
 input = down(b)
@@ -164,6 +174,16 @@ for i = 1, 2 do
 	UIS.InputEnded.fire(input)
 	check("значок: касание " .. i, shown() == (i == 1))
 end
+
+-- длинное описание видно дольше, но не больше 10 секунд
+b = element("Frame")
+b.Parent = screen
+HintTip.attach(b, function() return "Имя", string.rep("б", 126) end)
+UIS.InputEnded.fire(down(b))
+pass(8.5)
+check("длинное: ещё видно", shown())
+pass(1)
+check("длинное: пропало", not shown())
 
 -- мышь: видно, пока наведена
 touch = false

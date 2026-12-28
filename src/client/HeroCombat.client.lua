@@ -1155,17 +1155,27 @@ local function placeTouchButton(name)
 end
 
 -- Зелье — товар лавки гоблина: кнопка на экране появляется, только когда зелья куплены, и показывает запас
-local potionBound = false
+-- На сенсорном экране касание пьёт, удержание показывает описание, как у способностей
+local HintTip = require(script.Parent:WaitForChild("HintTip"))
+local potionBound, potionTip = false, nil
+local function aboutPotion()
+	return "Зелье лечения: " .. (player:GetAttribute("Potions") or 0), string.format("Сразу возвращает %d%% здоровья. Раз в %d с.", Config.Goblin.potionHeal * 100, Config.Goblin.potionCooldown)
+end
 local function refreshPotionButton()
 	local n = player:GetAttribute("Potions") or 0
 	if n > 0 and not potionBound then
 		potionBound = true
-		ContextActionService:BindAction("HeroPotion", touchAction(function(down)
-			if down then
-				ActionEvent:FireServer("potion")
-			end
-		end), true, Enum.KeyCode.ButtonX)
+		ContextActionService:BindAction("HeroPotion", function(action, inputState, input)
+			local finger = input and input.UserInputType == Enum.UserInputType.Touch
+			return touchAction(function(down, cancelled)
+				if finger and not down and not cancelled and not (potionTip and potionTip.held()) or not finger and down then
+					ActionEvent:FireServer("potion")
+				end
+			end)(action, inputState, input)
+		end, true, Enum.KeyCode.ButtonX)
 		placeTouchButton("HeroPotion")
+		local ok, button = pcall(ContextActionService.GetButton, ContextActionService, "HeroPotion")
+		potionTip = ok and button and HintTip.attach(button, aboutPotion, { hold = true }) or nil
 	elseif n <= 0 and potionBound then
 		potionBound = false
 		ContextActionService:UnbindAction("HeroPotion")
