@@ -24,6 +24,10 @@ src += ["__M.RobotRules = function()\n%s\nend" % read("src/shared/RobotRules.lua
 grave = read("src/client/GravediggerFx.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")
 src += ["__M.GravediggerRules = function()\n%s\nend" % read("src/shared/GravediggerRules.lua"),
         "__M.GravediggerFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', grave))]
+yeti = read("src/client/YetiFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
+src += ["__M.YetiRules = function()\n%s\nend" % read("src/shared/YetiRules.lua"),
+        "__M.YetiFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', yeti)),
+        "local MOODS = {}", "__M.ArenaCrowd = function() return { mood = function(name) table.insert(MOODS, name) end } end"]
 city = read("src/client/CityFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
 src += ["__M.CityRules = function()\n%s\nend" % read("src/shared/CityRules.lua"),
         "__M.CityFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', city)),
@@ -36,7 +40,7 @@ rawset(workspace, "GetServerTimeNow", function() return __NOW end)
 __SIGNALS.PreSimulation = true
 __SIGNALS.AncestryChanged = true
 local SOUNDS = {}
-__M.SoundBank = function() return { at = function(name) SOUNDS[name] = (SOUNDS[name] or 0) + 1 end } end
+__M.SoundBank = function() return { Sfx = {}, assetId = tostring, at = function(name) SOUNDS[name] = (SOUNDS[name] or 0) + 1 end } end
 local POPPED, STOMPS, BONES = {}, 0, {}
 __M.HitPunch = function() return { bend = function() return nil end, pop = function(m) POPPED[m] = true end } end
 __M.CreepShow = function() return { stomp = function(p) assert(p.X == p.X) STOMPS += 1 end } end

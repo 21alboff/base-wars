@@ -133,6 +133,7 @@ Bank.at = function(name, pos, extra)
 			end
 		end)
 	end
+	return s
 end
 
 ------------------------------------------------------------------
@@ -185,7 +186,9 @@ local function themePlace(entry)
 	if began and (not at or began - at < entry.fight - 0.6) then -- показ пропустили или его не было: бой вступает с его начала
 		t = entry.fight + workspace:GetServerTimeNow() - began
 	end
-	if t < 0 then
+	if t < 0 and entry.lead then
+		return math.max(0, entry.from + t)
+	elseif t < 0 then
 		return math.max(entry.loop.Min, entry.loop.Max + t)
 	end
 	t += entry.from
@@ -412,7 +415,7 @@ task.spawn(function()
 	while task.wait(0.25) do
 		local entry = currentTrack and Bank.Music[currentTrack]
 		local s = currentTrack and tracks[currentTrack]
-		if s and entry.loop and s.IsLoaded and (s.TimePosition > entry.loop.Max + 0.05 or s.TimePosition < entry.from - 0.05) then
+		if s and entry.loop and s.IsLoaded and (s.TimePosition > entry.loop.Max + 0.05 or s.TimePosition < (entry.lead and 0 or entry.from) - 0.05) then
 			s.TimePosition = themePlace(entry)
 		end
 	end

@@ -1168,7 +1168,8 @@ local function broadcastHit(attacker, target, position, amount, label, crit)
 end
 
 -- source: кто бьёт (Player или модель существа), fromPos: откуда пришёл удар
--- opts: { kind = "light"|"heavy", knock = "weak"|"medium"|"strong"|"huge", sprint = bool, attackerPlayer = Player? }
+-- opts: { kind = "light"|"heavy", knock = "none"|"weak"|"medium"|"strong"|"huge", sprint = bool, attackerPlayer = Player?,
+--   drag = { velocity, time } — вместо отброса (knock = "none") несёт в эту сторону }
 function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	opts = opts or {}
 	local character = victim.Character
@@ -1238,6 +1239,9 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 		if opts.knock == "strong" or opts.knock == "huge" then
 			st.knockImmuneUntil = now + H.knock.immunity
 		end
+	elseif opts.drag and not free then -- крюк йети: тащит к себе
+		st.knockUntil = now + opts.drag.time + 0.2
+		KnockEvent:FireClient(victim, { velocity = opts.drag.velocity, duration = opts.drag.time, stun = stun })
 	end
 	return held and "blocked" or "hit"
 end

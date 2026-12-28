@@ -16,6 +16,7 @@ local Robot = require(script.Parent:WaitForChild("RobotFx"))
 local Grave = require(script.Parent:WaitForChild("GravediggerFx"))
 
 local City = require(script.Parent:WaitForChild("CityFx"))
+local Yeti = require(script.Parent:WaitForChild("YetiFx"))
 
 local rgb = Color3.fromRGB
 
@@ -79,6 +80,25 @@ return {
 		popAt = 1.4,
 		colors = { rgb(34, 32, 38), rgb(58, 48, 42), rgb(120, 170, 210) },
 		also = Grave.also,
+	},
+	yeti = { -- рёва у него нет: roar нужен только как имя
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Idle", sleep = "Idle",
+		pace = 4.35, runPace = 4.35, shout = 0, quick = 2.4,
+		moves = {
+			hook = { clip = "HookThrow", strike = 1.56 },
+			slap = { clip = "FishSlap", strike = 1.24 },
+			bite = { clip = "IceBite", strike = 2.33 },
+			["break"] = { clip = "IceBreak", strike = 1.5 },
+		},
+		steps = {
+			Walk = { { 0.03, -2.35, 1.6, 0.5 }, { 0.53, 2.35, 1.6, 0.5 } },
+			IceBite = { { 0.125, 4.4, 3.4, 0.4 }, { 0.256, 4.4, 3.4, 0.4 } },
+			IceBreak = { { 0.376, -1.3, 4.7, 1 } },
+			Death = { { 0.372, 0, 1, 0.6 }, { 0.683, 0, 4, 1 } },
+		},
+		popAt = 2.7, dieRate = 2,
+		colors = { rgb(226, 234, 244), rgb(112, 74, 48), rgb(150, 190, 214) },
+		after = Yeti.after, leave = Yeti.leave,
 	},
 	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",

@@ -55,7 +55,13 @@ score(2, "BossGrave", 75, 7.75, 12, 16, {}, 18, 20) -- могильщик: по�
 TrialBosses.Own[2].gate = { 6.3, 8.14 } -- сперва закрытые двери крупно; створки встают на удар барабана
 score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
 -- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f
-score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
+do -- йети-рыбак: сценка идёт 1:1 с клипом IceFishing, поклёвка — удар барабанов на 13,84 с темы, оттуда доли по 112 в минуту.
+	-- Рёва нет (время за концом показа): замечает игрока он молча
+	local beat, bite = 60 / 112, 13.84
+	local stop = START + bite + 18 * beat -- последние доли держится имя
+	TrialBosses.Own[4] = { music = "BossYeti", beat = beat, length = stop, gate = { 6.5, 7.24 }, walk = { START, START + 4.5 }, act = { START + 4.5, stop + 0.3 },
+		title = 15.77, name = stop - 1.4, bar = { stop - 1.1, stop - 0.2 }, steps = {}, roar = { stop + 1, stop + 2 } }
+end
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
 score(6, "BossTroll", 160, 12, 20, 36, {}, 38, 44) -- нью-йоркский джаз: выносят на троне, танец, трость в камеру (ThroneShow)
 TrialBosses.Own[6].gate = { 5.0, 6.15 } -- носилки длинные: створки открыты до того, как крысы побежали
@@ -104,7 +110,7 @@ TrialBosses.English = {
 	{ "Grey Wolf", "Hungry guard of the first gate" },
 	{ "Gravedigger", "Digs fast. Already took your measure" },
 	{ "Circus Troupe", "The last act is still to come" },
-	{ "Yeti", "Hush, the fish are biting" },
+	{ "Fishing Yeti", "Hush, the fish are biting" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Steve", "Dandy of the old bridge" },
 	{ "Steam Bruiser", "Four arms, none of them kind" },
@@ -131,6 +137,7 @@ TrialBosses.Voice = {
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
 	gravedigger = { "BossGroan", 0.6 },
+	yeti = { "BossRoar", 0.75 },
 	city = { "BossRoar", 0.5 },
 }
 
@@ -149,11 +156,13 @@ end
 -- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь;
 -- night — на арене ночь от первой секунды показа до конца боя (атрибут игрока ArenaDark);
 -- creep — стоит в темноте за воротами, from стадов до места, wait секунд ждёт, пока они откроются, и медленно идёт шагом pace.
--- Доходит только до порога: на последнем кадре выхода план меняется на крупный, и он сразу на своём месте. level — чьё время показа
+-- Доходит только до порога: на последнем кадре выхода план меняется на крупный, и он сразу на своём месте. level — чьё время показа;
+-- near — за столько секунд до конца план меняется раньше: он уже подходит к месту и доходит до него тем же шагом
 local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
 	robot = { model = "Boss_Robot" },
 	gravedigger = { model = "Boss_Gravedigger", night = true, creep = { level = 2, pace = 4.8, from = 56, wait = 2.2 } },
+	yeti = { model = "Boss_Yeti", creep = { level = 4, pace = 4.35, from = 46.5, wait = 0, near = 1.5 } },
 	city = { model = "Boss_City" },
 }
 function TrialBosses.night(look)
@@ -183,6 +192,9 @@ local EASE_IN, EASE_OUT = 0.5, 0.6
 local function crept(creep, t, time)
 	if t >= time then
 		return 0
+	end
+	if creep.near and time - t <= creep.near then
+		return creep.pace * (time - t)
 	end
 	local long = time - creep.wait
 	t = math.max(0, t - creep.wait)

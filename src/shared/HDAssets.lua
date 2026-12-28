@@ -773,4 +773,7 @@ return {
 	["Look_Temple_TeaHouse_Garland"] = { id = 77823423366835 },
 	["Look_Temple_Tiger"] = { id = 110520425968090 },
 	["Look_Temple_WoodMan"] = { id = 90959624820977 },
+	["Boss_Yeti"] = { id = 77268189365959 },
+	["Yeti_Fish"] = { id = 101738139039291 },
+	["Yeti_Helmet"] = { id = 105286748227499 },
 }

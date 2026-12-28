@@ -28,7 +28,7 @@ local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
 local Gravedigger = require(script.Parent:WaitForChild("Gravedigger"))
 local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")),
-	gravedigger = Gravedigger, bones = Gravedigger.Bones } -- боссы, которые думают сами: свой модуль на облик
+	yeti = require(script.Parent:WaitForChild("Yeti")), gravedigger = Gravedigger, bones = Gravedigger.Bones } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -281,6 +281,7 @@ local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
 	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
 	gravedigger = { legs = 3.8, torso = Vector3.new(3.4, 3.4, 2.6), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 3.1, -0.5), color = Color3.fromRGB(40, 40, 48) },
+	yeti = { legs = 3.4, torso = Vector3.new(6, 4.4, 4), head = Vector3.new(2.6, 2.6, 2.6), neck = Vector3.new(0, 4.2, -0.5), color = Color3.fromRGB(214, 222, 234) },
 	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
 }
 local function buildClipBoss(spec, position, asleep)
@@ -789,16 +790,18 @@ end
 -- api: { damageHero(player, amount, model, fromPos, opts), broadcast(model, position, label) }
 local shoved = setmetatable({}, { __mode = "k" }) -- [корень героя] = до какого времени его несёт от удара
 local SHOVED = Config.Hero.knock.duration + 0.3 -- отброс и запас на пинг: толчок живёт на клиенте
--- from — откуда пришёл удар: от этого места героя отбросит. Без него — от самого существа
-local function hitHero(m, hero, damage, api, from, knock)
+-- from — откуда пришёл удар: от этого места героя отбросит. Без него — от самого существа.
+-- drag — вместо отброса тащит: { velocity, time }, крюк йети
+local function hitHero(m, hero, damage, api, from, knock, drag)
 	knock = knock or m.spec.knock
 	local result = api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, from or m.root.Position, {
 		kind = (knock == "strong" or knock == "huge") and "heavy" or "light",
 		knock = knock,
+		drag = drag,
 	})
 	local landed = result == "hit" or result == "blocked"
 	if landed then -- увернулся или неуязвим: его не толкнуло
-		shoved[hero.root] = os.clock() + SHOVED
+		shoved[hero.root] = os.clock() + SHOVED + (drag and drag.time or 0)
 	end
 	return landed
 end
