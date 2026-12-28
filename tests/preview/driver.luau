@@ -3616,9 +3616,18 @@ if SCENARIO == "lobby" then
 			A:SetAttribute("Stash", nil)
 			check("на базе вещь сразу на герое", Heroes.buy(A, items[3].id) == nil and A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Stash") == nil)
 			Heroes.buy(A, items[4].id)
-			check("больше четырёх вещей не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
-			for i = 1, 4 do
-				A:SetAttribute("Item_" .. items[i].id, nil)
+			local goblin = require("Config").Goblin
+			local most = goblin.maxItems
+			goblin.maxItems = 4 -- предел, если его вернут, держится
+			check("предел мест: лишнюю вещь не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
+			goblin.maxItems = most
+			local all = true
+			for i, it in ipairs(items) do
+				all = (i < 5 or Heroes.buy(A, it.id) == nil) and A:GetAttribute("Item_" .. it.id) == true and all
+			end
+			check("помещаются все вещи класса (правило ilias)", all)
+			for _, it in ipairs(items) do
+				A:SetAttribute("Item_" .. it.id, nil)
 			end
 			A:SetAttribute("Potions", potions)
 			A:SetAttribute("Shards", 0)
