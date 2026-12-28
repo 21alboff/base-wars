@@ -398,13 +398,15 @@ local function picturesOf(part, look)
 end
 
 -- Сетки и картинки должны не только скачаться, но и попасть на видеокарту, иначе комната пару секунд стоит белой:
--- PreloadAsync возвращается раньше. Поэтому сначала почти прозрачные копии WARM секунд стоят на том же месте,
--- и только потом старое меняется на новое. Дольше PATIENCE не ждём
-local PATIENCE, WARM = 10, 2.8 -- за 1,6 с часы и зеркало «Лунного бала» на слабом ПК ещё стояли белыми (Studio, d531f8d3)
+-- PreloadAsync возвращается раньше. Поэтому сначала маленькие почти прозрачные копии WARM секунд и не меньше FRAMES кадров
+-- висят прямо перед камерой: то, что за спиной или за стеной, видеокарта не готовит (облик поставили без примерки,
+-- Studio, 365b706d). Только потом старое меняется на новое. Дольше PATIENCE не ждём
+local PATIENCE, WARM, FRAMES, NEAR, TINY = 14, 2.8, 45, 3, 0.8 -- за 1,6 с часы и зеркало «Лунного бала» на слабом ПК ещё стояли белыми (Studio, d531f8d3)
 local pictures = {} -- "facade_Раса_Дом" -> true, когда готовы; число — когда начали
-local function warm(list, images, at)
+local function warm(list, images)
 	local folder = Instance.new("Folder")
 	folder.Name = "LookWarm"
+	local shown = {}
 	for _, m in ipairs(list) do
 		local copy = m:Clone()
 		for _, d in ipairs(copy:GetDescendants()) do
@@ -413,20 +415,32 @@ local function warm(list, images, at)
 				d.Transparency = 0.98
 			end
 		end
-		copy:PivotTo(at)
+		local s = copy:GetExtentsSize()
+		copy:ScaleTo(copy:GetScale() * TINY / math.max(s.X, s.Y, s.Z, 0.1))
 		copy.Parent = folder
+		table.insert(shown, copy)
 	end
 	for i, id in ipairs(images) do
 		local p = Instance.new("Part")
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		p.Size, p.Transparency, p.CFrame = Vector3.new(1, 0.05, 1), 1, at * CFrame.new(i, 0.1, 0)
+		p.Size, p.Transparency = Vector3.new(TINY, TINY, 0.05), 1
 		local d = Instance.new("Decal")
-		d.Face, d.Texture, d.Transparency = Enum.NormalId.Top, id, 0.98
+		d.Face, d.Texture, d.Transparency = Enum.NormalId.Back, id, 0.98 -- лицом к камере
 		d.Parent = p
 		p.Parent = folder
+		table.insert(shown, p)
 	end
 	folder.Parent = workspace
-	return folder
+	local time, frames = 0, 0
+	while time < WARM or frames < FRAMES do
+		local eye = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.identity
+		for i, copy in ipairs(shown) do
+			copy:PivotTo(eye * CFrame.new(((i - 1) % 4 - 1.5) * 0.5, -0.3, -NEAR))
+		end
+		time += task.wait() or WARM
+		frames += 1
+	end
+	folder:Destroy()
 end
 
 local function ready(part, look, house)
@@ -440,17 +454,12 @@ local function ready(part, look, house)
 	end
 	if not pictures[key] then
 		pictures[key] = os.clock()
-		local at = house:GetAttribute(part == "facade" and "LookFrame" or "InteriorFrame")
 		task.spawn(function()
 			local images = picturesOf(part, look)
 			local all = table.clone(list)
 			table.move(images, 1, #images, #all + 1, all)
 			pcall(ContentProvider.PreloadAsync, ContentProvider, all)
-			if typeof(at) == "CFrame" then
-				local folder = warm(list, images, at)
-				task.wait(WARM)
-				folder:Destroy()
-			end
+			pcall(warm, list, images)
 			pictures[key] = true
 		end)
 	end
