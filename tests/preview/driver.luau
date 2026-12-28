@@ -5686,7 +5686,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("без одной кости босс всё равно на выходе", stump ~= nil)
 				lost.Parent, lost = socket, nil
 			end
-			if not heard and clock - started >= 2 and short ~= "n" and short ~= "k" and short ~= "p" and short ~= "o" then
+			if not heard and clock - started >= 2 and short ~= "e" and short ~= "n" and short ~= "k" and short ~= "p" and short ~= "o" then
 				heard = true -- отзыв ilias 27.12: с первой секунды показа музыка босса, а не лобби
 				local entry, T = require("SoundBank").Music[Bosses.Own[hall].music], Bosses.timing(last("State").run.intro.full, hall)
 				local audio = game:GetService("SoundService").GameAudio
@@ -5747,7 +5747,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 			check("имя кистью видно, букв " .. n, n >= 3 and not pg.TrialBoss.Card.Visible)
 		end
-		if short == "e" then
+		local named = second - Bosses.timing(true, hall).name
+		if short == "e" and named > 0.1 and named < 1.2 then -- карточка стоит на экране только эти секунды
 			check("английская карточка: " .. pg.TrialBoss.Card.BossName.Text .. ", " .. pg.TrialBoss.Card.BossTitle.Text, pg.TrialBoss.Card.Visible and pg.TrialBoss.Card.BossName.Text == string.upper(Bosses.English[hall][1])
 				and pg.TrialBoss.Card.BossTitle.Text == Bosses.English[hall][2] and pg.TrialBoss.Skip.Text == "Skip")
 		end
