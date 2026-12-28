@@ -907,6 +907,10 @@ local function startFight(level, group)
 		if fight.inside[p] then
 			table.insert(here, p)
 			introSeen[p][level] = true
+			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Health = hum.MaxHealth -- каждый бой с полным здоровьем: раны прошлого не переходят (отчёт dot 434)
+			end
 		else
 			fight.fought[p] = nil -- погиб до появления босса: в бою не был, награды за него нет
 		end
