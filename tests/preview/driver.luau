@@ -9475,6 +9475,8 @@ if SCENARIO == "ui" then
 				base.Parent = bases
 				local made = {}
 				lookModels()
+				local wait = task.wait
+				task.wait = function() end -- прогрев картинок облика (LookDraw) здесь мгновенный
 				for i, id in ipairs({ "Tavern", "Stable", "Citadel" }) do
 					local m = Instance.new("Model")
 					m.Name = id
@@ -9536,12 +9538,13 @@ if SCENARIO == "ui" then
 				if el("Title").Text ~= "Харчевня" then
 					bad("стрелка не привела к харчевне")
 				end
-				if wall.LocalTransparencyModifier ~= 1 then
-					bad("стена между камерой и зданием не спрятана")
+				local side = wall.CFrame:PointToObjectSpace(camera.CFrame.Position).Z * wall.CFrame:PointToObjectSpace(made.Tavern:GetAttribute("LookFrame").Position).Z
+				if side < 0 and wall.LocalTransparencyModifier ~= 1 then
+					bad("камера за стеной двора, а стена не спрятана")
 				end
 				look("фасад", true)
 				el("Extra").Activated:__fire()
-				if not made.Tavern:FindFirstChild("Look_facade") or not shown(el("BuySeals")) or shown(el("Put")) or shown(el("BuyRobux")) then
+				if not made.Tavern:FindFirstChild("Look_facade") or not shown(el("BuySeals")) or shown(el("Put")) or not shown(el("BuyRobux")) then
 					bad("примерка нового фасада не работает")
 				end
 				look("примерка", true)
@@ -9589,6 +9592,7 @@ if SCENARIO == "ui" then
 					CS:RemoveTag(m, "LookHouse")
 				end
 				bases:Destroy()
+				task.wait = wait
 			end
 			-- в замке: склад полон и на здание хватает: сначала собрать доход, после сбора строить
 			for _, c in ipairs({ { 100000, "Склад полон, соберите монеты: 100000" }, { 0, "монет хватает, постройте" } }) do

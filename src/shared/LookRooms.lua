@@ -26,11 +26,13 @@ Rooms.Size = {
 	Look_Kingdom_GardenFountain = { 4.2, 6.4, 4.2 },
 	Look_Kingdom_GardenThrone = { 7.8, 9, 5.0 },
 	Look_Kingdom_Globe = { 4.4, 4.6, 3.6 },
-	Look_Kingdom_IvyColumn = { 2.7, 11.28, 2.7 },
+	Look_Kingdom_GardenBanner = { 5, 6.29, 0.48 },
 	Look_Kingdom_LanceRack = { 6.0, 6.6, 2.5 },
 	Look_Kingdom_LanternTree = { 5.4, 7.6, 2.3 },
 	Look_Kingdom_Lectern = { 5.1, 4.8, 2.0 },
+	Look_Kingdom_RoseBed = { 4.85, 1.47, 1.78 },
 	Look_Kingdom_RoseBench = { 5.0, 4.2, 3.1 },
+	Look_Kingdom_RoseColumn = { 3.73, 12.79, 3.76 },
 	Look_Kingdom_RoseTree = { 2.7, 5.6, 2.7 },
 	Look_Kingdom_TentBed = { 5.7, 8.2, 4.8 },
 	Look_Kingdom_ToyHorse = { 5.9, 6, 2.1 },
@@ -84,6 +86,16 @@ Rooms.Size = {
 	Look_Temple_TeaCounter = { 6.38, 7.4, 4.2 },
 	Look_Temple_Tiger = { 4.96, 6.6, 7.22 },
 	Look_Temple_WoodMan = { 3.21, 6.2, 4 },
+	Look_Midnight_Barracks_Garland = { 23.09, 2.7, 1.01 },
+	Look_Midnight_Citadel_Garland = { 14.8, 2.37, 0.42 },
+	Look_Midnight_Lab_Garland = { 13.82, 2.12, 0.74 },
+	Look_Pirates_Barracks_Garland = { 22.8, 2.69, 0.94 },
+	Look_Pirates_Citadel_Garland = { 18.8, 2.25, 0.58 },
+	Look_Pirates_Tavern_Garland = { 14, 2.22, 0.64 },
+	Look_Pirates_Treasury_Garland = { 14.4, 2.12, 0.81 },
+	Look_Temple_Barracks_Garland = { 22.8, 3.53, 0.92 },
+	Look_Temple_Citadel_Garland = { 17.6, 3.03, 1.1 },
+	Look_Temple_TeaHouse_Garland = { 14, 2.1, 1.04 },
 	Kingdom_Candelabrum = { 1.6, 6, 1.6 },
 	Kingdom_Stool = { 1.7, 1.9, 1.7 },
 	Pirates_Stool = { 2.3, 2.6, 2.4 },
@@ -94,42 +106,20 @@ Rooms.Size = {
 -- lights: { x, y, z, цвет, дальность, яркость }, fires: { x, y, z, размер } — живой огонь
 -- fixed: чего от обычной комнаты не убрать { x, z, ширина, глубина }: колонны, помост, стол архитектора
 local FIRE, CANDLE = { 255, 150, 70 }, { 255, 200, 130 }
--- Отделка: decor — плоские детали { x, y, z, ширина, высота, глубина, цвет, материал }. Обычный ковёр комнаты при этом спрятан
-local function join(...)
-	local out = {}
-	for _, list in ipairs({ ... }) do
-		table.move(list, 1, #list, #out + 1, out)
-	end
-	return out
-end
-local function rug(x, z, w, d, color, trim, material)
-	return { { x, Rooms.FLOOR + 0.05, z, w + 0.4, 0.06, d + 0.4, trim, "Fabric" }, { x, Rooms.FLOOR + 0.07, z, w, 0.06, d, color, material or "Fabric" } }
-end
--- Гирлянда под потолком: шнур от x0 до x1 и n огоньков, цвета по очереди, шнур провисает к середине
-local function garland(x0, x1, y, z, n, size, colors)
-	local out = {}
-	for i = 1, n do
-		local t = (i - 0.5) / n
-		local x, drop = x0 + (x1 - x0) * t, 1.1 * (1 - (2 * t - 1) ^ 2)
-		table.insert(out, { x, y - drop - size / 2, z, size, size, size, colors[(i - 1) % #colors + 1], "Neon" })
-		table.insert(out, { x, y - drop, z, (x1 - x0) / n + 0.05, 0.08, 0.08, { 70, 52, 40 }, "Fabric" })
-	end
-	return out
-end
--- Мелочь на полу вокруг точки: лепестки, монеты
-local function scatter(x, z, w, d, n, size, color, material)
-	local out = {}
-	for i = 1, n do
-		local a, r = i * 2.4, math.sqrt((i - 0.3) / n)
-		table.insert(out, { x + math.cos(a) * r * w / 2, Rooms.FLOOR + 0.1 + (i % 3) * 0.015, z + math.sin(a) * r * d / 2, size, 0.04, size * 0.8, color, material })
-	end
-	return out
+-- Отделка: rugs — ковры { x, z, ширина, глубина }, картинка LookRug<Раса>_<Дом> из LookPictures (обычный ковёр комнаты при
+-- этом спрятан); scatter — мелочь на полу: { x, z, ширина, глубина, сколько, размер, цвет, материал }.
+-- В окна LookDraw вставляет картинку расы LookWindow<Раса>.
+-- Гирлянда с фонариками под потолком: одна модель от стены до стены, top — на какой высоте закреплена верёвка
+local function garland(look, top, z)
+	local name = "Look_" .. look .. "_Garland"
+	return { name, 0, z, 0, 1, false, top - Rooms.Size[name][2] }
 end
 -- Первым в items — самый заметный предмет: он же на карточке в лавке гоблина (Rooms.showpiece)
 Rooms.List = {
 	-- «Удачливый охотник»: та же харчевня, обставленная как охотничий дом
 	Kingdom_Tavern = {
 		size = { 13.6, 8.6, 12.6 },
+		rugs = { { 0, -2.8, 3.3, 5.95 } },
 		items = {
 			{ "Look_Hunter_Fireplace", 0, 4.15, 0, 0.86, true },
 			{ "Look_Hunter_Shelf", -5.3, 3.45, 270, 0.6, true },
@@ -147,7 +137,7 @@ Rooms.List = {
 		lights = { { 0, 2.2, 2.4, FIRE, 15, 1.5 }, { 0, 6.6, -0.6, CANDLE, 16, 1.1 } },
 		fires = { { 0, 1.15, 3.35, 1.7 }, { 4.55, 0.5, 3.95, 0.9 } },
 	},
-	-- «Королевский сад»: трон из живых корней, фонтан, фонарные деревья, плющ на колоннах
+	-- «Королевский сад»: трон из живых корней, фонтан, мраморный пол с мозаикой, розы на колоннах и в клумбах
 	Kingdom_Citadel = {
 		size = { 23.8, 14, 19.5 },
 		items = {
@@ -159,10 +149,16 @@ Rooms.List = {
 			{ "Look_Kingdom_RoseBench", -9.95, -7.0, 270, 0.85, true },
 			{ "Look_Kingdom_RoseBench", 9.95, -7.0, 90, 0.85, true },
 			{ "Look_Kingdom_GardenFountain", 9.4, -0.5, 90, 0.82, true },
-			{ "Look_Kingdom_IvyColumn", -7.8, -4, 0, 1, false, 0.4 },
-			{ "Look_Kingdom_IvyColumn", 7.8, -4, 90, 1, false, 0.4 },
-			{ "Look_Kingdom_IvyColumn", -7.8, 3, 180, 1, false, 0.4 },
-			{ "Look_Kingdom_IvyColumn", 7.8, 3, 270, 1, false, 0.4 },
+			{ "Look_Kingdom_RoseColumn", -7.8, -4, 0, 1 },
+			{ "Look_Kingdom_RoseColumn", 7.8, -4, 90, 1 },
+			{ "Look_Kingdom_RoseColumn", -7.8, 3, 180, 1 },
+			{ "Look_Kingdom_RoseColumn", 7.8, 3, 270, 1 },
+			{ "Look_Kingdom_RoseBed", -10.55, 4.6, 270, 0.85, true, 1.4 },
+			{ "Look_Kingdom_RoseBed", 10.55, 4.6, 90, 0.85, true, 1.4 },
+			{ "Look_Kingdom_GardenBanner", -9.5, 9.0, 0, 0.75, false, 8.5 },
+			{ "Look_Kingdom_GardenBanner", 9.5, 9.0, 0, 0.75, false, 8.5 },
+			{ "Look_Kingdom_GardenBanner", -11.15, -0.2, 270, 0.75, false, 8.5 },
+			{ "Look_Kingdom_GardenBanner", 11.15, -0.2, 90, 0.75, false, 8.5 },
 		},
 		lights = { { -8.9, 6, 6.4, CANDLE, 14, 1.1 }, { 8.9, 6, 6.4, CANDLE, 14, 1.1 }, { 0, 8, 2, { 255, 236, 200 }, 20, 0.7 } },
 		fixed = { { -7.8, -4, 2.2, 2.2 }, { 7.8, -4, 2.2, 2.2 }, { -7.8, 3, 2.2, 2.2 }, { 7.8, 3, 2.2, 2.2 }, { -10, -0.5, 2.8, 4.8 } },
@@ -170,6 +166,7 @@ Rooms.List = {
 	-- «Турнирный лагерь»: койки под шатрами, деревянный конь, кубки
 	Kingdom_Barracks = {
 		size = { 23.2, 11, 17.2 },
+		rugs = { { 0, -2.6, 5.2, 9.4 } },
 		items = {
 			{ "Look_Kingdom_TentBed", -8.8, -0.7, 270, 0.92, true },
 			{ "Look_Kingdom_TentBed", -8.8, 5.1, 270, 0.92, true },
@@ -189,6 +186,7 @@ Rooms.List = {
 	-- «Монастырская библиотека»: книжные шкафы между окнами, орёл с книгой, стол писца
 	Kingdom_Chapel = {
 		size = { 11.2, 10.5, 17.6 },
+		rugs = { { 0, -3.4, 4, 7.2 } },
 		items = {
 			{ "Look_Kingdom_Lectern", 0, 6.3, 0, 0.95, true, 0.9 },
 			{ "Look_Kingdom_Armillary", 3.8, 6.8, 0, 0.9, true, 0.9 },
@@ -213,10 +211,10 @@ Rooms.List = {
 			{ "Look_Midnight_Mirror", -5.2, 6.5, 0, 0.8, true, 0.9 },
 			{ "Look_Midnight_MoonCandles", -6.3, -5.9, 180, 0.8, true },
 			{ "Look_Midnight_MoonCandles", 6.3, -6.6, 180, 0.8, true },
+			garland("Midnight_Citadel", 12.8, -4),
+			garland("Midnight_Citadel", 12.8, 1),
 		},
-		decor = join(rug(0, -2.6, 2.8, 9, { 66, 40, 104 }, { 176, 182, 200 }),
-			garland(-7.4, 7.4, 11.4, -4, 9, 0.24, { { 214, 220, 255 }, { 178, 140, 255 } }),
-			garland(-7.4, 7.4, 11.4, 1, 9, 0.24, { { 178, 140, 255 }, { 214, 220, 255 } })),
+		rugs = { { 0, -3, 4.6, 8.3 } },
 		lights = { { -5, 6, 4.8, { 140, 255, 190 }, 12, 0.35 }, { 5, 6.5, 4.8, { 140, 255, 190 }, 12, 0.3 }, { 4.4, 5, -1.9, { 186, 130, 255 }, 11, 0.4 } },
 		fixed = { { -6.4, -1.9, 2.8, 4.8 } },
 	},
@@ -234,10 +232,9 @@ Rooms.List = {
 			{ "Look_Midnight_PumpkinStack", 10.3, 7.6, 0, 0.8, true },
 			{ "Look_Midnight_Scarecrow", -8.6, -7.4, 180, 0.85, true },
 			{ "Look_Midnight_PumpkinStack", 9.2, -7.1, 200, 0.85, true },
+			garland("Midnight_Barracks", 9.9, 8.2),
 		},
-		decor = join(rug(0, -1.6, 6, 10, { 74, 48, 108 }, { 222, 120, 40 }),
-			garland(-11.4, 11.4, 9.6, -4.5, 13, 0.35, { { 255, 140, 40 }, { 170, 100, 230 }, { 130, 220, 90 } }),
-			garland(-11.4, 11.4, 9.6, 2, 13, 0.35, { { 130, 220, 90 }, { 255, 140, 40 }, { 170, 100, 230 } })),
+		rugs = { { 0, -1.8, 6.7, 9 } },
 		lights = { { -8, 4, 6.5, { 255, 156, 60 }, 13, 0.5 }, { 8, 4, 6.5, { 255, 156, 60 }, 13, 0.5 }, { 9, 3.5, -5.2, { 255, 156, 60 }, 11, 0.4 } },
 		fires = { { 0, 1.1, 5.6, 2 } },
 	},
@@ -251,9 +248,9 @@ Rooms.List = {
 			{ "Look_Midnight_MushroomBed", -5.85, -3.8, 270, 0.85, true },
 			{ "Look_Midnight_MushroomBed", 5.85, -1.0, 90, 0.8, true },
 			{ "Look_Midnight_Terrarium", 5.4, -4.9, 0, 0.72, true },
+			garland("Midnight_Lab", 8.1, 5.9),
 		},
-		decor = join(rug(0, -1.8, 4.4, 8.6, { 70, 104, 52 }, { 96, 70, 46 }, "Grass"),
-			garland(-6.8, 6.8, 8, -3.4, 9, 0.28, { { 120, 255, 170 }, { 90, 200, 255 } })),
+		rugs = { { 0, -1.9, 4.6, 8.3 } },
 		lights = { { -4.4, 3.6, -3.8, { 90, 220, 255 }, 11, 0.5 }, { 4.4, 3.6, -1, { 190, 120, 255 }, 11, 0.5 }, { 0, 7, 1.5, { 140, 255, 190 }, 13, 0.3 } },
 	},
 	-- «Зал дракона»: нефритовый трон с драконами, пруд с карпами, барабан
@@ -268,9 +265,10 @@ Rooms.List = {
 			{ "Look_Temple_DragonLamp", 4.35, 5.6, 0, 0.85, true, 0.9 },
 			{ "Look_Temple_BambooFountain", -7.2, -5.7, 180, 0.68, true },
 			{ "Look_Temple_DragonLamp", 7.6, -6.7, 180, 0.95, true },
+			garland("Temple_Citadel", 12.8, -4.5),
+			garland("Temple_Citadel", 12.8, 0.5),
 		},
-		decor = join(rug(0, -2.4, 2.8, 9.4, { 158, 34, 34 }, { 214, 166, 70 }),
-			garland(-8.8, 8.8, 11.6, -4.5, 9, 0.49, { { 255, 96, 64 } }), garland(-8.8, 8.8, 11.6, 0.5, 9, 0.49, { { 255, 96, 64 } })),
+		rugs = { { 0, -2.9, 4.6, 8.3 } },
 		lights = { { -4.5, 5.6, 4.4, { 255, 120, 70 }, 14, 1.1 }, { 4.5, 5.6, 4.4, { 255, 120, 70 }, 14, 1.1 }, { 7.4, 5, -5.2, { 255, 120, 70 }, 11, 0.9 }, { 0, 9, -1, { 255, 236, 200 }, 20, 0.7 } },
 		fixed = { { -7.6, -1.4, 2.8, 4.8 } },
 	},
@@ -289,9 +287,9 @@ Rooms.List = {
 			{ "Look_Temple_WoodMan", -5.0, -6.9, 180, 0.9, true },
 			{ "Look_Temple_DragonLamp", -4.7, 7.6, 0, 0.95, true },
 			{ "Look_Temple_DragonLamp", 4.7, 7.6, 0, 0.95, true },
+			garland("Temple_Barracks", 9.9, 8.2),
 		},
-		decor = join(rug(0, -3.0, 11, 7.6, { 204, 188, 136 }, { 44, 96, 72 }), { { 0, 0.42, -3.0, 0.14, 0.04, 7.6, { 44, 96, 72 }, "Fabric" }, { 0, 0.42, -3.0, 11, 0.04, 0.14, { 44, 96, 72 }, "Fabric" } },
-			garland(-11.4, 11.4, 9.4, -3, 9, 0.39, { { 255, 196, 120 } })),
+		rugs = { { 0, -3, 11, 8.2 } },
 		lights = { { -4.7, 5, 6.2, { 255, 196, 120 }, 15, 1.2 }, { 4.7, 5, 6.2, { 255, 196, 120 }, 15, 1.2 }, { 0, 8, -3, { 255, 196, 120 }, 20, 0.9 } },
 	},
 	-- «Чайный сад сакуры»: цветущее дерево, прилавок с фонарями, столик с подушками-лотосами
@@ -304,9 +302,8 @@ Rooms.List = {
 			{ "Look_Temple_LotusTable", 0.2, -0.7, 45, 0.6 },
 			{ "Look_Temple_Screen", 6.45, -2.6, 90, 0.62, true },
 		},
-		decor = join(rug(0.2, -0.8, 10.4, 8.4, { 206, 190, 140 }, { 176, 60, 64 }), { { 0.2, 0.42, -0.8, 0.12, 0.04, 8.4, { 120, 92, 60 }, "Fabric" } },
-			scatter(-4.2, -3.6, 5.6, 5.4, 22, 0.3, { 240, 142, 184 }, "SmoothPlastic"),
-			garland(-7, 7, 8, -3.2, 8, 0.32, { { 255, 160, 190 }, { 255, 226, 190 } })),
+		rugs = { { 0.2, -0.8, 10.4, 7.75 } },
+		scatter = { { -4.2, -3.6, 5.6, 5.4, 22, 0.28, { 240, 142, 184 }, "SmoothPlastic" } },
 		lights = { { 1.4, 5, 2.4, { 255, 170, 170 }, 12, 1 }, { 5.8, 5, 2.4, { 255, 170, 170 }, 12, 1 }, { -4, 6.6, -2, { 255, 196, 120 }, 14, 0.9 } },
 	},
 	-- «Зал морского царя»: трон-раковина, жемчужница, аквариум
@@ -319,9 +316,10 @@ Rooms.List = {
 			{ "Look_Pirates_CoralCandles", 5.5, 5.9, 0, 0.9, true, 0.9 },
 			{ "Look_Pirates_Aquarium", -7.1, -7.1, 180, 0.8, true },
 			{ "Look_Pirates_Globe", 7.7, -6.6, 200, 0.72, true },
+			garland("Pirates_Citadel", 12.8, -4.2),
+			garland("Pirates_Citadel", 12.8, 0.8),
 		},
-		decor = join(rug(0, -2.6, 2.8, 9.4, { 28, 120, 138 }, { 230, 196, 130 }),
-			garland(-9.4, 9.4, 11.4, -4.2, 11, 0.29, { { 130, 230, 240 }, { 236, 240, 255 } }), garland(-9.4, 9.4, 11.4, 0.8, 11, 0.29, { { 236, 240, 255 }, { 130, 230, 240 } })),
+		rugs = { { 0, -2.9, 4.6, 8.3 } },
 		lights = { { -5.5, 6.4, 4.6, CANDLE, 14, 1.1 }, { 5.5, 6.4, 4.6, CANDLE, 14, 1.1 }, { 6, 3, -1.4, { 190, 200, 255 }, 12, 1.2 }, { -7, 4, -4.8, { 110, 214, 230 }, 12, 1.1 } },
 		fixed = { { -8.3, -1.6, 2.8, 4.8 } },
 	},
@@ -340,8 +338,7 @@ Rooms.List = {
 			{ "Look_Pirates_OarRack", 7.9, -7.7, 180, 0.75, true },
 			{ "Look_Pirates_PalmTub", -9.8, -7.0, 0, 0.78, true },
 		},
-		decor = join(rug(0, -1.8, 9, 11, { 226, 200, 140 }, { 196, 158, 92 }, "Sand"),
-			garland(-11.4, 11.4, 9.4, -4.6, 13, 0.29, { { 255, 214, 110 }, { 90, 210, 220 }, { 255, 120, 90 } })),
+		rugs = { { 0, -1.8, 7.5, 10 } },
 		lights = { { 0, 7.4, 2, { 255, 236, 200 }, 20, 1 }, { -8, 7, -5, { 255, 196, 120 }, 16, 0.8 }, { 8, 7, -5, { 255, 196, 120 }, 16, 0.8 } },
 		fires = { { 0, 2.25, 5.65, 1.3 } },
 	},
@@ -359,9 +356,9 @@ Rooms.List = {
 			{ "Pirates_Stool", -2.3, -3.0, 300, 0.7 },
 			{ "Pirates_Stool", -5.9, -1.8, 30, 0.7 },
 			{ "Look_Pirates_WheelLamp", 0, -1, 0, 0.95, false, 5.3 },
+			garland("Pirates_Tavern", 8.5, 5.9),
 		},
-		decor = join(rug(0, -3.2, 3, 5.4, { 40, 108, 150 }, { 232, 226, 206 }),
-			garland(-7, 7, 8.4, -4.2, 8, 0.29, { { 255, 214, 130 } })),
+		rugs = { { 0, -3.5, 3.4, 6.1 } },
 		lights = { { 0, 5.6, -1.6, CANDLE, 17, 1.3 }, { 3.2, 2.4, 2.4, FIRE, 11, 1 }, { -3.3, 6, 3.6, { 110, 214, 230 }, 11, 0.6 } },
 	},
 	-- «Затонувший корабль»: осьминог на сундуке, золото в кораллах, идол-попугай
@@ -374,10 +371,10 @@ Rooms.List = {
 			{ "Look_Pirates_CoralCandles", 5.2, 4.9, 0, 0.85, true },
 			{ "Look_Pirates_MapTable", -5.7, -1.0, 270, 0.74, true },
 			{ "Look_Pirates_Globe", 5.7, -4.3, 200, 0.6, true },
+			garland("Pirates_Treasury", 8.7, 5.3),
 		},
-		decor = join(rug(0, -0.6, 8.6, 10, { 214, 190, 134 }, { 190, 160, 104 }, "Sand"),
-			scatter(0, 1.2, 8, 7, 26, 0.34, { 244, 196, 70 }, "Metal"),
-			garland(-7.2, 7.2, 8.6, -2.6, 8, 0.25, { { 120, 230, 240 } })),
+		rugs = { { 0, -0.7, 7, 9.4 } },
+		scatter = { { 0, 1.2, 8, 7, 26, 0.34, { 244, 196, 70 }, "Metal" } },
 		lights = { { 0, 5.6, 0.6, { 255, 200, 90 }, 13, 1.2 }, { 5.2, 5.6, 3.6, CANDLE, 11, 0.9 }, { -4, 7, -3, { 110, 214, 230 }, 16, 1 } },
 	},
 }

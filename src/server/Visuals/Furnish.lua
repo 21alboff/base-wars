@@ -6,6 +6,7 @@
 
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
+local LobbyHD = require(script.Parent.LobbyHD)
 local C, Mat = Kit.C, Kit.Mat
 
 local Furnish = {}
@@ -452,7 +453,9 @@ function Furnish.architectDesk(k)
 	local desk = Instance.new("Model")
 	desk.Name = "ArchitectDesk"
 	desk.Parent = k.parent
-	local d = Kit.new(desk, k.origin, k.scale, nil)
+	-- пока модель Desk_Architect не приехала, виден стол из простых деталей
+	local site = LobbyHD.site(desk, "Desk_Architect", k.origin, { 5.3 * k.scale, 5.03 * k.scale, 3.25 * k.scale })
+	local d = Kit.new(site, k.origin, k.scale, nil)
 	local wood, dark = rgb(122, 78, 44), rgb(78, 48, 28)
 	for _, x in ipairs({ -2.2, 2.2 }) do
 		for _, z in ipairs({ -1.1, 1.1 }) do
@@ -489,7 +492,7 @@ function Furnish.architectDesk(k)
 	local light = Instance.new("PointLight")
 	light.Color, light.Range, light.Brightness = CANDLE, 9, 0.9
 	light.Parent = lamp
-	local handle = HDModels.lightPoint(d, 0, 3.6, -0.9)
+	local handle = HDModels.lightPoint(Kit.new(desk, k.origin, k.scale, nil), 0, 3.6, -0.9) -- не в site: оттуда детали убирают
 	handle.Name = "Handle"
 	return desk
 end

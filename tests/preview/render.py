@@ -71,6 +71,7 @@ MODULES = {
     "BuildingLooks": "src/shared/BuildingLooks.lua",
     "LookDraw": "src/client/LookDraw.lua",
     "LookRooms": "src/shared/LookRooms.lua",
+    "LookPictures": "src/shared/LookPictures.lua",
     "LookStock": "src/server/HomeBase/LookStock.lua",
     "ArchitectUI": "src/client/ArchitectUI.client.lua",
     "Architect": "src/server/HomeBase/Architect.lua",

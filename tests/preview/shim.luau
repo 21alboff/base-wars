@@ -575,6 +575,18 @@ function Inst:GetPivot()
 	if props.WorldPivot then return props.WorldPivot end
 	return CFrame.new()
 end
+function Inst:GetExtentsSize() -- габарит по осям мира
+	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, p in ipairs(partsOf(self)) do
+		local c, s = p.CFrame, p.Size / 2
+		local x, y, z = c.XVector, c.YVector, c.ZVector
+		local r = Vector3.new(math.abs(x.X) * s.X + math.abs(y.X) * s.Y + math.abs(z.X) * s.Z, math.abs(x.Y) * s.X + math.abs(y.Y) * s.Y + math.abs(z.Y) * s.Z,
+			math.abs(x.Z) * s.X + math.abs(y.Z) * s.Y + math.abs(z.Z) * s.Z)
+		lo = Vector3.new(math.min(lo.X, c.X - r.X), math.min(lo.Y, c.Y - r.Y), math.min(lo.Z, c.Z - r.Z))
+		hi = Vector3.new(math.max(hi.X, c.X + r.X), math.max(hi.Y, c.Y + r.Y), math.max(hi.Z, c.Z + r.Z))
+	end
+	return hi.X < lo.X and Vector3.new(0, 0, 0) or hi - lo
+end
 function Inst:PivotTo(cf)
 	if PART_CLASSES[rawget(self, "ClassName")] then self.CFrame = cf return end
 	if rawget(self, "ClassName") ~= "Model" then return end

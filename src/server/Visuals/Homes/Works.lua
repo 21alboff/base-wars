@@ -68,14 +68,14 @@ end
 
 -- Стол: frame — середина на полу, игрок подходит со стороны -Z
 function Works.desk(frame, parent)
-	local k = Kit.new(LobbyHD.site(parent, "Work_Desk", frame, { 5.6, 4.6, 2.95 }, { exact = true }), frame)
+	local k = Kit.new(LobbyHD.site(parent, "Desk_Steward", frame, { 5.2, 4.52, 3.5 }), frame)
 	k.box(5.6, 0.4, 2.8, 0, 2.7, 0, WOOD, M.Wood)
 	for _, x in ipairs({ -2.3, 2.3 }) do
 		k.box(0.5, 2.6, 2.2, x, 1.3, 0, DARK, M.Wood)
 	end
 	k.box(1.8, 1.6, 0.1, 0, 1.9, -1.45, BLUE, M.Fabric)
 	k.box(2.2, 0.06, 1.4, 0, 2.95, -0.2, Color3.fromRGB(236, 222, 184), M.Fabric)
-	solids(parent, frame, { { 5.6, 3, 2.8, 0, 0, 0 } })
+	solids(parent, frame, { { 5.2, 3, 3.3, 0, 0, 0 } })
 end
 
 ------------------------------------------------------------------

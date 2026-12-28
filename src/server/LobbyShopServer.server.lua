@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local Profiles = require(script.Parent:WaitForChild("Profiles"))
 
@@ -38,6 +39,13 @@ end
 Profiles.onLoaded(rollDeal)
 
 -- Покупка (id, key) или обмен монет всех замков на печати (id = nil)
+-- Куплен облик здания: замок, если он стоит, обновит HomeBase.Architect
+local function noteLook(player, id)
+	if Looks.parse(id) then
+		player:SetAttribute("LookBought", (player:GetAttribute("LookBought") or 0) + 1)
+	end
+end
+
 local function deal(player, exchange, id, key, requestId, price)
 	if type(requestId) ~= "number" or requestId % 1 ~= 0 or requestId < 1 or requestId > 999999 then
 		return
@@ -78,6 +86,9 @@ local function deal(player, exchange, id, key, requestId, price)
 	end)
 	-- печати потрачены: сначала запись, потом «куплено»
 	local unsaved = ok == true and status == "ok" and not Profiles.saveNow(player)
+	if ok == true and not exchange then
+		noteLook(player, id)
+	end
 	RequestEvent:FireClient(player, { ok = ok == true, text = text, unsaved = unsaved, request = requestId })
 end
 
@@ -122,6 +133,7 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
 	end)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if player and text and decision == Enum.ProductPurchaseDecision.PurchaseGranted then
+		noteLook(player, key)
 		RequestEvent:FireClient(player, { ok = true, paid = true, text = text })
 	end
 	return decision
