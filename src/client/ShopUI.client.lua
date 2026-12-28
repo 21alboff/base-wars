@@ -624,7 +624,8 @@ local function placeRow()
 			if slots then
 				local sw = (slots.w - (#itemSlots - 1) * gap) / #itemSlots
 				s.button.Position, s.button.Size = UDim2.fromOffset(slots.x + (i - 1) * (sw + gap), slots.y), UDim2.fromOffset(sw, slots.h)
-				s.picture.Size = UDim2.fromOffset(38, 38)
+				local pic = math.min(38, sw - 3) -- планшет: шесть мест в узком ряду
+				s.picture.Size = UDim2.fromOffset(pic, pic)
 				s.button.Visible = true
 			else
 				-- телефон: купленные вещи одним рядом внизу по центру (просьба ilias), между кругом армии и способностями;

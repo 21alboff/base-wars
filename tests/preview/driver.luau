@@ -13233,7 +13233,7 @@ if SCENARIO == "ui" then
 			if not string.find(list.Row_potion.Note.Text, "ждёт на базе") then
 				bad("лавка: у зелья, купленного вдали, не написано, что оно на базе")
 			end
-			-- четыре вещи сразу: ряд целиком на экране и ничего не задевает
+			-- все вещи сразу: ряд целиком на экране и ничего не задевает
 			local all = {}
 			for _, it in ipairs(Cfg.Goblin.items) do
 				if not it.stack and #all < Cfg.Goblin.maxItems then
@@ -13253,16 +13253,14 @@ if SCENARIO == "ui" then
 					apart({ { s, "вещь " .. i }, { find("BattleUI", "ArmyNeed"), "казна у круга армии" }, { find("SkillsUI", "Level"), "уровень героя" } })
 				end
 			end
-			-- все места заняты, а в списке ещё вещь: отметку можно снять (отчёт dot 401)
+			-- все места заняты, а в списке ещё вещь: отметку можно снять (отчёт dot 401). Бывает, только если мест меньше, чем вещей класса
 			local extra
 			for _, it in ipairs(Cfg.Goblin.items) do
 				if not it.stack and not table.find(all, it.id) and it.class == thing.class then
 					extra = it
 				end
 			end
-			if not extra then
-				bad("проверка лавки: нет пятой вещи своего класса")
-			else
+			if extra then
 				localPlayer:SetAttribute("Wish", extra.id)
 				reopen(0)
 				local r = list["Row_" .. extra.id]
