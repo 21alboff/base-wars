@@ -93,6 +93,10 @@ local PLAIN_CHIPS = { -- цвета обычных домов и комнат: �
 	Temple = { facade = { { 46, 128, 108 }, { 226, 210, 176 }, { 178, 52, 44 } }, interior = { { 206, 190, 140 }, { 60, 140, 110 }, { 196, 158, 70 } } },
 	Pirates = { facade = { { 176, 76, 54 }, { 146, 100, 62 }, { 60, 140, 160 } }, interior = { { 140, 96, 60 }, { 40, 116, 120 }, { 204, 158, 76 } } },
 }
+for _, c in ipairs({ plain, extra }) do -- длинное название мельчает, а не обрезается
+	c.name.TextScaled = true
+	make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }, c.name)
+end
 local put = button(panel, "Put", "go", 17)
 local buySeals = button(panel, "BuySeals", "go", 17)
 local sealPrice = SealPrice.new(buySeals, { text = 18, icon = 24 })
@@ -338,11 +342,14 @@ local function facadeView(model, aspect)
 end
 
 -- Из угла у двери на всю комнату
-local function roomView(model)
+local function roomView(model, aspect)
 	local frame, size = model:GetAttribute("InteriorFrame"), model:GetAttribute("InteriorSize")
 	local room = frame * CFrame.Angles(0, math.pi, 0)
 	local eye = (room * CFrame.new(-size.X * 0.12, size.Y * 0.64, size.Z / 2 - 1.1)).Position
-	return CFrame.lookAt(eye, (room * CFrame.new(size.X * 0.14, size.Y * 0.36, -size.Z / 2)).Position), ROOM_FOV
+	local cf = CFrame.lookAt(eye, (room * CFrame.new(size.X * 0.14, size.Y * 0.36, -size.Z / 2)).Position)
+	-- поворот вправо: середина комнаты встаёт в середину экрана, свободную от панели. Сдвинуть камеру нельзя, там стена
+	local turn = math.atan(math.tan(math.rad(ROOM_FOV) / 2) * aspect * panelShare)
+	return CFrame.new(eye) * CFrame.Angles(0, -turn, 0) * cf.Rotation, ROOM_FOV
 end
 
 local function point(jump)
@@ -356,7 +363,7 @@ local function point(jump)
 	local to, fov
 	if part == "interior" then
 		unhide()
-		to, fov = roomView(m)
+		to, fov = roomView(m, area.X / math.max(area.Y, 1))
 		jump = true -- сквозь стену не летаем
 	else
 		to, fov = facadeView(m, area.X / math.max(area.Y, 1))
@@ -415,7 +422,9 @@ end
 local function open()
 	local root = player.Character and player.Character.PrimaryPart
 	local camera = workspace.CurrentCamera
-	if on or not root or not camera or not player:GetAttribute("InHomeBase") then
+	-- ответ сервера мог опоздать: герой уже в матче, на Арене или по дороге из замка
+	if on or not root or not camera or not player:GetAttribute("InHomeBase") or player:GetAttribute("HomeOrigin") == nil
+		or player:GetAttribute("MatchSide") ~= nil or player:GetAttribute("InTrials") ~= nil then
 		return
 	end
 	race = player:GetAttribute("HomeRace")
@@ -495,6 +504,10 @@ local function open()
 		link(player:GetAttributeChangedSignal(name):Connect(close))
 	end
 	link(player.CharacterAdded:Connect(close))
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		link(humanoid.Died:Connect(close))
+	end
 	for _, h in ipairs(houses) do -- замок перестроили: прежних домов больше нет
 		link(h.model.AncestryChanged:Connect(function()
 			if not h.model:IsDescendantOf(workspace) then
