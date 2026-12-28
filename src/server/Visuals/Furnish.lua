@@ -373,6 +373,21 @@ local function lightAt(k, x, y, z, color, range, brightness)
 	l.Parent:SetAttribute("Furn", true)
 end
 
+-- Старая простая мебель, пока модели из облака не приехали. Тоже помечена как мебель, иначе купленная комната
+-- вставала поверх неё (отчёт dot 427)
+local function plain(fill, k, ...)
+	local before = {}
+	for _, c in ipairs(k.parent:GetChildren()) do
+		before[c] = true
+	end
+	fill(k, ...)
+	for _, c in ipairs(k.parent:GetChildren()) do
+		if not before[c] then
+			c:SetAttribute("Furn", true)
+		end
+	end
+end
+
 local function put(k, name, x, z, yaw, s, solid, y)
 	return HDModels.decor(k, name, x, y or FLOOR, z, yaw, s, solid)
 end
@@ -399,7 +414,7 @@ end
 
 function Furnish.kingdomTavern(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Kingdom_Shelf", "Kingdom_Counter", "Kingdom_Fireplace", "Kingdom_RoundTable", "Kingdom_Stool" }) then
-		return Furnish.tavern(k, W, H, D, side, rng)
+		return plain(Furnish.tavern, k, W, H, D, side, rng)
 	end
 	put(k, "Kingdom_Shelf", -2.6, 4.7, 0, 0.95, true)
 	put(k, "Kingdom_Counter", -2.5, 1.7, 0, 0.82, true)
@@ -412,7 +427,7 @@ end
 
 function Furnish.kingdomChapel(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Kingdom_Altar", "Kingdom_Candelabrum", "Kingdom_Pew" }) then
-		return Furnish.chapel(k, W, H, D, side, rng)
+		return plain(Furnish.chapel, k, W, H, D, side, rng)
 	end
 	local back = D / 2 - T
 	dais(k, W - 2 * T, 4.3, back, FLOOR + 0.6, FLOOR, C.stoneLight, Mat.Marble) -- ступень алтаря
@@ -536,7 +551,7 @@ local GREENFIRE = rgb(140, 255, 120)
 
 function Furnish.midnightLab(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Midnight_Alchemy", "Midnight_Shelf", "Midnight_Coil", "Midnight_Fireplace", "Midnight_Candelabrum" }) then
-		return Furnish.lab(k, W, H, D, side, rng)
+		return plain(Furnish.lab, k, W, H, D, side, rng)
 	end
 	put(k, "Midnight_Alchemy", -0.9, 5.0, 0, 0.85, true)
 	lightAt(k, -2.1, 4.4, 4.4, GREENFIRE, 12, 1.1)
@@ -590,7 +605,7 @@ local LANTERN = rgb(255, 196, 120)
 -- Чайный дом (15,4 на 14,4): прилавок и шкаф у задней стены, чайный стол посередине, бонсай и курильница у входа
 function Furnish.templeTea(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Temple_TeaTable", "Temple_Counter", "Temple_Shelf", "Temple_Bonsai", "Temple_Censer" }) then
-		return Furnish.teahouse(k, W, H, D, side, rng)
+		return plain(Furnish.teahouse, k, W, H, D, side, rng)
 	end
 	rug(k, W - 2.4, D - 3.4, 0, 0.4, rgb(206, 190, 140), JADE) -- татами
 	put(k, "Temple_Counter", 3.2, 4.4, 0, 0.8, true)
@@ -655,7 +670,7 @@ end
 -- Харчевня (15,4 на 14,4): прилавок-лодка и полка у задней стены, печь в углу, два стола у входа
 function Furnish.pirateTavern(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Pirates_Shelf", "Pirates_Counter", "Pirates_Stove", "Pirates_Table", "Pirates_Stool" }) then
-		return Furnish.tavern(k, W, H, D, side, rng)
+		return plain(Furnish.tavern, k, W, H, D, side, rng)
 	end
 	put(k, "Pirates_Shelf", -4.2, 6.0, 0, 0.9, true)
 	put(k, "Pirates_Counter", -2.2, 2.5, 0, 0.8, true)
@@ -669,7 +684,7 @@ end
 -- Сокровищница (16 на 13,4): горы золота у задней стены, сундуки по бокам, морской конёк на страже
 function Furnish.pirateTreasury(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Plaza_Treasure", "Prop_Chest", "Pirates_Candelabrum", "Pirates_Figurehead" }) then
-		return Furnish.treasury(k, W, H, D, side, rng)
+		return plain(Furnish.treasury, k, W, H, D, side, rng)
 	end
 	put(k, "Plaza_Treasure", 0, 3.6, 0, 0.85, true)
 	lightAt(k, 0, 3.6, 0.4, rgb(255, 200, 90), 14, 1.4)

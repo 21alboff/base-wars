@@ -4708,6 +4708,41 @@ if SCENARIO == "castledecor" then
 			end
 		end
 	end
+	if show == "" then
+		-- игрок вошёл раньше, чем приехала мебель из облака: купленная комната не встаёт поверх простой (отчёт dot 427)
+		for _, m in ipairs(store:GetChildren()) do
+			if HDModels.Decor[m.Name] then
+				m:Destroy()
+			end
+		end
+		local late = Instance.new("Folder")
+		late.Parent = workspace
+		Visuals.buildHomeCastle(race, CFrame.new(900, Map.BaseHeight, 0), late)
+		local LookDraw, Rooms, rooms = require("LookDraw"), require("LookRooms"), 0
+		local wait = task.wait
+		task.wait = function() end
+		for _, m in ipairs(late:GetDescendants()) do
+			local id = m:GetAttribute("Look")
+			if id and Rooms.List[id] and m:GetAttribute("InteriorFrame") then
+				LookDraw.set(m, "interior", id)
+				assert(m:FindFirstChild("Look_interior"), "вторая комната не встала: " .. id)
+				rooms += 1
+				local frame, size, left = m:GetAttribute("InteriorFrame"), m:GetAttribute("InteriorSize"), {}
+				for _, p in ipairs(m.Interior:GetDescendants()) do
+					if p:IsA("BasePart") and p.Transparency < 1 and not p:FindFirstAncestor("ArchitectDesk") then
+						local q = frame:PointToObjectSpace(p.Position)
+						if math.abs(q.X) < size.X / 2 - 0.6 and math.abs(q.Z) < size.Z / 2 - 0.6 and q.Y > 0.4 and q.Y < size.Y - 0.6 then
+							table.insert(left, string.format("%s %.1f %.1f %.1f", p.Name, q.X, q.Y, q.Z))
+						end
+					end
+				end
+				assert(#left <= 1, "под второй комнатой " .. id .. " осталась простая мебель: " .. table.concat(left, "; ")) -- одна: лампа комнаты
+			end
+		end
+		task.wait = wait
+		assert(rooms > 0, "ни одной комнаты для проверки")
+		late:Destroy()
+	end
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
@@ -9582,6 +9617,24 @@ if SCENARIO == "ui" then
 					bad("примерка интерьера не работает")
 				end
 				look("интерьер", false)
+				-- осмотреться: ведём от свободного места, а с панели камера не двигается
+				local UIS = game:GetService("UserInputService")
+				local function dragged(x)
+					local was = camera.CFrame.LookVector
+					local touch = { UserInputType = Enum.UserInputType.Touch, Position = Vector3.new(x, 200, 0), Delta = Vector3.new(80, 0, 0) }
+					UIS.InputBegan:__fire(touch, true)
+					touch.Position += Vector3.new(80, 0, 0)
+					UIS.InputChanged:__fire(touch, true)
+					UIS.InputEnded:__fire(touch, true)
+					return (camera.CFrame.LookVector - was).Magnitude
+				end
+				local panelX = rect(el("Panel"))
+				el("Panel").AbsolutePosition = Vector2.new(panelX, 0) -- заглушка места не считает
+				local free, onPanel = dragged(120), dragged(panelX + 20)
+				el("Panel").AbsolutePosition = nil
+				if free < 0.2 or onPanel > 0.001 then
+					bad(string.format("в комнате не осмотреться: %.2f, с панели %.2f", free, onPanel))
+				end
 				el("Close").Activated:__fire()
 				if ui.Enabled or not pg.HomeQuest.Enabled or root.Anchored or made.Tavern:FindFirstChild("Look_interior")
 					or made.Tavern:GetAttribute("LookEditing") or camera.FieldOfView ~= 70 then
