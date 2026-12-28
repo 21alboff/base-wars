@@ -75,7 +75,7 @@ TrialRules.Levels = {
 		slow = "Бейте волка, пока он стоит после укуса.",
 	},
 	{
-		name = "Могильщик", weapon = 2, time = 55, might = 0.9, work = 1.15, seals = 15, repeatSeals = 3, boss = true,
+		name = "Могильщик", weapon = 2, time = 55, might = 1.1, work = 1.2, seals = 15, repeatSeals = 3, boss = true,
 		pack = { { "Gravedigger", 0, 8 } },
 		skin = { class = "Cavalry", variant = "graveyard", name = "Ночной дозор" },
 		tip = "Красная метка идёт за вами. Вспыхнула: сразу шаг вбок или прочь из круга. После удара бейте.",
@@ -404,9 +404,17 @@ function TrialRules.prevHall(level)
 	return math.max(level, 1)
 end
 
--- Можно ли начать уровень: открыт ли он (reached — самый дальний открытый)
+-- Самая дальняя открытая арка. Если на её месте босса ещё делают, открыта следующая: повреждённый профиль мог остановиться
+-- на закрытой арке, и дальше его никто не пускал (отчёт dot 408)
+function TrialRules.reached(trials)
+	local reached = trials.reached or 1
+	local def = TrialRules.Levels[reached]
+	return def and def.soon and TrialRules.nextHall(reached) or reached
+end
+
+-- Можно ли начать уровень: открыт ли он
 function TrialRules.canStart(trials, level)
-	return TrialRules.Levels[level] ~= nil and not TrialRules.Levels[level].soon and level >= 1 and level <= (trials.reached or 1)
+	return TrialRules.Levels[level] ~= nil and not TrialRules.Levels[level].soon and level >= 1 and level <= TrialRules.reached(trials)
 end
 
 -- Насколько зал труден для этого оружия: "ok" | "hard" (на уровень ниже) | "veryHard"
@@ -451,7 +459,7 @@ function TrialRules.recordWin(trials, level, seconds, unlocks, raceId, now)
 		trials.best[key] = seconds
 		result.record = not first
 	end
-	local reached = trials.reached or 1
+	local reached = TrialRules.reached(trials)
 	local next = TrialRules.nextHall(level)
 	if level >= reached and next then
 		trials.reached = next

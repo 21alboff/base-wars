@@ -59,7 +59,7 @@ make("TextLabel", { Name = "Title", BackgroundTransparency = 1, Position = UDim2
 for i, line in ipairs({
 	"Станьте на платформу в арке I и победите волка",
 	"Бейте свой манекен: оружие растёт и бьёт сильнее",
-	"Победа открывает следующую арку. Всего их тринадцать",
+	"Победа открывает следующую арку. Всего их четырнадцать",
 }) do
 	local y = 42 + (i - 1) * 38
 	local dot = make("TextLabel", { Name = "Number" .. i, Position = UDim2.new(0, 14, 0, y + 3), Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = Glass.BLUE, BackgroundTransparency = 0.75,
