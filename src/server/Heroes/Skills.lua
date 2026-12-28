@@ -1754,7 +1754,8 @@ RunService.Heartbeat:Connect(function(dt)
 			local ec = s.eclipse
 			if ec then
 				local _, _, root = charParts(player)
-				if t > ec.untilT or not root then
+				local over = player:GetAttribute("MatchSide") and workspace:GetAttribute("MatchOver") -- матч решён: шары гаснут и не бьют (отчёт dot 439)
+				if t > ec.untilT or not root or over then
 					s.eclipse = nil
 				else
 					for i, ready in ipairs(ec.orbs) do
