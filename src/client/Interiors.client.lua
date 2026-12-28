@@ -88,9 +88,9 @@ end)
 
 local function partsToHide(model)
 	local list = {}
-	local hd = model:FindFirstChild("HD")
-	if hd then
-		for _, d in ipairs(hd:GetDescendants()) do
+	for _, name in ipairs({ "HD", "Look_facade" }) do -- обычный дом и другой облик (LookDraw)
+		local hd = model:FindFirstChild(name)
+		for _, d in ipairs(hd and hd:GetDescendants() or {}) do
 			if d:IsA("BasePart") then
 				table.insert(list, d)
 			end
@@ -101,7 +101,15 @@ local function partsToHide(model)
 	return list
 end
 
-local function setHidden(model, on)
+local shown = setmetatable({}, { __mode = "k" }) -- дом -> какой облик фасада спрятан
+local setHidden
+function setHidden(model, on)
+	local look = model:FindFirstChild("Look_facade")
+	local changed = shown[model] ~= look
+	shown[model] = look
+	if changed and hidden[model] then
+		setHidden(model, false) -- облик сменили, пока смотрели изнутри: прячем заново
+	end
 	if on and not hidden[model] then
 		local list = partsToHide(model)
 		for _, p in ipairs(list) do
@@ -148,7 +156,13 @@ while true do
 	do
 		for _, model in ipairs(list) do
 			if model:IsA("Model") and model:GetAttribute("Interior") then
-				setHidden(model, hrp ~= nil and inside(model, hrp.Position))
+				-- редактор обликов (ArchitectUI) смотрит на здания своей камерой: прячем оболочку того дома, куда заглянул он
+				local edit = model:GetAttribute("LookEditing")
+				if edit then
+					setHidden(model, edit == "interior")
+				else
+					setHidden(model, hrp ~= nil and inside(model, hrp.Position))
+				end
 				local door = model:FindFirstChild("Door")
 				local st = door and doorState(door)
 				if st then

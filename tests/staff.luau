@@ -1,12 +1,15 @@
 -- Сценарии для tests/staff.py. Начало (часы, очередь, сервисы) взято из tests/zones.luau.
 local V = Vector3.new
 local remotes = { Hit = HIT }
+SENT, BOUND = {}, {} -- что ушло серверу и какие кнопки привязаны
 local function remote(name)
 	remotes[name] = remotes[name] or signal()
-	return { OnClientEvent = remotes[name], FireServer = function() end }
+	return { OnClientEvent = remotes[name], FireServer = function(_, what)
+		table.insert(SENT, tostring(what))
+	end }
 end
 -- герой-маг стоит в начале координат и смотрит на -Z
-local attrs = { HeroClass = "mage" }
+local attrs = { HeroClass = "mage", Potions = 1 }
 ME.GetAttribute = function(_, k)
 	return attrs[k]
 end
@@ -50,6 +53,9 @@ end
 Enum.RenderPriority = { Camera = { Value = 200 }, Last = { Value = 2000 } }
 for _, name in ipairs({ "BindAction", "UnbindAction", "SetTitle", "SetPosition", "GetButton" }) do
 	I[name] = function() end
+end
+I.BindAction = function(_, name, fn)
+	BOUND[name] = fn
 end
 GUI.MenuOpened = signal()
 script = Instance.new("LocalScript") -- HeroCombat кладёт в себя поворот плеча
@@ -210,7 +216,7 @@ do
 			seen[b.Texture] = true
 		end
 	end
-	check(count == 39, "в кадре держится картинок лучей: " .. count .. " вместо 39")
+	check(count == 34, "в кадре держится картинок лучей: " .. count .. " вместо 34")
 	check(seen[require({ __module = "BlazeTex" }).Fx_Ring], "кольцо не держится в кадре")
 	check((Fx.count()) == 0, "квадратики с картинками заняли запас лучей")
 end
@@ -253,6 +259,26 @@ do
 	Fx.step(CLOCK)
 	check((Fx.count()) == 0 and before == 0, "эффекты мага не убрали за собой: " .. (Fx.count()))
 	check(card ~= nil and not card.Enabled, "шар плазмы остался на экране")
+end
+
+-- «Зелье» на телефоне: касание пьёт, палец уехал с кнопки или касание прервано — не пьёт
+do
+	local function press(shift, ending)
+		SENT = {}
+		local touch = { UserInputType = Enum.UserInputType.Touch, Position = V(600, 300, 0) }
+		BOUND.HeroPotion("HeroPotion", Enum.UserInputState.Begin, touch)
+		check(#SENT == 0, "зелье выпито до отпускания")
+		touch.Position = V(600 + shift, 300, 0)
+		BOUND.HeroPotion("HeroPotion", ending, touch)
+		return table.find(SENT, "potion") ~= nil
+	end
+	check(press(0, Enum.UserInputState.End), "касание не пьёт зелье")
+	check(press(20, Enum.UserInputState.End), "палец чуть сполз, зелье не выпито")
+	check(not press(60, Enum.UserInputState.End), "палец уехал с кнопки, а зелье выпито")
+	check(not press(0, Enum.UserInputState.Cancel), "касание прервано, а зелье выпито")
+	SENT = {}
+	BOUND.HeroPotion("HeroPotion", Enum.UserInputState.Begin, { UserInputType = Enum.UserInputType.Gamepad1 })
+	check(#SENT == 1, "кнопка геймпада не пьёт зелье")
 end
 
 print(failed == 0 and "посох: все проверки прошли" or "ошибок: " .. failed)

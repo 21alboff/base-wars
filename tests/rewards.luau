@@ -167,7 +167,16 @@ do
 	check(MatchRewards.equipped(d, "parade") == false, "выключенный парад не включается снова сам")
 	local look = MatchRewards.worldLook(d)
 	check(look.CosBadge == "rookie" and look.CosBanner == "Kingdom" and look.CosSword == nil and look.CosParade == nil, "что видно в мире")
-	check(#MatchRewards.Collection == #MatchRewards.Track, "в коллекции столько же предметов, сколько наград пути")
+	local sold = 0
+	for key, look in pairs(MatchRewards.SetOnly) do
+		sold += 1
+		local seen = false
+		for _, c in ipairs(MatchRewards.Collection) do
+			seen = seen or c.track == key and c.id == look.unlock and c.kind == look.kind and c.name == look.name and c.set ~= nil
+		end
+		check(seen and MatchRewards.FrameTitles[look.unlock] ~= nil and MatchRewards.byId[key] == nil, "облик из набора есть в инвентаре и не лежит на пути: " .. key)
+	end
+	check(#MatchRewards.Collection == #MatchRewards.Track + sold, "в коллекции все награды пути и облики из наборов")
 	for _, c in ipairs(MatchRewards.Collection) do
 		check(MatchRewards.howToGet(d, c) ~= "", "подсказка, как получить: " .. c.name)
 	end

@@ -1,4 +1,4 @@
-"""Предметы окна «Инвентарь» (src/client/ItemStage.lua): нашивка, две рамки нашивки, знамёна четырёх рас, бусты
+"""Предметы окна «Инвентарь» (src/client/ItemStage.lua): нашивка, три рамки нашивки, знамёна четырёх рас, бусты
 и три горки печатей для лавки гоблина.
 Лепит модели Blender (пакет bpy), без Meshy, Tripo и кредитов. Герб на знамени берётся из assets/icons/race_*.png.
 
@@ -30,6 +30,9 @@ MINT = ((0.10, 0.72, 0.52), 0.1, 0.25)
 NIGHT = ((0.035, 0.05, 0.085), 0.0, 0.55)
 UMBER = ((0.10, 0.045, 0.018), 0.0, 0.5)
 RED = ((0.42, 0.03, 0.03), 0.0, 0.5)
+OBSIDIAN = ((0.16, 0.10, 0.34), 0.7, 0.30)
+VIOLET = ((0.10, 0.03, 0.22), 0.0, 0.45)
+ICE = ((0.12, 0.72, 0.95), 0.0, 0.16)
 
 BANNERS = {  # знамя: иконка герба, цвет полотна, цвет каймы полотна
     "Reward_Banner_Kingdom": ("race_kingdom", (0.045, 0.13, 0.46), (0.02, 0.05, 0.2)),
@@ -282,6 +285,69 @@ def frame_veteran():
     for x, z in ((-0.58, 1.18), (0, 1.30), (0.58, 1.18)):
         ball((x, -0.05, z), 0.075, gold)
     ball((0, -0.21, 0.88), 0.09, material("red", RED), 0.7)
+
+
+def crystal(at, angle, length, r, mat):
+    """Огранённый кристалл: шестигранная призма с остриём. angle — наклон от вертикали в плоскости XZ, градусы."""
+    a = math.radians(angle)
+    way = Vector((math.sin(a), 0, math.cos(a)))
+    side, front = Vector((math.cos(a), 0, -math.sin(a))), Vector((0, -1, 0))
+    verts, faces = [], []
+    for along, k in ((0, 0.72), (length * 0.62, 1.0)):
+        for i in range(6):
+            t = math.pi * i / 3
+            verts.append(Vector(at) + way * along + (side * math.sin(t) + front * math.cos(t)) * r * k)
+    verts += [Vector(at) + way * length, Vector(at)]
+    for i in range(6):
+        j = (i + 1) % 6
+        faces += [(i, j, 6 + j, 6 + i), (6 + i, 6 + j, 12), (j, i, 13)]
+    me = bpy.data.meshes.new("crystal")
+    me.from_pydata(verts, [], faces)
+    me.validate()
+    o = bpy.data.objects.new("crystal", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    o.data.materials.append(mat)
+    return o
+
+
+def frame_conqueror(middle=True):
+    """Только из набора «Для всех режимов»: крылатая рамка с короной из ледяных кристаллов.
+    middle=False — без клинков и камня: там в табличке над героем стоит надпись."""
+    gold, dark, ice = material("gold", GOLD), material("obsidian", OBSIDIAN), material("ice", ICE)
+    frame(gold, ice, material("violet", VIOLET), True)
+    # крылья: по четыре клинка с каждого бока, верхний самый длинный
+    for s in (-1, 1):
+        for i, (up, out, z) in enumerate(((1.30, 1.02, 0.30), (0.86, 1.06, 0.06), (0.40, 0.98, -0.18), (-0.02, 0.80, -0.40))):
+            y = 0.02 + 0.035 * i
+            root, tip = (1.62, z), (1.72 + out, z + up)
+            blade = [(root[0], root[1] + 0.20), (root[0] + out * 0.55, z + up * 0.42 + 0.24), tip, (root[0] + out * 0.72, z + up * 0.34 - 0.04), (root[0], root[1] - 0.16)]
+            plate([(s * x, h) for x, h in blade], y - 0.07, y + 0.05, dark, 0.03)
+            vein = [(root[0] + 0.1, z + 0.09), (root[0] + out * 0.58, z + up * 0.42 + 0.12), (tip[0] - 0.06, tip[1] - 0.07), (root[0] + out * 0.62, z + up * 0.38 + 0.03), (root[0] + 0.1, z)]
+            plate([(s * x, h) for x, h in vein], y - 0.10, y - 0.05, gold, 0.008)
+    # корона кристаллов на золотом гребне
+    plate([(-0.95, 0.70), (0.95, 0.70), (0.74, 0.92), (0.30, 0.98), (0, 1.12), (-0.30, 0.98), (-0.74, 0.92)], -0.20, 0.12, gold, 0.035)
+    for x, z, lean, size, r in ((0, 0.92, 0, 0.98, 0.20), (-0.36, 0.86, -14, 0.70, 0.15), (0.36, 0.86, 14, 0.70, 0.15), (-0.68, 0.80, -27, 0.46, 0.115), (0.68, 0.80, 27, 0.46, 0.115)):
+        crystal((x, -0.04, z), lean, size, r, ice)
+    if middle:
+        # в середине два скрещённых клинка и гранёный камень
+        for s in (-1, 1):
+            a = math.radians(-58 * s)
+            blade = [(-0.09, -0.98), (0.09, -0.98), (0.09, 0.90), (0, 1.16), (-0.09, 0.90)]
+            plate([(x * math.cos(a) - z * math.sin(a), x * math.sin(a) + z * math.cos(a)) for x, z in blade], -0.13 - 0.03 * s, -0.07 - 0.03 * s, material("steel", STEEL), 0.02)
+        n = 6
+        gem = [(math.cos(math.radians(60 * i + 30)), math.sin(math.radians(60 * i + 30))) for i in range(n)]
+        plate([(0.52 * x, 0.56 * z) for x, z in gem], -0.26, -0.05, gold, 0.04)
+        star((0, -0.24, 0), 0.40, 0.33, ice, 0.18, 3)
+    # клин снизу держит рамку тяжёлой
+    plate([(-0.42, -0.72), (0.42, -0.72), (0.18, -0.92), (0, -1.22), (-0.18, -0.92)], -0.18, 0.08, gold, 0.03)
+    ball((0, -0.19, -0.88), 0.085, ice, 0.7)
 
 
 def cloth_material(name, icon, color, edge):
@@ -543,7 +609,7 @@ def seals_chest():
     seal((1.35, -1.36, 0.50), 0.55, 20, -16, 8)
 
 
-MODELS = {"Reward_Seals_1": seals_few, "Reward_Seals_2": seals_pouch, "Reward_Seals_3": seals_chest, "Reward_Stone": stone, "Reward_Elixir": elixir, "Reward_Power": power, "Reward_Badge": badge, "Reward_FrameGuard": frame_guard, "Reward_FrameVeteran": frame_veteran}
+MODELS = {"Reward_Seals_1": seals_few, "Reward_Seals_2": seals_pouch, "Reward_Seals_3": seals_chest, "Reward_Stone": stone, "Reward_Elixir": elixir, "Reward_Power": power, "Reward_Badge": badge, "Reward_FrameGuard": frame_guard, "Reward_FrameVeteran": frame_veteran, "Reward_FrameConqueror": frame_conqueror}
 for _n in BANNERS:
     MODELS[_n] = lambda n=_n: banner(n)
 
@@ -689,12 +755,38 @@ def picture(o, path, res=520):
     bpy.ops.render.render(write_still=True)
 
 
+def tag(path, res=512):
+    """Картинка рамки покорителя для таблички над героем (Server.Cosmetics): ровно спереди, середина пустая, поля нет."""
+    reset()
+    frame_conqueror(False)
+    o = join()
+    picture(o, path, res)
+    s = bpy.context.scene
+    lo = Vector([min(c[i] for c in o.bound_box) for i in range(3)])
+    hi = Vector([max(c[i] for c in o.bound_box) for i in range(3)])
+    cam = s.camera
+    cam.data.type, cam.data.ortho_scale = "ORTHO", (hi - lo).x
+    cam.location, cam.rotation_euler = ((lo + hi) / 2 + Vector((0, -10, 0))), (math.radians(90), 0, 0)
+    s.render.resolution_x, s.render.resolution_y = res, round(res * (hi - lo).z / (hi - lo).x)
+    bpy.ops.render.render(write_still=True)
+    from PIL import Image, ImageEnhance
+    img = Image.open(path).convert("RGBA")
+    alpha = img.getchannel("A")
+    rgb = ImageEnhance.Color(img.convert("RGB").point([round(255 * (i / 255) ** 1.7) for i in range(256)] * 3)).enhance(1.25)
+    rgb.putalpha(alpha)  # темнее и гуще: белая надпись читается и на светлом небе
+    rgb.save(path)
+    print("рамка таблички: %d×%d, середина окна по высоте %.3f" % (s.render.resolution_x, s.render.resolution_y, hi.z / (hi - lo).z))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--only")
     ap.add_argument("--size", type=int, default=1024)
+    ap.add_argument("--tag", help="только картинка рамки покорителя для таблички над героем")
     a = ap.parse_args()
+    if a.tag:
+        return tag(a.tag)
     for name, make in MODELS.items():
         if a.only and name not in a.only.split(","):
             continue

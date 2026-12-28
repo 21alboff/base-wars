@@ -116,10 +116,13 @@ local LiteModeStub = { bind = function(b, separator)
 end }
 local EconomyReal = realRequire("../../src/shared/Economy")
 local TrialRulesReal = realRequire("../../src/shared/TrialRules")
+local ShopProductsReal = realRequire("../../src/shared/ShopProducts")
 local ecModule = new("ModuleScript", "Economy")
 ecModule.Parent = sharedFolder
 local trModule = new("ModuleScript", "TrialRules")
 trModule.Parent = sharedFolder
+local shModule = new("ModuleScript", "ShopProducts")
+shModule.Parent = sharedFolder
 local isModule = new("ModuleScript", "ItemStage")
 isModule.Parent = clientFolder
 local spModule = new("ModuleScript", "SealPrice")
@@ -152,6 +155,8 @@ local function require(x)
 		return EconomyReal
 	elseif x == trModule then
 		return TrialRulesReal
+	elseif x == shModule then
+		return ShopProductsReal
 	elseif x == isModule then
 		return ItemStageStub
 	elseif x == spModule then

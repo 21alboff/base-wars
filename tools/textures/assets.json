@@ -199,6 +199,10 @@
   "id": 92651644799884,
   "sha": "a2dc1814ad716c1c"
  },
+ "ChimneySmoke": {
+  "id": 111961683959825,
+  "sha": "2b7b3c488c2ec15d"
+ },
  "Crown_color": {
   "id": 126990614385880,
   "sha": "4d3bfa1a60e2db25"
@@ -262,6 +266,10 @@
  "FxSwirl_color": {
   "id": 124576936807169,
   "sha": "adf4cf9e3b46953b"
+ },
+ "HearthFlame": {
+  "id": 121580757891592,
+  "sha": "003eb0697077068c"
  },
  "Houses_color": {
   "id": 80557289398570,

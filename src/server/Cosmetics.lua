@@ -207,6 +207,8 @@ end
 local FRAMES = {
 	guard = { color = Color3.fromRGB(130, 178, 228), back = Color3.fromRGB(26, 34, 48) },
 	veteran = { color = GOLD, back = Color3.fromRGB(46, 32, 18) },
+	-- нарисованная рамка (tools/hdcloud/collection_blender.py --tag): надпись встаёт в её окно
+	conqueror = { color = Color3.fromRGB(120, 220, 255), back = Color3.fromRGB(40, 24, 78), image = "rbxassetid://92969733679676" },
 }
 
 -- Текст и рамка таблички по атрибутам (nil — таблички нет). Отдельно, чтобы проверять без Roblox.
@@ -221,6 +223,7 @@ function Cosmetics.tagLook(badge, frame)
 		stroke = f and f.color or Color3.fromRGB(150, 150, 160),
 		thickness = f and 2 or 1,
 		back = f and f.back or Color3.fromRGB(28, 30, 38),
+		image = f and f.image,
 	}
 end
 
@@ -246,8 +249,28 @@ function Cosmetics.refreshTag(player)
 	gui.AlwaysOnTop = false
 	local plate = Instance.new("TextLabel")
 	plate.Size = UDim2.fromScale(1, 1)
-	plate.BackgroundColor3 = look.back
 	plate.BackgroundTransparency = 0.15
+	if look.image then
+		-- картинка 512×287, окно под надпись: середина на 0.612 высоты. Низ рамки там же, где низ обычной таблички
+		gui.Size = UDim2.fromOffset(128, 72)
+		gui.SizeOffset = Vector2.new(0, 0.5 - 11 / 72)
+		local art = Instance.new("ImageLabel")
+		art.Name = "Frame"
+		art.Size = UDim2.fromScale(1, 1)
+		art.BackgroundTransparency = 1
+		art.Image = look.image
+		art.Parent = gui
+		plate.Size = UDim2.fromOffset(74, 20)
+		plate.AnchorPoint = Vector2.new(0.5, 0.5)
+		plate.Position = UDim2.fromScale(0.5, 0.612)
+		plate.BackgroundTransparency = 1
+		plate.ZIndex = 2
+		-- рамка крупная: в матче и на Арене игрок свою не видит, чтобы она не закрывала бой, остальные видят всегда
+		if player:GetAttribute("MatchSide") or player:GetAttribute("InTrials") then
+			gui.PlayerToHideFrom = player
+		end
+	end
+	plate.BackgroundColor3 = look.back
 	plate.Text = look.text
 	plate.TextColor3 = Color3.fromRGB(245, 236, 210)
 	plate.Font = Enum.Font.GothamBold
@@ -260,10 +283,11 @@ function Cosmetics.refreshTag(player)
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = look.stroke
 	stroke.Thickness = look.thickness
+	stroke.Enabled = not look.image
 	stroke.Parent = plate
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 6)
-	pad.PaddingRight = UDim.new(0, 6)
+	pad.PaddingLeft = UDim.new(0, look.image and 1 or 6)
+	pad.PaddingRight = UDim.new(0, look.image and 1 or 6)
 	pad.PaddingTop = UDim.new(0, 2)
 	pad.PaddingBottom = UDim.new(0, 2)
 	pad.Parent = plate

@@ -17,6 +17,8 @@ local Kit = require(Server.Visuals:WaitForChild("Kit"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Races = require(Shared:WaitForChild("Races"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
+local LookRooms = require(Shared:WaitForChild("LookRooms"))
 local WeaponShapes = require(Shared:WaitForChild("WeaponShapes"))
 
 local out = Instance.new("Folder")
@@ -35,7 +37,7 @@ local function publish(name, model)
 end
 
 -- Рост как у моделей из генератора: по нему ItemStage ставит камеру
-local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6,
+local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_FrameConqueror = 3.106, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6,
 	Reward_Seals_1 = 1.691, Reward_Seals_2 = 3.006, Reward_Seals_3 = 3.359 }
 for _, race in ipairs(Races.Order) do
 	HEIGHTS["Reward_Banner_" .. race] = Cosmetics.BANNER_HEIGHT
@@ -126,8 +128,36 @@ for id in pairs(Cosmetics.SwordStyles) do
 	end
 end
 
+-- Облики зданий своей базы на карточках лавки: дом целиком или главный предмет комнаты. Вместе с миром эти модели
+-- не грузятся (их берёт LookStock, когда построен замок расы), поэтому каждую просим отдельно
+local LOOK_HEIGHT = 8
+local function lookPiece(look)
+	local name = LookRooms.showpiece(look.part, look.race, look.building)
+	local extra = Looks.Extra[look.id]
+	if not HDModels.fetch(name) then
+		return
+	end
+	local model = HDModels.actor(name, CFrame.new(), { height = LOOK_HEIGHT })
+	if not model then
+		return
+	end
+	model:SetAttribute("Box", model:GetExtentsSize())
+	for partName, size in pairs(extra.parts or {}) do -- крылья мельницы: на карточке стоят на своём месте, не крутятся
+		local k = LOOK_HEIGHT / extra.size[2]
+		local at = Vector3.new(size.at[1] - extra.shift[1], size.at[2] - size[2] / 2, size.at[3] - extra.shift[2])
+		local piece = HDModels.fetch(partName) and HDModels.actor(partName, CFrame.new(at * k), { height = size[2] * k })
+		if piece then
+			piece.Parent = model
+		end
+	end
+	publish(name, model)
+end
+
 -- Модели из облака подъезжают по одной уже после старта: пробуем снова, пока не соберём все
 if ServerStorage:WaitForChild("HDModels", 60) then
+	for _, l in ipairs(Looks.list(Races.Order)) do
+		task.spawn(lookPiece, l)
+	end
 	for _ = 1, 60 do
 		for name, make in pairs(MAKE) do
 			local ok, model = pcall(make)

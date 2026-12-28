@@ -57,6 +57,11 @@ local function onPlayer(player)
 	player:GetAttributeChangedSignal("CosFrame"):Connect(function()
 		Cosmetics.refreshTag(player)
 	end)
+	for _, away in ipairs({ "MatchSide", "InTrials" }) do -- свою нарисованную рамку игрок в бою не видит
+		player:GetAttributeChangedSignal(away):Connect(function()
+			Cosmetics.refreshTag(player)
+		end)
+	end
 	player:GetAttributeChangedSignal("CosSword"):Connect(function()
 		Cosmetics.refreshSword(player)
 	end)

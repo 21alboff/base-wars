@@ -1,0 +1,601 @@
+-- LocalScript "ArchitectUI" -> StarterPlayerScripts.Client
+-- Редактор обликов зданий у стола архитектора (просьба ilias, 27.12.2026). Камера показывает здание крупно.
+-- Экран фасада: стрелки листают здания замка, справа варианты облика. Экран интерьера: та же панель, но без стрелок,
+-- к другому зданию переходят только через фасад. Вариант сначала примеряется, потом его ставят или покупают.
+-- Герой стоит у стола, остальные окна спрятаны. Что куплено и что стоит, решает сервер (HomeBase.Architect, LobbyShopServer).
+
+local CollectionService = game:GetService("CollectionService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Economy = require(Shared:WaitForChild("Economy"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
+local Products = require(Shared:WaitForChild("ShopProducts"))
+local Client = script.Parent
+local Glass = require(Client:WaitForChild("Glass"))
+local LookDraw = require(Client:WaitForChild("LookDraw"))
+local ProfileClient = require(Client:WaitForChild("ProfileClient"))
+local SealPrice = require(Client:WaitForChild("SealPrice"))
+local Theme = require(Client:WaitForChild("Theme"))
+local UiFit = require(Client:WaitForChild("UiFit"))
+local HomeEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
+local ShopEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
+
+local player = Players.LocalPlayer
+local FOV = 45 -- у фасада; у комнаты шире
+local ROOM_FOV = 68
+local FLY = 0.55 -- секунд камера летит к следующему зданию
+
+------------------------------------------------------------------
+-- Окно
+------------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.DisplayOrder, gui.Enabled = "ArchitectUI", false, 30, false
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+local function text(parent, name, size, color, font)
+	return make("TextLabel", { Name = name, BackgroundTransparency = 1, Font = font or Enum.Font.GothamBold, TextSize = size,
+		TextColor3 = color or Glass.TEXT, Text = "", TextXAlignment = Enum.TextXAlignment.Left }, parent)
+end
+local function button(parent, name, kind, size)
+	local b = make("TextButton", { Name = name, Font = Enum.Font.GothamBold, TextSize = size or 16, TextColor3 = Glass.TEXT, Text = "",
+		AutoButtonColor = true }, parent)
+	Glass.button(b, kind)
+	return b
+end
+
+local head = make("Frame", { Name = "Head" }, gui)
+Glass.panel(head, 14, 0.18)
+local headIcon = Theme.picture(head, "Icon", "castle", 36, nil, { AnchorPoint = Vector2.new(0, 0.5) })
+local title = text(head, "Title", 20)
+local subtitle = text(head, "Subtitle", 13, Glass.GOLD, Enum.Font.GothamMedium)
+
+local seals = make("Frame", { Name = "Seals" }, gui)
+Glass.panel(seals, 14, 0.18)
+local sealCount = SealPrice.new(seals, { text = 18, icon = 24 })
+local closeButton = button(gui, "Close", "plain", 18)
+closeButton.Text = "X"
+Glass.panel(closeButton, 14, 0.18)
+
+local left, right = button(gui, "Left", "plain", 40), button(gui, "Right", "plain", 40)
+left.Text, right.Text = "‹", "›"
+for _, b in ipairs({ left, right }) do
+	Glass.panel(b, 14, 0.18)
+end
+
+local panel = make("Frame", { Name = "Panel" }, gui)
+Glass.panel(panel, 16, 0.12)
+
+local function card(name)
+	local c = button(panel, name, "plain")
+	local chips = make("Frame", { Name = "Chips", BackgroundTransparency = 1 }, c)
+	return { frame = c, chips = chips, name = text(c, "Label", 16), state = text(c, "State", 13, Glass.MUTED, Enum.Font.GothamMedium) }
+end
+local plain, extra = card("Plain"), card("Extra")
+local PLAIN_CHIPS = { facade = { { 168, 84, 66 }, { 206, 196, 176 }, { 84, 54, 40 } }, interior = { { 190, 170, 136 }, { 110, 70, 44 }, { 150, 146, 136 } } }
+local put = button(panel, "Put", "go", 17)
+local buySeals = button(panel, "BuySeals", "go", 17)
+local sealPrice = SealPrice.new(buySeals, { text = 18, icon = 24 })
+local buyRobux = button(panel, "BuyRobux", "on", 17)
+local note = text(panel, "Note", 13, Glass.MUTED, Enum.Font.GothamMedium)
+note.TextWrapped = true
+local switch = button(panel, "Switch", "on", 16)
+
+------------------------------------------------------------------
+-- Состояние
+------------------------------------------------------------------
+local on = false
+local race, houses, index = nil, {}, 1 -- houses: { info, model }
+local part = "facade" -- какой экран открыт
+local tried = nil -- примеряемый вариант: true — дополнительный, false — обычный; nil — тот, что стоит
+local message = nil
+local pending, seq = nil, 0
+local asking = nil -- какой вариант покупаем за печати
+local paidFor = nil -- за какой вариант открыто окно оплаты Robux
+local want = {} -- id -> { on, until }: нажато «Поставить», ответ сервера ещё не пришёл
+local cleanup = {}
+local hiddenParts = {}
+local showing = nil -- дом, на котором стоит LookEditing
+local fly = nil -- { from, fromFov, to, toFov, t }
+
+local function house()
+	return houses[index]
+end
+local function lookId()
+	return Looks.id(part, race, house().info.id)
+end
+local function isOn(id)
+	local w = want[id]
+	if w and os.clock() < w[2] then
+		return w[1]
+	end
+	return ProfileClient.profile ~= nil and Looks.isOn(ProfileClient.profile, id)
+end
+
+-- Свободная часть экрана слева от панели, долей ширины, и центр этой части
+local panelShare = 0.3
+local function layout()
+	local compact = UiFit.compact(gui)
+	local area = UiFit.area(gui)
+	local low, tiny = area.Y < 340, area.Y < 300 -- низкий экран телефона
+	local m = low and 8 or (compact and 12 or 24)
+	local w = compact and 236 or 340
+	local tall = tiny and 40 or (compact and 46 or 58) -- на самом низком экране каждый пиксель под панель
+	head.Position, head.Size = UDim2.fromOffset(m, m), UDim2.fromOffset(compact and 236 or 300, compact and 50 or 66)
+	headIcon.Position = UDim2.new(0, 10, 0.5, 0)
+	headIcon.Size = UDim2.fromOffset(compact and 34 or 44, compact and 34 or 44)
+	local tx = compact and 52 or 64
+	title.Position, title.Size, title.TextSize = UDim2.fromOffset(tx, compact and 5 or 9), UDim2.new(1, -tx - 8, 0, compact and 22 or 26), compact and 17 or 22
+	subtitle.Position, subtitle.Size = UDim2.fromOffset(tx, compact and 27 or 37), UDim2.new(1, -tx - 8, 0, 17)
+	closeButton.Position, closeButton.Size = UDim2.new(1, -m - tall, 0, m), UDim2.fromOffset(tall, tall)
+	seals.Position, seals.Size = UDim2.new(1, -m - tall - 8 - 112, 0, m), UDim2.fromOffset(112, tall)
+	local top = m + tall + 8
+	panel.Position, panel.Size = UDim2.new(1, -m - w, 0, top), UDim2.new(0, w, 1, -top - m)
+	left.Size, right.Size = UDim2.fromOffset(tall, tall * 1.5), UDim2.fromOffset(tall, tall * 1.5)
+	left.AnchorPoint, right.AnchorPoint = Vector2.new(0, 0.5), Vector2.new(1, 0.5)
+	left.Position, right.Position = UDim2.new(0, m, 0.5, 0), UDim2.new(1, -m - w - 10, 0.5, 0)
+	-- внутри панели: две карточки, кнопки, строка ответа, переход
+	local p, btn = compact and 8 or 14, tiny and 36 or (compact and 44 or 54)
+	local free = area.Y - top - m - 2 * p - 2 * btn - 24 - 2 * 6
+	local ch = math.clamp(math.floor(free / 2), tiny and 36 or 44, compact and 66 or 150)
+	local y = p
+	for _, c in ipairs({ plain, extra }) do
+		c.frame.Position, c.frame.Size = UDim2.fromOffset(p, y), UDim2.new(1, -2 * p, 0, ch)
+		local side = math.min(ch - 14, compact and 52 or 96)
+		c.chips.Position, c.chips.Size = UDim2.fromOffset(8, (ch - side) / 2), UDim2.fromOffset(side, side)
+		c.name.Position, c.name.Size = UDim2.fromOffset(side + 18, ch / 2 - 20), UDim2.new(1, -side - 24, 0, 20)
+		c.state.Position, c.state.Size = UDim2.fromOffset(side + 18, ch / 2 + 1), UDim2.new(1, -side - 24, 0, 18)
+		y += ch + 6
+	end
+	put.Position, put.Size = UDim2.fromOffset(p, y), UDim2.new(1, -2 * p, 0, btn)
+	buySeals:SetAttribute("Row", y)
+	buySeals.Position, buySeals.Size = UDim2.fromOffset(p, y), UDim2.new(1, -2 * p, 0, btn)
+	buyRobux.Position, buyRobux.Size = UDim2.new(0.5, 3, 0, y), UDim2.new(0.5, -p - 3, 0, btn)
+	note.Position, note.Size = UDim2.fromOffset(p + 2, y + btn + 3), UDim2.new(1, -2 * p - 4, 0, 18)
+	switch.Position, switch.Size = UDim2.new(0, p, 1, -p - btn), UDim2.new(1, -2 * p, 0, btn)
+	panelShare = (w + m) / math.max(area.X, 1)
+end
+
+local function chipsOf(c, colors)
+	for _, o in ipairs(c.chips:GetChildren()) do
+		o:Destroy()
+	end
+	for i, rgb in ipairs(colors) do -- три полосы: крыша, стены, украшения
+		local f = make("Frame", { BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(rgb[1], rgb[2], rgb[3]),
+			Position = UDim2.fromScale(0, (i - 1) / 3), Size = UDim2.new(1, 0, 1 / 3, -3) }, c.chips)
+		f:SetAttribute("NoTheme", true)
+		make("UICorner", { CornerRadius = UDim.new(0, 5) }, f)
+	end
+end
+
+local function refresh()
+	if not on then
+		return
+	end
+	local h, id = house(), lookId()
+	local more = Looks.Extra[id]
+	local now = isOn(id)
+	local pick = more ~= nil and (tried == nil and now or tried == true)
+	local data = ProfileClient.profile
+	local owned = more ~= nil and data ~= nil and Looks.owns(data, id)
+	local s = more and data and Economy.view(data, id, os.time())
+	title.Text = h.info.name
+	subtitle.Text = part == "facade" and string.format("Фасад · здание %d из %d", index, #houses) or "Интерьер"
+	sealCount.set(tostring(data and data.currencies.seals or 0))
+	left.Visible, right.Visible = part == "facade" and #houses > 1, part == "facade" and #houses > 1
+
+	chipsOf(plain, PLAIN_CHIPS[part])
+	plain.name.Text = "Обычный"
+	plain.state.Text = not now and "Стоит сейчас" or (pick and "Можно вернуть" or "Примерка")
+	Glass.button(plain.frame, pick and "plain" or "on")
+	extra.frame.Visible = more ~= nil
+	if more then
+		chipsOf(extra, more.chips)
+		extra.name.Text = more.name
+		extra.state.Text = now and "Стоит сейчас" or (pick and "Примерка" or (owned and "Куплен" or "Нажмите, чтобы примерить"))
+		Glass.button(extra.frame, pick and "on" or "plain")
+	end
+
+	local canBuy = more ~= nil and pick and not owned and s ~= nil
+	local robux = canBuy and (Products[id] or 0) ~= 0
+	put.Visible = more ~= nil and not canBuy and pick ~= now
+	put.Text = "Поставить"
+	buySeals.Visible, buyRobux.Visible = canBuy, robux
+	if canBuy then
+		local enough = not s.locked and data.currencies.seals >= s.price
+		Glass.button(buySeals, enough and not pending and "go" or "off")
+		sealPrice.set(tostring(s.price), s.full and "было " .. s.full or nil)
+		sealPrice.dim(not enough)
+		local p = plain.frame.Position.X.Offset
+		buySeals.Size = robux and UDim2.new(0.5, -p - 3, 0, buySeals.Size.Y.Offset) or UDim2.new(1, -2 * p, 0, buySeals.Size.Y.Offset)
+		buyRobux.Text = "R$ " .. s.robux
+	end
+	note.Text = message or (more == nil and "Другой облик появится позже")
+		or (canBuy and data.currencies.seals < s.price and "Не хватает печатей: " .. (s.price - data.currencies.seals)) or ""
+	switch.Visible = part == "interior" or h.model:GetAttribute("InteriorFrame") ~= nil
+	switch.Text = part == "interior" and "‹ Вернуться к фасаду" or "Посмотреть внутри"
+	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
+end
+
+------------------------------------------------------------------
+-- Камера
+------------------------------------------------------------------
+-- Пересекает ли отрезок (from, to) коробку детали: по осям самой детали
+local function crosses(p, from, to)
+	local a, b = p.CFrame:PointToObjectSpace(from), p.CFrame:PointToObjectSpace(to)
+	local d, half = b - a, p.Size / 2
+	local t0, t1 = 0, 0.97 -- у самого конца отрезка стоит само здание
+	for _, axis in ipairs({ "X", "Y", "Z" }) do
+		if math.abs(d[axis]) < 1e-4 then
+			if math.abs(a[axis]) > half[axis] then
+				return false
+			end
+		else
+			local u, v = (-half[axis] - a[axis]) / d[axis], (half[axis] - a[axis]) / d[axis]
+			t0, t1 = math.max(t0, math.min(u, v)), math.min(t1, math.max(u, v))
+			if t0 > t1 then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+local function unhide()
+	for p in pairs(hiddenParts) do
+		if p.Parent then
+			p.LocalTransparencyModifier = 0
+		end
+	end
+	hiddenParts = {}
+end
+
+-- Двор тесный: соседние дома, стены и деревья между камерой и зданием прячем, пока камера стоит здесь
+local function clearView(model, eye, frame, size)
+	unhide()
+	local ends = {}
+	for _, x in ipairs({ -0.42, 0, 0.42 }) do
+		for _, y in ipairs({ 0.12, 0.5, 0.9 }) do
+			table.insert(ends, (frame * CFrame.new(x * size.X, y * size.Y, size.Z / 2 + 0.5)).Position)
+		end
+	end
+	local base = model
+	while base.Parent and base.Parent.Name ~= "HomeBases" and base.Parent ~= workspace do
+		base = base.Parent
+	end
+	local whole = {} -- дом, у которого загородила хоть одна деталь, прячем целиком
+	for _, p in ipairs(base:GetDescendants()) do
+		if p:IsA("BasePart") and p.Transparency < 1 and not p:IsDescendantOf(model) then
+			local owner = p:FindFirstAncestorWhichIsA("Model")
+			while owner and owner ~= base and not owner:GetAttribute("Look") do
+				owner = owner:FindFirstAncestorWhichIsA("Model")
+			end
+			local group = owner and owner ~= base and owner or nil
+			if not (group and whole[group]) then
+				for _, to in ipairs(ends) do
+					if crosses(p, eye, to) then
+						if group then
+							whole[group] = true
+						else
+							hiddenParts[p] = true
+						end
+						break
+					end
+				end
+			end
+		end
+	end
+	for group in pairs(whole) do
+		for _, p in ipairs(group:GetDescendants()) do
+			if p:IsA("BasePart") then
+				hiddenParts[p] = true
+			end
+		end
+	end
+	for p in pairs(hiddenParts) do
+		p.LocalTransparencyModifier = 1
+	end
+end
+
+-- Где стоять камере, чтобы здание целиком поместилось в свободной части экрана слева от панели
+local function facadeView(model, aspect)
+	local frame, size = model:GetAttribute("LookFrame"), model:GetAttribute("LookSize")
+	local extra = Looks.Extra["facade_" .. tostring(model:GetAttribute("Look"))]
+	if extra then -- другой дом бывает выше и шире: камера одна на оба, при примерке не прыгает
+		size = size:Max(Vector3.new(extra.size[1], extra.size[2], extra.size[3]))
+	end
+	local tan = math.tan(math.rad(FOV) / 2)
+	local freeX = 1 - panelShare
+	local wide = size.X * 0.86 + size.Z * 0.5 -- дом виден под углом 30 градусов
+	local dist = math.max(size.Y * 1.3 / (2 * tan), wide * 1.12 / (2 * tan * aspect * freeX)) + size.Z * 0.35
+	local target = frame * CFrame.new(0, size.Y * 0.5, 0)
+	local eye = frame * CFrame.Angles(0, math.rad(-30), 0) * CFrame.new(0, size.Y * 0.62, dist)
+	local cf = CFrame.lookAt(eye.Position, target.Position)
+	return cf * CFrame.new(dist * tan * aspect * panelShare, 0, 0), FOV
+end
+
+-- Из угла у двери на всю комнату
+local function roomView(model)
+	local frame, size = model:GetAttribute("InteriorFrame"), model:GetAttribute("InteriorSize")
+	local room = frame * CFrame.Angles(0, math.pi, 0)
+	local eye = (room * CFrame.new(-size.X * 0.12, size.Y * 0.64, size.Z / 2 - 1.1)).Position
+	return CFrame.lookAt(eye, (room * CFrame.new(size.X * 0.14, size.Y * 0.36, -size.Z / 2)).Position), ROOM_FOV
+end
+
+local function point(jump)
+	local camera, m = workspace.CurrentCamera, house().model
+	if showing and showing ~= m then
+		showing:SetAttribute("LookEditing", nil)
+	end
+	showing = m
+	m:SetAttribute("LookEditing", part)
+	local area = UiFit.area(gui)
+	local to, fov
+	if part == "interior" then
+		unhide()
+		to, fov = roomView(m)
+		jump = true -- сквозь стену не летаем
+	else
+		to, fov = facadeView(m, area.X / math.max(area.Y, 1))
+		clearView(m, to.Position, m:GetAttribute("LookFrame"), m:GetAttribute("LookSize"))
+	end
+	if jump then
+		fly = nil
+		camera.CFrame, camera.FieldOfView = to, fov
+	else
+		fly = { from = camera.CFrame, fromFov = camera.FieldOfView, to = to, toFov = fov, t = 0 }
+	end
+end
+
+------------------------------------------------------------------
+-- Открыть и закрыть
+------------------------------------------------------------------
+local function close()
+	if not on then
+		return
+	end
+	on, fly, message = false, nil, nil
+	want = {}
+	unhide()
+	-- примерка снята: дальше домом снова управляет HomeLooks по выбору хозяина
+	for _, h in ipairs(houses) do
+		h.model:SetAttribute("LookEditing", nil)
+		LookDraw.set(h.model, "facade", h.model:GetAttribute("LookFacade") and h.model:GetAttribute("Look") or nil)
+		LookDraw.set(h.model, "interior", nil)
+	end
+	showing = nil
+	for i = #cleanup, 1, -1 do
+		cleanup[i]()
+	end
+	cleanup = {}
+end
+
+local function housesOf()
+	local found, list = {}, {}
+	local origin = player:GetAttribute("HomeOrigin")
+	for _, m in ipairs(CollectionService:GetTagged("LookHouse")) do
+		local frame = m:GetAttribute("LookFrame")
+		if m:IsDescendantOf(workspace) and typeof(frame) == "CFrame" and typeof(origin) == "CFrame"
+			and (frame.Position - origin.Position).Magnitude < 500 then
+			found[m:GetAttribute("Look")] = m
+		end
+	end
+	for _, info in ipairs(Looks.Buildings[race] or {}) do
+		local m = found[race .. "_" .. info.id]
+		if m then
+			table.insert(list, { info = info, model = m })
+		end
+	end
+	return list
+end
+
+local function open()
+	local root = player.Character and player.Character.PrimaryPart
+	local camera = workspace.CurrentCamera
+	if on or not root or not camera or not player:GetAttribute("InHomeBase") then
+		return
+	end
+	race = player:GetAttribute("HomeRace")
+	houses = housesOf()
+	if #houses == 0 then
+		return
+	end
+	on, part, tried, message, index = true, "facade", nil, nil, 1
+	for i, h in ipairs(houses) do -- открываем на здании, у которого уже есть второй облик
+		if Looks.Extra[Looks.id("facade", race, h.info.id)] then
+			index = i
+			break
+		end
+	end
+	local hiddenGuis = {}
+	for _, g in ipairs(player.PlayerGui:GetChildren()) do
+		if g:IsA("ScreenGui") and g ~= gui and g.Enabled then
+			g.Enabled = false
+			table.insert(hiddenGuis, g)
+		end
+	end
+	local anchored, kind, fov, cf = root.Anchored, camera.CameraType, camera.FieldOfView, camera.CFrame
+	root.Anchored = true
+	ProximityPromptService.Enabled = false
+	camera.CameraType = Enum.CameraType.Scriptable
+	gui.Enabled = true
+	table.insert(cleanup, function()
+		gui.Enabled = false
+		for _, g in ipairs(hiddenGuis) do
+			g.Enabled = true
+		end
+		ProximityPromptService.Enabled = true
+		root.Anchored = anchored
+		camera.CameraType = kind == Enum.CameraType.Scriptable and Enum.CameraType.Custom or kind
+		camera.FieldOfView, camera.CFrame = fov, cf
+	end)
+	local function link(c)
+		table.insert(cleanup, function()
+			c:Disconnect()
+		end)
+	end
+	link(RunService.RenderStepped:Connect(function(dt)
+		if fly then
+			fly.t = math.min(1, fly.t + math.min(dt, 0.1) / FLY)
+			local a = fly.t * fly.t * (3 - 2 * fly.t)
+			camera.CFrame = fly.from:Lerp(fly.to, a)
+			camera.FieldOfView = fly.fromFov + (fly.toFov - fly.fromFov) * a
+			if fly.t >= 1 then
+				fly = nil
+			end
+		end
+	end))
+	-- матч забрал игрока, вышел из замка или герой переродился: редактор закрывается сам
+	for _, name in ipairs({ "MatchSide", "HomeOrigin", "InTrials", "InHomeBase" }) do
+		link(player:GetAttributeChangedSignal(name):Connect(close))
+	end
+	link(player.CharacterAdded:Connect(close))
+	for _, h in ipairs(houses) do -- замок перестроили: прежних домов больше нет
+		link(h.model.AncestryChanged:Connect(function()
+			if not h.model:IsDescendantOf(workspace) then
+				close()
+			end
+		end))
+	end
+	layout()
+	point(true)
+	refresh()
+end
+
+local function step(by)
+	if on and part == "facade" and #houses > 1 then
+		-- примерка на прежнем здании снимается
+		local m = house().model
+		LookDraw.set(m, "facade", isOn(lookId()) and m:GetAttribute("Look") or nil)
+		index = (index - 1 + by) % #houses + 1
+		tried, message = nil, nil
+		point(false)
+		refresh()
+	end
+end
+
+------------------------------------------------------------------
+-- Кнопки
+------------------------------------------------------------------
+left.Activated:Connect(function()
+	step(-1)
+end)
+right.Activated:Connect(function()
+	step(1)
+end)
+closeButton.Activated:Connect(close)
+switch.Activated:Connect(function()
+	if not on then
+		return
+	end
+	local m = house().model
+	LookDraw.set(m, part, isOn(lookId()) and m:GetAttribute("Look") or nil)
+	part = part == "facade" and "interior" or "facade"
+	tried, message = nil, nil
+	point(true)
+	refresh()
+end)
+plain.frame.Activated:Connect(function()
+	tried, message = false, nil
+	refresh()
+end)
+extra.frame.Activated:Connect(function()
+	tried, message = true, nil
+	refresh()
+end)
+put.Activated:Connect(function()
+	if not on or tried == nil then
+		return
+	end
+	local id = lookId()
+	want[id] = { tried, os.clock() + 4 } -- сразу показываем новым; не подтвердит сервер — вернётся само
+	HomeEvent:FireServer("setLook", { id, tried })
+	tried, message = nil, "Готово"
+	refresh()
+	task.delay(4.1, refresh)
+end)
+buySeals.Activated:Connect(function()
+	local data = ProfileClient.profile
+	local s = on and not pending and data and Economy.view(data, lookId(), os.time())
+	if not s or s.owned or s.locked or data.currencies.seals < s.price then
+		return
+	end
+	seq = seq % 99999 + 1
+	asking = s.id
+	pending = 900000 + seq -- у лавки свои номера с единицы, чужой ответ она не примет
+	local asked = pending
+	message = "Сохраняем…"
+	refresh()
+	ShopEvent:FireServer("buy", s.id, s.key, asked, s.price)
+	task.delay(6, function()
+		if pending == asked then
+			pending, message = nil, "Ответ задерживается."
+			refresh()
+		end
+	end)
+end)
+buyRobux.Activated:Connect(function()
+	local product = on and Products[lookId()] or 0
+	if product ~= 0 then
+		paidFor = lookId()
+		MarketplaceService:PromptProductPurchase(player, product)
+	end
+end)
+ShopEvent.OnClientEvent:Connect(function(out)
+	if type(out) ~= "table" or (not out.paid and out.request ~= pending) then
+		return
+	end
+	local id = nil
+	if out.paid then
+		id, paidFor = paidFor, nil
+	else
+		id, pending, asking = asking, nil, nil
+	end
+	if on and id then
+		message = out.ok and "Куплено, уже стоит" or tostring(out.text)
+		tried = nil
+		if out.ok then
+			want[id] = { true, os.clock() + 4 } -- копия профиля может прийти позже ответа
+			HomeEvent:FireServer("setLook", { id, true }) -- сервер обновит дом для гостей
+		end
+		refresh()
+	end
+end)
+HomeEvent.OnClientEvent:Connect(function(s)
+	if type(s) == "table" and s.popup and s.popup.kind == "architect" then
+		open()
+	end
+end)
+ProfileClient.onChanged(refresh)
+UserInputService.InputBegan:Connect(function(input, taken)
+	if not on or taken then
+		return
+	elseif input.KeyCode == Enum.KeyCode.Left or input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.DPadLeft then
+		step(-1)
+	elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.DPadRight then
+		step(1)
+	elseif input.KeyCode == Enum.KeyCode.ButtonB then
+		close()
+	end
+end)
+
+gui.Parent = player:WaitForChild("PlayerGui")
+UiFit.onResize(gui, function()
+	layout()
+	if on then
+		point(true)
+		refresh()
+	end
+end)

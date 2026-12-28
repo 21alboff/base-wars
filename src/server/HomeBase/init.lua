@@ -25,6 +25,7 @@ local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds")) -- описание локации каждой расы
 local Server = script.Parent
 local Quest = require(script:WaitForChild("Quest")) -- начальный квест, лесопилка, рудник, стол управляющего
+local Architect = require(script:WaitForChild("Architect")) -- стол архитектора и облики зданий
 local Visuals = require(Server:WaitForChild("Visuals"))
 local Profiles = require(Server:WaitForChild("Profiles"))
 local Heroes = require(Server:WaitForChild("Heroes"))
@@ -48,9 +49,10 @@ remotes.Name = "HomeBaseRemotes"
 --                   | ("decline", userId) | ("hello")
 --                   | ("questStart", раса) | ("sign") | ("report") | ("collect") | ("exchange", сколько печатей на кнопке) — квест и стол управляющего (HomeBase.Quest)
 --                   | ("buildPlot", id места) — построить здание из окна у таблички
+--                   | ("setLook", { id, on }) — облик здания из редактора у стола архитектора
 -- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
 --                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker" | "needQuest" | "contract" |
---                   "keys" | "desk" | "questDone", from, name } }
+--                   "keys" | "desk" | "questDone" | "architect", from, name } }
 local RequestEvent = Instance.new("RemoteEvent")
 RequestEvent.Name = "Request"
 RequestEvent.Parent = remotes
@@ -469,6 +471,10 @@ local function buildBase(owner, sameSlot)
 		error("замок не построился: " .. tostring(err)) -- недостроенное уберёт safeBuild
 	end
 	Quest.build(b, questApi)
+	local okDesk, deskError = pcall(Architect.build, b, questApi)
+	if not okDesk then
+		warn("Своя база, стол архитектора: " .. tostring(deskError)) -- без него замок всё равно открывается
+	end
 	buildResidents(b, residentsOf(owner, race))
 	-- знамя хозяина стоит в (8, -40) от переданной рамки: у своей локации сдвигаем рамку так, чтобы оно встало в land.banner
 	pcall(Cosmetics.homeBanner, model, land.banner and placeFrame(b, land.banner) * CFrame.new(-8, 0, 40) or origin, owner)
@@ -728,6 +734,9 @@ function putInside(player, b, onArrived)
 	player:SetAttribute("InHomeBase", true)
 	player:SetAttribute("HomeRace", b.race) -- по ним клиент включает свет и погоду локации (HomeWorld.client.lua)
 	player:SetAttribute("HomeOrigin", b.origin)
+	if player == b.owner then
+		Architect.refresh(b) -- облики могли купить в лавке, пока замок стоял
+	end
 	player:SetAttribute("HomeBaseReturn", nil)
 	-- пока мир подгружался, игрока мог забрать матч или Арена: тогда этот перенос уже не нужен
 	task.spawn(function()
@@ -1223,6 +1232,8 @@ RequestEvent.OnServerEvent:Connect(function(player, action, arg)
 		setVisitors(player, arg)
 	elseif action == "buildPlot" then
 		buildAsked(player, arg)
+	elseif action == "setLook" then
+		Architect.choose(player, bases[where[player]], arg, Quest.settled)
 	else
 		Quest.request(player, action, bases[where[player]], questApi, arg)
 	end
@@ -1278,6 +1289,7 @@ Profiles.onReloaded(function(player)
 		buildResidents(b, residentsOf(player, race))
 		Quest.begin(player, b)
 		Quest.refresh(b)
+		Architect.refresh(b)
 		openPlots(b)
 		broadcast()
 	end
