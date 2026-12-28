@@ -7991,7 +7991,7 @@ if SCENARIO == "ui" then
 			bad(string.format("%s: текст не помещается (%d строк) «%s»", where, lines, d.Text))
 		end
 	end
-	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 568, 262, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
 		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true }, { 928, 710, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
@@ -10378,7 +10378,7 @@ if SCENARIO == "ui" then
 			inside(armyOrb, "уровень армии")
 			finger(armyOrb, "уровень армии", 44)
 			do -- покоящийся джойстик Roblox на телефоне: круг 88 с серединой в (66, низ − 56); он ложился на «Армия 0/21» (Studio, 552366b)
-				for _, o in ipairs({ armyOrb, need, find("BattleUI", "ArmyWord") }) do
+				for _, o in ipairs({ armyOrb, need, find("BattleUI", "ArmyWord"), find("BattleUI", "ScoreRow") }) do
 					local x, y, _, h = rect(o)
 					if shown(o) and x < 110 and y + h > H - 100 then
 						bad(string.format("телефон: джойстик лежит на %s (%d,%d)", o.Name, x, y))
@@ -10914,6 +10914,7 @@ if SCENARIO == "ui" then
 				if shown(find("TutorialUI", "TutorialStrip")) then
 					table.insert(rows, { find("TutorialUI", "TutorialStrip"), "полоса обучения" })
 				end
+				rs.Heartbeat:__fire(1 / 30) -- на самом низком экране очки армий уходят, пока сверху две строки (DraftUI)
 				inside(hint, "подсказка лагеря")
 				apart(rows)
 				local _, hy, _, hh = rect(hint)
