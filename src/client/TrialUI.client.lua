@@ -147,7 +147,7 @@ local timerFrame = make("Frame", {
 	Size = UDim2.new(0, 260, 0, 70),
 	Visible = false,
 }, gui)
-Glass.panel(timerFrame, 16, 0.4)
+Glass.panel(timerFrame, 16, 0.22) -- темнее прочих: красные секунды читаются и на снегу
 local timerText = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, 0, 0, 44),
