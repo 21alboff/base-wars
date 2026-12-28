@@ -108,6 +108,7 @@ local race, houses, index = nil, {}, 1 -- houses: { info, model }
 local part = "facade" -- какой экран открыт
 local tried = nil -- примеряемый вариант: true — дополнительный, false — обычный; nil — тот, что стоит
 local message = nil
+local loading = false -- примерка ещё едет: под кнопками написано об этом
 local pending, seq = nil, 0
 local asking = nil -- какой вариант покупаем за печати
 local paidFor = nil -- за какой вариант открыто окно оплаты Robux
@@ -232,11 +233,12 @@ local function refresh()
 		buySeals.Size = robux and UDim2.new(0.5, -p - 3, 0, buySeals.Size.Y.Offset) or UDim2.new(1, -2 * p, 0, buySeals.Size.Y.Offset)
 		buyRobux.Text = "R$ " .. s.robux
 	end
-	note.Text = message or (more == nil and "Другой облик появится позже")
+	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
+	loading = pick and LookDraw.now(h.model, part) == nil
+	note.Text = message or (loading and "Облик загружается…") or (more == nil and "Другой облик появится позже")
 		or (canBuy and data.currencies.seals < s.price and "Не хватает печатей: " .. (s.price - data.currencies.seals)) or ""
 	switch.Visible = part == "interior" or h.model:GetAttribute("InteriorFrame") ~= nil
 	switch.Text = part == "interior" and "‹ Вернуться к фасаду" or "Посмотреть внутри"
-	LookDraw.set(h.model, part, pick and h.model:GetAttribute("Look") or nil)
 end
 
 ------------------------------------------------------------------
@@ -263,10 +265,24 @@ local function crosses(p, from, to)
 	return true
 end
 
+-- Картинки на детали сами не исчезают: витражи «Королевского сада» висели в воздухе (Studio, 1d895275)
+local function fade(p, gone)
+	p.LocalTransparencyModifier = gone and 1 or 0
+	if p:IsA("BasePart") then
+		for _, d in ipairs(p:GetChildren()) do
+			if d:IsA("Decal") then -- и Texture
+				d.LocalTransparencyModifier = gone and 1 or 0
+			elseif d:IsA("SurfaceGui") then
+				d.Enabled = not gone
+			end
+		end
+	end
+end
+
 local function unhide()
 	for p in pairs(hiddenParts) do
 		if p.Parent then
-			p.LocalTransparencyModifier = 0
+			fade(p, false)
 		end
 	end
 	hiddenParts = {}
@@ -377,7 +393,7 @@ local function clearView(model, eye, frame, size)
 		end
 	end
 	for p in pairs(hiddenParts) do
-		p.LocalTransparencyModifier = 1
+		fade(p, true)
 	end
 end
 
@@ -564,6 +580,9 @@ local function open()
 			if c.stage and c.frame.Visible then
 				c.stage.step(os.clock())
 			end
+		end
+		if loading and LookDraw.now(house().model, part) then
+			refresh()
 		end
 		if fly then
 			fly.t = math.min(1, fly.t + math.min(dt, 0.1) / FLY)

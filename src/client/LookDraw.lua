@@ -88,7 +88,7 @@ local function brush(folder, frame)
 	-- расписное окно: at — середина на стене, out — куда смотрит. Стекло светится само и ночью
 	function b.window(at, out, w, h, picture, sill)
 		local cf = CFrame.lookAt(at, at + out)
-		local p = put(Vector3.new(w, h, 0.16), cf, DARK, M.Wood)
+		local p = put(Vector3.new(w, h, 0.16), cf, sill, M.Wood) -- пока картинка едет, видно доску в цвет рамы
 		local g = Instance.new("SurfaceGui")
 		g.Face, g.SizingMode, g.PixelsPerStud = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 90
 		g.LightInfluence, g.Brightness, g.MaxDistance = 0.3, 1.25, 90
@@ -290,13 +290,21 @@ function INTERIORS.Kingdom_Tavern(b, W, H, D)
 end
 
 local MARBLE, STONE = rgb(240, 233, 216), rgb(214, 204, 182)
--- Королевский сад: мраморная плитка, перед троном мозаика с розой, каменные клумбы. Обычные полотнища на стене прячем
+-- Обычные полотнища на стенах тронного зала: с новыми витражами и троном не сочетаются
+local function banners(p)
+	return p.Name ~= "Wall" and math.min(p.Size.X, p.Size.Z) < 0.25 and p.Size.Y > 5
+		or p.Material == M.Metal and p.Size.Y < 0.3 and math.max(p.Size.X, p.Size.Z) > 2.4 -- палка
+end
+for _, race in ipairs({ "Midnight", "Temple", "Pirates" }) do
+	INTERIORS[race .. "_Citadel"] = function(_, _, _, _, hideWhere)
+		hideWhere(banners)
+	end
+end
+
+-- Королевский сад: мраморная плитка, перед троном мозаика с розой, каменные клумбы
 function INTERIORS.Kingdom_Citadel(b, W, H, D, hideWhere)
 	local x1, z1 = W / 2 - WALL, D / 2 - WALL
-	hideWhere(function(p)
-		return p.Name ~= "Wall" and math.min(p.Size.X, p.Size.Z) < 0.25 and p.Size.Y > 5 -- полотнище
-			or p.Material == M.Metal and p.Size.Y < 0.3 and math.max(p.Size.X, p.Size.Z) > 2.4 -- его палка
-	end)
+	hideWhere(banners)
 	b.tiled(0, FLOOR + 0.04, 0, 2 * x1, 0.08, 2 * z1, MARBLE, "LookTileKingdom", 7)
 	b.mat(0, FLOOR + 0.07, -2.9, 12.4, 12.4, "LookFloorKingdom", rgb(196, 152, 84))
 	-- помост трона и две ступени перед ним: та же плитка поверх серого камня
@@ -567,6 +575,17 @@ function LookDraw.asked(house, part)
 	return wanted[house] and wanted[house][part] or LookDraw.now(house, part)
 end
 
+-- Лампы, приехавшие вместе с домом, числятся включёнными, но не светят, пока не выйдут из мира и не вернутся (Studio, 7f8dd113)
+local function wake(root)
+	for _, l in ipairs(root:GetDescendants()) do
+		if l:IsA("Light") then
+			local home = l.Parent
+			l.Parent = nil
+			l.Parent = home
+		end
+	end
+end
+
 local function draw(house, part, look)
 	local undo = {}
 	local folder = Instance.new("Folder")
@@ -610,6 +629,7 @@ local function draw(house, part, look)
 		furnish(b, look, size)
 	end
 	folder.Parent = house
+	wake(folder)
 	drawn[house] = drawn[house] or {}
 	drawn[house][part] = { look = look, undo = undo }
 end

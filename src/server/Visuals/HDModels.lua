@@ -770,6 +770,14 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		m.Name = "Furniture"
 		m.Parent = folder
 	end
+	-- своя база Детей Полуночи: там экспозиция ночная, и лампы ярче 0,5 выбеливают зал (Studio, 7f8dd113)
+	if string.match(tostring(model:GetAttribute("Look")), "^Midnight_") then
+		for _, d in ipairs(folder:GetDescendants()) do
+			if d:IsA("PointLight") then
+				d.Brightness = math.min(d.Brightness, 0.5)
+			end
+		end
+	end
 	-- клиенту: где комната и какого она размера. Метка HDInterior — для домов, которые стоят не в Arena (двор замка)
 	model:SetAttribute("Interior", true)
 	model:SetAttribute("InteriorFrame", frame)

@@ -642,7 +642,7 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 			local shown = not far and serverShown(d)
 			setShown(d, shown)
 			-- серверное оружие прячем у себя каждый кадр: камера Roblox может вернуть ему видимость
-			local gone = shown or model.Parent:GetAttribute("FormHidden") ~= nil
+			local gone = shown or model.Parent:GetAttribute("FormHidden") ~= nil or model.Parent:GetAttribute("EditorHidden") ~= nil
 			for _, o in ipairs(d.originals) do
 				o.LocalTransparencyModifier = gone and 1 or 0
 			end
