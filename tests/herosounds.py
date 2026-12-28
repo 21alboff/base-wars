@@ -66,6 +66,7 @@ local game = { GetService = function(_, n)
 	if n == "TweenService" then return { Create = function(_, s) return { Play = function() s.faded = true end } end } end
 	return { FindFirstChild = function() end }
 end }
+local realBank = (function() %s end)()
 local source = function() %s end
 source()
 local function names(from)
@@ -169,8 +170,30 @@ for _, dead in { false, true } do
 	pass(1)
 	assert(#played == n + (dead and 0 or 1), "звук разбитого щита")
 end
+-- Микшер: Рог, гибель героя и итог матча ("top") проходят, даже когда все места заняты важными звуками
+do
+	local Bank = realBank
+	local stopped = {}
+	local function fill(important)
+		local slot = Bank.claim(1, important)
+		if slot then
+			local s = { Parent = true, IsPlaying = true, IsLoaded = true, GetAttribute = function() end }
+			function s:Stop()
+				s.IsPlaying = false
+				table.insert(stopped, s)
+			end
+			Bank.bind(slot, s)
+		end
+		return slot ~= nil
+	end
+	for i = 1, Bank.MaxShort do
+		assert(fill(true), "важный звук " .. i .. " не получил места")
+	end
+	assert(not fill(true) and not fill(false) and #stopped == 0, "звук прошёл сверх предела")
+	assert(fill("top") and #stopped == 1 and Bank.busy() == Bank.MaxShort, "главный сигнал не прошёл или предел вырос")
+end
 assert(#lost == 0, "молчат: " .. table.concat(lost, ", "))
-''' % (data, audio, ", ".join('"%s"' % t for t in re.findall(r'^cast\["([^"]+)"\]', show, re.M) if t not in SILENT))
+''' % (data, read("src/shared/SoundBank.lua"), audio, ", ".join('"%s"' % t for t in re.findall(r'^cast\["([^"]+)"\]', show, re.M) if t not in SILENT))
 used = set(re.findall(r'"((?:Mage|Arumagus|Rogue|Dance|Necro|Giant)\w+)"', audio))
 bad += ["нет такого куска: " + n for n in used if n not in clips and n + "1" not in clips]
 if not bad:

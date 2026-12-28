@@ -60,7 +60,7 @@ local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { veloci
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
 local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
-local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, big, forks): big — третий удар серии, forks — точки остальных задетых
+local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, big, forks): big — третий удар серии, forks — точки остальных задетых. Копия и бот: attacker = nil, а чей заряд (для звука) — шестым, who
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -2115,8 +2115,8 @@ Skills.init({
 	end,
 	swordHit = Heroes.swordHit,
 	heal = Heroes.heal,
-	bolt = function(from, to, big, forks) -- заряд посоха без хозяина: копия мага, его видят все
-		StaffEvent:FireAllClients(nil, from, to, big, forks)
+	bolt = function(from, to, big, forks, owner) -- заряд посоха без хозяина: копия мага, его видят все
+		StaffEvent:FireAllClients(nil, from, to, big, forks, owner)
 	end,
 })
 

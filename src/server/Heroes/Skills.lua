@@ -448,9 +448,9 @@ local function eachClone(player, act)
 end
 
 -- Заряд посоха копии: летит в первую цель, к остальным идут нити
-local function cloneBolt(from, points, big)
+local function cloneBolt(player, from, points, big)
 	if #points > 0 then
-		deps.bolt(from + Vector3.new(0, 1.5, 0), points[1], big == true, { table.unpack(points, 2) })
+		deps.bolt(from + Vector3.new(0, 1.5, 0), points[1], big == true, { table.unpack(points, 2) }, player)
 	end
 end
 
@@ -482,7 +482,7 @@ local function echoBolts(player, models, hits, mult, slot)
 				table.insert(points, at)
 			end
 		end
-		cloneBolt(from, points)
+		cloneBolt(player, from, points)
 	end)
 end
 
@@ -504,7 +504,7 @@ function Skills.echoStrike(player, struck, big)
 				end
 			end
 		end
-		cloneBolt(from, points, big)
+		cloneBolt(player, from, points, big)
 	end)
 end
 
