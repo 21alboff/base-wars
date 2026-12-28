@@ -519,7 +519,7 @@ local function half(name, key, about)
 	HintTip.attach(f, function()
 		local item = key == "Shards" and wished()
 		if item then
-			return "Реликвии: " .. (player:GetAttribute(key) or 0), "В списке: " .. item.name .. " за " .. item.price .. ". Купится само, как только хватит реликвий."
+			return "Реликвии: " .. (player:GetAttribute(key) or 0), "В списке: " .. item.name .. " за " .. item.price .. ". Купится само, когда хватит реликвий и будет место."
 		end
 		return about .. ": " .. (player:GetAttribute(key) or 0), key == "Shards" and "Куски реликвий падают за зачистку лагерей. За них в магазине дают зелья и вещи."
 			or "Золото в кармане. Его дают звери в лагерях. Вернитесь на базу: золото само уйдёт в казну, от него растёт уровень армии."

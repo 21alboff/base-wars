@@ -657,7 +657,6 @@ return {
 	["Weapon_Longsword_Grip"] = { id = 88959090886882 },
 	["Weapon_Longsword_Guard"] = { id = 91568177320428 },
 	["Ult_Arumagus"] = { id = 119261047258757 },
-	["Ult_BoneGiant"] = { id = 73911897021634 },
 	["Reward_FrameConqueror"] = { id = 120466842945480 },
 	["Look_House_Kingdom_Barracks"] = { id = 78705751662836, yaw = 180 },
 	["Look_House_Kingdom_Chapel"] = { id = 119075911512205, yaw = 180 },
@@ -690,4 +689,5 @@ return {
 	["Look_Kingdom_TentBed"] = { id = 138748397493582 },
 	["Look_Kingdom_ToyHorse"] = { id = 130259590348002 },
 	["Look_Kingdom_Trophies"] = { id = 103765684775848 },
+	["Ult_BoneGiant"] = { id = 71461096907129 },
 }

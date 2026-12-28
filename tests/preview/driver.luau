@@ -13481,6 +13481,15 @@ if SCENARIO == "canopy" then
 	assert(look(Vector3.new(0, 9, 24), Vector3.new(0, 3, 14), 1) == Rules.Between, "дерево за героем не прозрачное")
 	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == Rules.Inside, "камера в кроне, а листья видны")
 	assert(look(far, near, 1) == 0, "крона не вернулась")
+	do -- камера ходит по самому краю кроны: дерево не мигает (отчёты dot 415 и 416)
+		local inside, outside = Vector3.new(0, 9, 24), Vector3.new(60, 9, 20)
+		look(inside, Vector3.new(0, 3, 14), 1)
+		for _ = 1, 10 do
+			assert(look(outside, near, 0.1) == Rules.Between, "крона мигает на краю")
+			look(inside, Vector3.new(0, 3, 14), 0.1)
+		end
+		assert(look(far, near, 1) == 0, "крона не вернулась после края")
+	end
 	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
 	assert(look(Vector3.new(400, 9, 2), Vector3.new(400, 3, -12), 1.5) == 0, "уехали далеко, а крона прозрачная")
 	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)

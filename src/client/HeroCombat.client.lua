@@ -1164,6 +1164,8 @@ end
 -- На сенсорном экране касание пьёт, удержание показывает описание, как у способностей
 local HintTip = require(script.Parent:WaitForChild("HintTip"))
 local potionBound, potionTip = false, nil
+local potionFrom = nil -- где палец лёг на кнопку: уехал в сторону, значит, передумал пить
+local POTION_SLIP = 30
 local function aboutPotion()
 	return "Зелье лечения: " .. (player:GetAttribute("Potions") or 0), string.format("Сразу возвращает %d%% здоровья. Раз в %d с.", Config.Goblin.potionHeal * 100, Config.Goblin.potionCooldown)
 end
@@ -1174,7 +1176,13 @@ local function refreshPotionButton()
 		ContextActionService:BindAction("HeroPotion", function(action, inputState, input)
 			local finger = input and input.UserInputType == Enum.UserInputType.Touch
 			return touchAction(function(down, cancelled)
-				if finger and not down and not cancelled and not (potionTip and potionTip.held()) or not finger and down then
+				if finger and down then
+					potionFrom = input.Position
+					return
+				end
+				local away = finger and potionFrom and (input.Position - potionFrom).Magnitude > POTION_SLIP
+				local read = finger and potionTip and potionTip.held() -- спросить всегда: ответ сбрасывает удержание
+				if not finger and down or finger and not (cancelled or away or read) then
 					ActionEvent:FireServer("potion")
 				end
 			end)(action, inputState, input)

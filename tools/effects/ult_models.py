@@ -47,9 +47,29 @@ def recolor(img):
     pure = np.clip(np.abs((GREEN * 6 + np.array([0, 4, 2])) % 6 - 3) - 1, 0, 1)
     new = hi[:, None] * (1 - np.minimum(sat, 0.85)[:, None] * (1 - pure))
     px[:, :3] = rgb + (new - rgb) * mask[:, None]
+    mute(px)
     img.pixels.foreach_set(px.ravel())
     img.update()
     img.pack()
+
+
+def mute(px):
+    """Краски исполина на солнце в игре (проверка в Studio 28.12.2026): ткань пурпурная, свечение бирюзовое. Ткань делаем
+    почти чёрной со сливовым отливом, свечение — глубоким зелёным, кость чуть старее. px — [N, 3+], 0..1"""
+    rgb = px[:, :3]
+    hi, lo = rgb.max(1), rgb.min(1)
+    d = np.maximum(hi - lo, 1e-5)
+    r, g, b = rgb.T
+    hue = np.where(hi == r, (g - b) / d % 6, np.where(hi == g, (b - r) / d + 2, (r - g) / d + 4)) / 6
+    sat = d / np.maximum(hi, 1e-5)
+    cloth = np.clip((sat - 0.22) / 0.2, 0, 1) * ((hue > 0.58) & (hue < 0.99))
+    glow = np.clip((sat - 0.15) / 0.2, 0, 1) * ((hue > 0.25) & (hue <= 0.58))
+    grey = rgb @ np.array([0.3, 0.59, 0.11])[:, None]
+    dark = (grey + (rgb - grey) * 0.42) * np.array([0.62, 0.60, 0.60])
+    k = hi[:, None]
+    green = k * np.array([0.05, 0.62, 0.24]) + np.clip(k - 0.8, 0, 1) * np.array([0.6, 0.5, 0.4])
+    bone = (grey + (rgb - grey) * 0.85) * np.array([0.93, 0.92, 0.88])
+    px[:, :3] = bone * (1 - cloth - glow)[:, None] + dark * cloth[:, None] + green * glow[:, None]
 
 
 def giant(src, out):
