@@ -54,7 +54,11 @@ local function load(look)
 		for bone, list in pairs(c.keys) do
 			bones[bone] = unpackTrack(list, raw.moves[bone], raw.fps)
 		end
-		d.clips[name] = { len = c.len, loop = c.loop, bones = bones }
+		local cuts = c.cuts and {} or nil
+		for _, f in ipairs(c.cuts or {}) do
+			cuts[f] = true
+		end
+		d.clips[name] = { len = c.len, loop = c.loop, bones = bones, cuts = cuts, fps = raw.fps }
 	end
 	loaded[look] = d
 	return d
@@ -115,6 +119,9 @@ function Clips.at(look, name, bone, t)
 		return nil
 	end
 	t = clip.loop and t % clip.len or math.clamp(t, 0, clip.len)
+	if clip.cuts and clip.cuts[t * clip.fps // 1 + 1] then -- между этими кадрами локоть перекинуло: середины у них нет
+		t = (t * clip.fps + 0.5) // 1 / clip.fps
+	end
 	local at, cf = track.at, track.cf
 	local lo, hi = 1, #at
 	if t >= at[hi] then

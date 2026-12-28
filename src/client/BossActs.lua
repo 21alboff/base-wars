@@ -250,7 +250,8 @@ function Acts.entry(act, now, stage, k, away, calm)
 		return stage * Vector3.new(p[1] * k, p[2] * k, p[3] * k + ahead)
 	end
 	local ahead = shot.follow and away or 0
-	return put(shot.eye, 0):Lerp(put(shot.to, 0), a), put(shot.look, ahead):Lerp(put(shot.lookTo or shot.look, ahead), a), fovOf(shot, a), shot.wide
+	local ride = shot.ride and ahead or 0 -- ride: и сама камера едет вместе с боссом
+	return put(shot.eye, ride):Lerp(put(shot.to, ride), a), put(shot.look, ahead):Lerp(put(shot.lookTo or shot.look, ahead), a), fovOf(shot, a), shot.wide
 end
 function Acts.camera(act, now, stage, k, xs, calm) -- calm: камера не едет, только меняются планы
 	local part
@@ -995,6 +996,31 @@ Acts.Looks = {
 			{ 1.0, 2.75, eye = { -5, 3.4, -16 }, to = { -4, 3.4, -15 }, look = { 0, 5.4, 0 }, fov = 58 },
 			{ 2.75, 4.0, eye = { 3, 1.5, -13 }, to = { 2, 1.7, -11.6 }, look = { 0, 6.4, 0 }, fov = 60 },
 		},
+	},
+	-- Паладин тьмы, как в ролике, который одобрил ilias 28.12.2026: выходит героем в золотом свете, на 12-й доле затмение, латы
+	-- трескаются, нимб ломается; поднимает голову, факелы лиловеют, имя, дальше идёт, волоча молот, и бьёт на 26-й. film — весь
+	-- показ своими планами (секунды от выхода, доля 0,6 с), клипы по долям и свет — PaladinFx
+	paladin = {
+		film = true,
+		short = { 0, 2.4 },
+		hit = { 0.4, 0, -9.5 },
+		entry = {
+			{ -1.2, -0.75, eye = { 1.2, 3.2, 19.5 }, to = { 1, 3.2, 19 }, look = { 0, 8.6, 52 }, fov = 46, wide = 1.7 },
+			{ -0.75, 2.4, follow = true, ride = true, eye = { 5.5, 2.6, -19 }, to = { 2.5, 2.6, -16.5 }, look = { 0, 8.6, 0 }, fov = 46, wide = 1.7 },
+			{ 2.4, 4.8, follow = true, ride = true, eye = { -15, 5.2, -13 }, to = { -12, 5.2, -15 }, look = { 0.5, 9.2, -1 }, fov = 46, wide = 1.7 },
+			{ 4.8, 7.2, follow = true, ride = true, eye = { -1.3, 2, -17.5 }, to = { -1.3, 2, -18.7 }, look = { 0.6, 12.2, 0 }, lookTo = { 0.6, 13.4, 0 }, fov = 50, wide = 1.7 },
+			{ 7.2, 8.64, follow = true, ride = true, eye = { -8.5, 8.6, -13.5 }, to = { -7, 8.6, -13.5 }, look = { -0.4, 11.2, 0 }, lookTo = { -0.4, 10.2, 0 }, fov = 46, wide = 1.7 },
+			{ 8.64, 9.3, follow = true, ride = true, eye = { -1.6, 8.7, -9.4 }, to = { -1.2, 8.9, -9.2 }, look = { 0, 10.46, -3.5 }, fov = 44, wide = 1.7 },
+			{ 9.3, 10.2, follow = true, ride = true, eye = { -1.2, 8.9, -9.2 }, to = { -0.3, 11.84, -7.3 }, look = { 0, 10.46, -3.5 }, lookTo = { 0.1, 13.3, -2.1 }, fov = 44, wide = 1.7 },
+			{ 10.2, 10.56, follow = true, ride = true, eye = { -0.3, 11.84, -7.3 }, to = { -0.3, 11.84, -7.2 }, look = { 0.1, 13.3, -2.1 }, fov = 44, wide = 1.7 },
+			{ 10.56, 12, follow = true, ride = true, eye = { -7.5, 3.4, -25 }, to = { -6.5, 3.4, -26.5 }, look = { -6.4, 10.2, 0 }, fov = 48, wide = 1.7 },
+			{ 12, 14.4, follow = true, ride = true, eye = { 15.5, 3.4, -20.5 }, to = { 13, 3.4, -20.5 }, look = { -3.2, 9, 1.5 }, fov = 50, wide = 1.7 },
+			{ 14.4, 18, eye = { 6.5, 5.5, -35 }, to = { 5, 7.5, -39 }, look = { 1, 7.8, -3 }, lookTo = { 0, 7.8, -4 }, fov = 48, wide = 1.7 },
+		},
+		roles = { { channels = {}, cues = {}, clips = { { 0, "Verdict", 0, 1, 0.25 } } } },
+		shots = { { 0, 2.4, eye = { 6.5, 5.5, -35 }, to = { 6, 5.7, -36 }, look = { 1, 7.8, -3 }, fov = 48 } },
+		-- имя пишется, пока он стоит с горящими глазами: секунды от конца пути, поэтому меньше нуля
+		sign = { beat = 0.6, step = 1 / 3, rows = { -3.84, -2.44 }, sag = -0.75, out = -0.35, at = { -13.2, 12.3, 16.3 }, height = 1.75, tilt = 3, yaw = 0 },
 	},
 	-- Могильщик, по раскадровке ilias (27.12): двери крупно; низ дверей, они открываются, видны его ноги; он медленно идёт, а
 	-- камера поднимается от сапог до лица; встал — крупно лицо, гоняет слюну и плюёт, как ковбой перед дуэлью. Под именем втыкает

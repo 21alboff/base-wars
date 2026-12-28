@@ -140,12 +140,12 @@ TrialRules.Levels = {
 	},
 	{
 		-- решение ilias 27.12.2026: павший рыцарь света между минотавром и городом. Босса делает тред «Сделать босса «Паладин тьмы»»
-		name = "Паладин тьмы", weapon = 7, time = 95, work = 1, seals = 58, repeatSeals = 10, boss = true, soon = true,
+		name = "Паладин тьмы", weapon = 7, time = 95, might = 0.85, work = 1, seals = 58, repeatSeals = 10, boss = true,
 		pack = { { "Paladin", 0, 8 } },
 		skin = { class = "Spear", variant = "fallen", name = "Павший рыцарь" },
-		tip = "Метка вспыхнула: сразу уходите вбок. После удара бейте.",
-		fell = "Уходите, как только метка вспыхнула.",
-		slow = "Бейте паладина сразу после его удара.",
+		tip = "Стемнело: бегите в круг света. Паладин молится: бейте без остановки, и он будет оглушён.",
+		fell = "От взмахов назад, от молота вбок, в затмение бегите в круг света.",
+		slow = "Бейте, пока молот летит и пока паладин молится.",
 	},
 	{
 		name = "Ходячий город", weapon = 7, time = 120, might = 1.2, work = 1.05, seals = 60, repeatSeals = 11, boss = true,
@@ -219,6 +219,9 @@ TrialRules.Monsters = {
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.5, slam = 1.33 } },
+	-- Server.Trials.Paladin, числа зон и времена приёмов в PaladinRules
+	Paladin = { name = "Паладин тьмы", look = "paladin", hp = 1850, damage = 28, cooldown = 1.1, speed = 10, weight = 0.9, scale = 1,
+		behavior = "paladin", knock = "medium", stunnedMult = 1.5, slamMult = 1.2, throwMult = 0.9, eclipseMult = 1.25, rayMult = 0.6, burstMult = 1.1 },
 	-- Server.Trials.City, числа зон в CityRules
 	City = { name = "Ходячий город", look = "city", hp = 1900, damage = 28, cooldown = 1.4, speed = 8, weight = 0.95, scale = 1,
 		behavior = "city", knock = "medium", stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,

@@ -5122,7 +5122,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
@@ -5588,7 +5588,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "Манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
-				tell({ weapon = 10, reached = 14, best = { 30, 1, 1, 1, 1, 1, 1, 1, false, 1, 1, 1, 1, 30 } })
+				tell({ weapon = 10, reached = 14, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
 				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
 				tell({ weapon = 2, reached = 2, best = { 30 }, outdated = true })
 				check("профиль новее сервера: просим перезайти сразу, дорожки нет", g.Goal.Visible and string.find(g.Goal.Text.Text, "Зайдите в игру заново") ~= nil
@@ -5689,7 +5689,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local audio = game:GetService("SoundService").GameAudio
 				local theme = audio:FindFirstChild("Music_" .. Bosses.Own[hall].music)
 				local gate = T.music and T.walk[1] or T.length - entry.fight
-				local want = gate > 0 and entry.loop.Max - gate or entry.from - gate
+				local want = gate > 0 and entry.lead and math.max(0, entry.from - gate) or gate > 0 and entry.loop.Max - gate or entry.from - gate
 				check(string.format("музыка босса идёт с начала показа: %.2f, надо %.2f", theme.TimePosition, want), theme.TimePosition > want - 0.3 and theme.TimePosition < want + 1) -- опоздавший клиент вступает позже по часам
 				for _, s in ipairs(audio:GetChildren()) do
 					check("вместе с темой босса не играет " .. s.Name, string.sub(s.Name, 1, 6) ~= "Music_" or s == theme or not s.IsPlaying)
@@ -5893,7 +5893,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Paladin = "paladin" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -5901,7 +5901,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5 })[look], r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5, paladin = 8 })[look], r[4]), r[1]
 					end
 				end
 				if look == "ogre" then
@@ -6265,7 +6265,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "есть своя музыка с кругом для боя", theme and theme.id > 0 and theme.loop)
 				check(name .. "музыка боя вступает ровно в конце показа", math.abs(theme.fight - (T.length - T.walk[1])) < 0.01)
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
-				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1]
+				check(name .. "и сценка, и крупный план дольше трёх секунд", T.film or T.walk[2] == T.act[1]
 					and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
 				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
 				for _, at in ipairs(T.steps) do

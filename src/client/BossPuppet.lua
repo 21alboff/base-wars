@@ -1,6 +1,7 @@
 -- ModuleScript "BossPuppet" -> StarterPlayerScripts.Client
 -- Босс с клипами (BossClips) на выходе из ворот: какой клип показать в каждый миг показа. Копию модели ставит TrialBoss.
 --   a, speed — доля выхода и скорость на нём, стадов в секунду; role, t — сценка (BossActs: role.clips) и её секунда;
+--   beat, unit — доля темы босса от выхода и сколько секунд она длится; style.show(состояние, info) → клип, секунда, плавность — показ целиком по долям;
 --   shout — сколько секунд прошло с удара рёва (до него — меньше нуля); left — сколько осталось до конца показа.
 
 local Clips = require(script.Parent:WaitForChild("BossClips"))
@@ -18,6 +19,12 @@ function Puppet.scene(clips, t)
 end
 
 function Puppet.choose(st, style, info)
+	if style.show then
+		local name, t, fade = style.show(st, info)
+		if name then
+			return name, t, fade
+		end
+	end
 	if style.roll and (info.a < 1 or st.shown == style.roll and not info.role) then -- катится: поворот — по пройденному пути, у места он снова стоит ровно
 		return style.roll, (-st.away / style.rollPace) % 1 * Clips.length(st.actor.look, style.roll), 0.05
 	elseif info.a < 1 and info.speed > 0.5 then
@@ -34,6 +41,7 @@ end
 
 -- Ставит кости; st.ground — где босс стоит (рамка на песке), st.away — сколько стадов ему до места. onStep(вбок, вперёд, сила) — копыто встало
 function Puppet.step(st, style, info, onStep)
+	st.beat = info.beat
 	local name, t, fade = Puppet.choose(st, style, info)
 	if st.shown == name and st.shownAt <= t then
 		Clips.falls(st.actor.look, style.steps, name, st.shownAt, t, function(s)

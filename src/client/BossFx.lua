@@ -724,8 +724,39 @@ function town.zone(_, info)
 	Fx.sparks(up(info.center, 1), town.pal.edge, 12, 20)
 end
 
+------------------------------------------------------------------
+-- Паладин тьмы: лиловый огонь молота и последнее золото
+------------------------------------------------------------------
+local fallen = style({
+	pal = { main = rgb(158, 70, 255), edge = rgb(255, 206, 120), accent = rgb(232, 200, 255), core = rgb(248, 238, 255), dark = rgb(40, 16, 66) },
+	dust = rgb(176, 156, 132), chips = { rgb(206, 178, 132), rgb(150, 128, 104), rgb(110, 84, 140) },
+})
+function fallen.gather(c)
+	round(Fx.n(6), function(d)
+		Fx.sparks(up(c.at + d * 4 * c.size, 1), fallen.pal.main, 3, 9)
+	end)
+end
+function fallen.slam(c)
+	flash(c, fallen, 2)
+	Fx.ring({ center = c.ground(c.at), r = 1, r1 = 14 * c.size, width = 1.3 * c.size, color = fallen.pal.main, core = fallen.core, life = 0.7 })
+	dustWall(c, fallen, 4, 3.6, 9)
+end
+function fallen.howl(c)
+	rings(c, Fx.isLite() and 2 or 4, 0.5, fallen.pal.main, fallen.core, 1.2)
+end
+function fallen.step(at, power)
+	Fx.puffs({ at = up(at, 0.4), color = fallen.dust, count = 1 + math.floor(3 * power), size = 1.6 + power, speed = 5, alpha = 0.65, life = 0.7 })
+end
+function fallen.hit(at, s)
+	Fx.sparks(up(at, 0.8), fallen.pal.main, 12, 22)
+	Fx.puffs({ at = up(at, 0.8), color = fallen.dust, count = 3, size = 2.2 * s, speed = 6, alpha = 0.7 })
+end
+function fallen.zone(_, info)
+	Fx.sparks(up(info.center, 1), fallen.pal.main, 14, 22)
+end
+
 BossFx.List = { moon, grave, mist, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
-BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave } -- кому облик положен по существу, а не по номеру арки
+BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave, paladin = fallen } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
 function BossFx.of(level, look)

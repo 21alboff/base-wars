@@ -5,7 +5,7 @@
 -- Цель (решение ilias 27.12.2026): опытный со своим боссом почти всегда, средний примерно в двух боях из трёх; на два уровня
 -- выше опытный примерно в 3 из 10. Новому боссу нужна своя ветка в hazards: где сейчас опасно и с какого мига это видно.
 local TR, AR, Monsters = require("TrialRules"), require("ArenaRules"), require("Monsters")
-local GR, RR, MR, CR = require("GravediggerRules"), require("RobotRules"), require("MinotaurRules"), require("CityRules")
+local GR, RR, MR, CR, PR = require("GravediggerRules"), require("RobotRules"), require("MinotaurRules"), require("CityRules"), require("PaladinRules")
 local SHARP = require("OgreRules").Sharp
 
 local SKILLS = { -- react — реакция, miss — доля проспанных замахов, aim — доля попаданий, tap — как часто жмёт в захвате
@@ -145,6 +145,40 @@ function hazards.city(m, now, add)
 	end
 	if m.fly and m.telegraph then
 		add("land" .. m.fly.at, ring(m.fly.home, CR.LAND_R + 0.8), true)
+	end
+end
+function hazards.paladin(m, now, add)
+	local a = m.act
+	if not a then
+		return
+	end
+	local t = (now - a.at) * a.rate
+	if a.move == "combo" then
+		if t < PR.SWINGS[2] then
+			add("swing" .. m.attacks, zone(m.strikeAt, PR.inSwing, 0.96), true)
+		elseif t < PR.SLAM then
+			add("slam" .. m.attacks, zone(m.strikeAt, PR.inSlam, 0.96), t >= PR.SLAM_LOCK)
+		end
+	elseif a.move == "throw" and t < PR.CATCH then
+		add("throw" .. m.attacks, zone(m.strikeAt, function(x, z)
+			return math.abs(x) <= PR.THROW_HALF + PR.TOUCH + 0.3 and z < 2
+		end, 1), t >= PR.THROW_LOCK)
+	elseif a.move == "eclipse" and t < PR.ECLIPSE then
+		local lit = rings(m.holy, PR.HOLY_R - 1)
+		add("eclipse" .. m.attacks, function(p)
+			return not lit(p)
+		end, true)
+	elseif a.move == "rays" and t < PR.RAYS_TO then
+		local t1 = math.max(t, PR.RAYS_FROM)
+		for i = 0, 3 do -- лучи видно всё время: держится от них подальше
+			add("rays" .. m.attacks, zone(m.strikeAt, function(x, z)
+				return PR.inRays(x, z, t1 + i * 0.25, m.way, PR.BEAM_HALF + 0.6)
+			end, 1), true)
+		end
+	elseif a.move == "burst" and t < PR.BURST then
+		add("burst", ring(m.root.Position, PR.BURST_R + 0.5), true)
+	elseif a.move == "pray" and a.len - t < 0.5 and m.prayFrom - m.hum.Health < m.hum.MaxHealth * PR.PRAY_BREAK * 0.8 then
+		add("burst", ring(m.root.Position, PR.BURST_R + 0.5), true)
 	end
 end
 function hazards.charge(m, _, add)

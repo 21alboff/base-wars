@@ -145,6 +145,9 @@ local function step(dt)
 	for model, st in pairs(live) do
 		if not model.Parent then
 			live[model] = nil
+			if st.style.gone then
+				st.style.gone()
+			end
 			continue
 		end
 		if st.popped or not ready(st) then
@@ -193,7 +196,11 @@ end
 
 CollectionService:GetInstanceAddedSignal(Bosses.TAG):Connect(track)
 CollectionService:GetInstanceRemovedSignal(Bosses.TAG):Connect(function(model)
+	local st = live[model]
 	live[model] = nil
+	if st and st.style.gone then
+		st.style.gone()
+	end
 end)
 for _, m in ipairs(CollectionService:GetTagged(Bosses.TAG)) do
 	track(m)

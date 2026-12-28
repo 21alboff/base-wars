@@ -21,6 +21,7 @@ SHAPES = os.path.join(ROOT, "src", "shared", "CreepShapes.lua")
 DATA = os.path.join(ROOT, "src", "client", "BossClipData")
 G = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # оси Blender → оси игры
 TOL_ROT, TOL_POS = math.radians(0.7), 0.02
+SOFT, LOOSE = ("Cape", "Tab"), 4  # у плаща и полотнищ допуск вчетверо шире: на глаз не видно, а чисел вдвое меньше
 FPS = 30
 
 
@@ -264,8 +265,8 @@ def sample(rig, bones, up, action):
     return rows, n / fps
 
 
-def thin(track):
-    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL"""
+def thin(track, k_tol=1):
+    """Какие кадры оставить, чтобы прямая между ними не ушла от настоящей позы дальше TOL × k_tol"""
     keep, stack = {0, len(track) - 1}, [(0, len(track) - 1)]
     while stack:
         a, b = stack.pop()
@@ -275,7 +276,7 @@ def thin(track):
             q, p = track[a][0].slerp(track[b][0], k), track[a][1].lerp(track[b][1], k)
             off = max(q.rotation_difference(track[i][0]).angle, 0)
             off = min(off, 2 * math.pi - off)
-            bad = max(off / TOL_ROT, (p - track[i][1]).length / TOL_POS)
+            bad = max(off / TOL_ROT, (p - track[i][1]).length / TOL_POS) / k_tol
             if bad > worst:
                 worst, at = bad, i
         if at:
@@ -294,6 +295,7 @@ def clips(path, look):
     rig, bones, up = open_file(path)
     out = ["-- Движения босса «%s». Файл пишет tools/hdcloud/boss_clips.py из Blender, руками не править." % look,
            "-- rest[кость] = { родитель, точка сустава от пола }; clips[имя] = { len, loop, [кость] = ключи }.",
+           "-- cuts — кадры, до которых от прежнего идёт рывок (локоть перекинуло): между ними позу не смешивать.",
            "-- Ключ: кадр (%d в секунду), поворот x, y, z кватерниона × 1000 (w ≥ 0); у костей из moves ещё сдвиг × 1000." % FPS,
            "return {", "\tfps = %d," % FPS, "\trest = {"]
     for b in bones:
@@ -311,11 +313,12 @@ def clips(path, look):
     out.append("\tmoves = { %s }," % ", ".join("%s = true" % b for b in bones if b in moved))
     out.append("\tclips = {")
     for name, (rows, length, loop, own) in data.items():
-        out.append("\t\t%s = { len = %.3f, loop = %s, keys = {" % (name, length, "true" if loop else "false"))
+        cuts = [i for i in range(1, len(rows)) if any(abs(rows[i - 1][b][0].dot(rows[i][b][0])) < math.cos(math.radians(45)) for b in own if b not in moved and not b.startswith(SOFT))]
+        out.append("\t\t%s = { len = %.3f, loop = %s, %skeys = {" % (name, length, "true" if loop else "false", "cuts = { %s }, " % ", ".join(map(str, cuts)) if cuts else ""))
         for b in own:
             track = [r[b] for r in rows]
             line = []
-            for i in thin(track):
+            for i in thin(track, LOOSE if b.startswith(SOFT) else 1.7 if len(data) > 12 else 1):
                 q, p = track[i]
                 line += [i, *(round(c * 1000) for c in (q.x, q.y, q.z))]
                 if b in moved:

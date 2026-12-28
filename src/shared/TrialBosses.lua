@@ -62,6 +62,9 @@ TrialBosses.Own[6].gate = { 5.0, 6.15 } -- носилки длинные: ств
 TrialBosses.Own[6].throne = true
 score(7, "BossRobot", 120, 8, 16, 24, {}, 26, 28) -- заводная ярмарка: шарманка, туба и лязг железа
 score(8, "BossMaze", 120, 6, 16, 24, {}, 26, 28) -- минотавр: греческий танец
+score(9, "BossFallen", 100, 24, 24, 25, {}, 26, 28) -- паладин тьмы: хор и орган; вся сценка идёт на ходу (CLIPS.paladin.path, BossActs, PaladinFx)
+TrialBosses.Own[9].gate = { 5.1, 6.3 }
+TrialBosses.Own[9].film = true -- отдельной сценки на месте нет
 score(10, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
 score(11, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
 score(12, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
@@ -132,6 +135,7 @@ TrialBosses.Voice = {
 	robot = { "BossRoar", 1.15 },
 	gravedigger = { "BossGroan", 0.6 },
 	city = { "BossRoar", 0.5 },
+	paladin = { "BossRoar", 0.7 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -155,6 +159,8 @@ local CLIPS = {
 	robot = { model = "Boss_Robot" },
 	gravedigger = { model = "Boss_Gravedigger", night = true, creep = { level = 2, pace = 4.8, from = 56, wait = 2.2 } },
 	city = { model = "Boss_City" },
+	-- path — где он на какой доле темы: { доля, сколько стадов осталось }, между ними идёт ровно; level — чьё время показа
+	paladin = { model = "Boss_Paladin", path = { level = 9, { 0, 46 }, { 8, 15.33 }, { 20, 15.33 }, { 24, 0 } } },
 }
 function TrialBosses.night(look)
 	return CLIPS[look] ~= nil and CLIPS[look].night == true
@@ -199,6 +205,17 @@ function TrialBosses.walk(rig, a)
 	if clips and clips.creep then -- шаги и пыль даёт клип
 		local own = TrialBosses.Own[clips.creep.level]
 		return crept(clips.creep, a * (own.walk[2] - own.walk[1]), own.walk[2] - own.walk[1]), 0, 0, 0
+	end
+	if clips and clips.path then
+		local own = TrialBosses.Own[clips.path.level]
+		local b, away = a * (own.walk[2] - own.walk[1]) / own.beat, 0
+		for i = 2, #clips.path do
+			local p, q = clips.path[i - 1], clips.path[i]
+			if b >= p[1] and b < q[1] then
+				away = p[2] + (q[2] - p[2]) * (b - p[1]) / (q[1] - p[1])
+			end
+		end
+		return away, 0, 0, 0
 	end
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
 	if not TrialBosses.isGiant(rig.look) or clips and clips.runs then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт

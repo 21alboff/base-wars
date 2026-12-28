@@ -870,6 +870,228 @@ do
 	end
 end
 
+-- Паладин тьмы: приёмы на своих клипах, лучи и круги только в свой приём, молот у стены не улетает за неё; выход по долям, свет возвращается
+do
+	local R, Paladin = require("PaladinRules"), require("PaladinFx")
+	local count = {}
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 90, "эффект паладина далеко от него: " .. tostring(p))
+	end
+	local function brush(name, where)
+		return function(o)
+			fine(where(o))
+			count[name] = (count[name] or 0) + 1
+		end
+	end
+	table.clear(FX)
+	FX = setmetatable({ n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, TEX = { glow = "" }, sparks = fine, light = fine, puffs = brush("puffs", function(o)
+		return o.at
+	end), ring = brush("ring", function(o)
+		return o.center
+	end), chunks = brush("chunks", function(o)
+		return o.center
+	end), arc = brush("arc", function(o)
+		return o.cf.Position
+	end), blade = brush("blade", function(o)
+		return o.a
+	end) }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	local store, cardOf = Instance.new("Folder"), Instance.new("Model")
+	store.Name, cardOf.Name = "WeaponModels", "Paladin_Light"
+	local holy = Instance.new("SurfaceAppearance")
+	holy.Name = "Holy"
+	holy.Parent, cardOf.Parent, store.Parent = cardOf, store, game:GetService("ReplicatedStorage")
+	local function body3d()
+		local hd, mesh, own = Instance.new("Model"), Instance.new("MeshPart"), Instance.new("SurfaceAppearance")
+		own.Name = "Dark"
+		own.Parent, mesh.Parent = mesh, hd
+		return hd, mesh
+	end
+
+	for _, m in ipairs(game:GetService("CollectionService"):GetTagged("TrialCreep")) do
+		m.Parent = nil
+	end
+	table.clear(BONES)
+	local arena, model, torch, flame = Instance.new("Folder"), Instance.new("Model"), Instance.new("Part"), Instance.new("PointLight")
+	torch.Name, torch.Color, flame.Color = "Torch", Color3.new(1, 0.5, 0), Color3.new(1, 0.5, 0)
+	flame.Parent, torch.Parent, arena.Parent = torch, arena, workspace
+	local root, body, joint = Instance.new("Part"), Instance.new("Part"), Instance.new("Motor6D")
+	local hd = body3d()
+	root.Name, body.Name, hd.Name, joint.Name = "HumanoidRootPart", "Body", "HD", "Body"
+	root.CFrame, body.CFrame = CFrame.new(0, 8, 0), CFrame.new(0, 8, 0)
+	joint.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, model, model, model, arena
+	for name in pairs(Clips.names("paladin")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "paladin", RootHeight = 8, FloorY = 0, Waking = 1 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	__C.BossLife = nil
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, text)
+		for _, bone in ipairs({ "Body", "ArmR", "ForeR", "Head" }) do
+			local want, got = Clips.at("paladin", name, bone, t), BONES[bone] and BONES[bone][1].Transform
+			check(not want or got and (want.LookVector - got.LookVector).Magnitude < 0.12, text .. ": " .. bone)
+		end
+	end
+	run(0.2)
+	check(not hd:FindFirstChild("PaladinWear"), "свет надет, пока модель спрятана")
+	model:SetAttribute("Waking", nil)
+	run(1)
+	local wear = hd:FindFirstChild("PaladinWear")
+	check(wear, "свет не надет")
+	check(torch.Color.B > 0.9 and flame.Color.B > 0.9, "факелы в бою не лиловые")
+	check(DUSK > 0.3 and DUSK < 0.5, "в бою темно не так: " .. DUSK)
+	local function beams() -- сколько видимых лучей
+		local n = 0
+		for _, p in ipairs(wear:GetChildren()) do
+			n += p:IsA("Part") and p.Size.Z == R.BEAM_LEN and p.Transparency < 0.8 and 1 or 0
+		end
+		return n
+	end
+	local function act(move, t, more)
+		for k, v in pairs(more or {}) do
+			model:SetAttribute(k, v)
+		end
+		model:SetAttribute("ActRate", 1)
+		model:SetAttribute("ActAt", __NOW)
+		model:SetAttribute("Act", move)
+		run(t)
+		like(R.CLIP[move], t, "приём " .. move)
+	end
+	local function done(text)
+		model:SetAttribute("Act", nil)
+		run(1)
+		like("Idle", __NOW, "не вернулся в стойку после " .. text)
+		check(beams() == 0, "лучи остались после " .. text)
+	end
+	act("combo", 3)
+	check(count.arc == 2, "взмахов нарисовано " .. tostring(count.arc))
+	count.chunks = 0
+	run(1)
+	check(count.chunks == 1, "удара о песок не видно")
+	done("серии")
+	for _, reach in ipairs({ R.REACH, 20 }) do
+		act("throw", 1.5, { ThrowReach = reach })
+		local worst, glow = 0, wear:FindFirstChildWhichIsA("PointLight", true).Parent
+		for f = 1, 110 do -- молот кружится, фонарь ходит вокруг середины до 8 стадов
+			run(1 / 60)
+			local want = R.hammer(1.5 + f / 60, reach)
+			if want then
+				worst = math.max(worst, math.abs(-glow.Position.Z - want), math.abs(glow.Position.X))
+			end
+		end
+		check(worst < 12, string.format("молот нарисован в %.1f стада от удара", worst))
+		done("броска")
+	end
+	act("eclipse", 2.5, { HolySpots = "8.0,-10.0;-9.0,6.0;0.0,14.0" })
+	check(DUSK > 0.65, "в затмение светло: " .. DUSK)
+	local seen = 0
+	for _, p in ipairs(wear:GetChildren()) do
+		if p.Size.X == 44 and p.Transparency < 0.85 then
+			seen += 1
+			local over = false
+			for _, c in ipairs({ { 8, -10 }, { -9, 6 }, { 0, 14 } }) do
+				over = over or R.inHoly(p.Position.X - c[1], p.Position.Z - c[2])
+			end
+			check(over, "столб света не над кругом")
+		end
+	end
+	check(seen == 3, "столбов света " .. seen)
+	run(3)
+	done("затмения")
+	for _, way in ipairs({ 1, -1 }) do
+		act("rays", 4, { RaysWay = way })
+		check(beams() == R.BEAMS * 2, "лучей видно " .. beams())
+		for _, p in ipairs(wear:GetChildren()) do -- нарисованный луч там же, где считает сервер
+			if p.Size.Z == R.BEAM_LEN then
+				local q = p.CFrame * Vector3.new(0, 0, -10)
+				check(R.inRays(q.X, q.Z, 4, way), "луч нарисован не там, где бьёт")
+			end
+		end
+		run(4)
+		done("лучей")
+	end
+	act("kneel", 0.8)
+	act("pray", 2)
+	check((count.blade or 0) > 10, "молитвы не видно")
+	act("broken", 0.6)
+	act("burst", 1)
+	model:SetAttribute("Fury", true)
+	done("взрыва")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.2)
+	like("Death", 1.2 * Styles.paladin.dieRate, "гибель")
+	check(not POPPED[model], "паладин лопнул раньше времени")
+	check(DUSK < 0.1, "после победы темно")
+	run(0.2)
+	check(POPPED[model], "паладин не лопнул до того, как сервер его убрал")
+	model.Parent = nil
+	run(0.1)
+	check(torch.Color.B < 0.1 and flame.Color.B < 0.1 and DUSK == 0, "факелы не вернули свой цвет")
+
+	-- выход
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local T, act = Bosses.Own[9], Acts.Looks.paladin
+	local bones = {}
+	for name in pairs(Clips.names("paladin")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local hd2, mesh2 = body3d()
+	local rig, pup = { look = "paladin", scale = 1, height = 8 }, { actor = Clips.actor("paladin", bones), height = 8, hd = hd2 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	check(math.abs((shout - T.walk[1]) / T.beat - 26) < 0.05, "удар не на 26-й доле: " .. (shout - T.walk[1]) / T.beat)
+	local shown, order, last, darkest, falls, slip = nil, {}, nil, 0, 0, 0
+	local foot = {}
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local b = (t - T.walk[1]) / T.beat
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		pup.away, pup.ground = away, CFrame.new(0, 0, away)
+		Puppet.step(pup, Styles.paladin, { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60, beat = b, unit = T.beat }, function()
+			falls += 1
+		end)
+		check(not last or math.abs(away - last) < 0.3, "дёрнулся на доле " .. b)
+		last = away
+		darkest = math.max(darkest, DUSK)
+		if pup.shown ~= shown then
+			shown = pup.shown
+			table.insert(order, shown)
+		end
+		check((mesh2:FindFirstChild("Holy") ~= nil) == (b < 12.1), "раскраска не та на доле " .. b)
+		check((mesh2:FindFirstChild("Dark") ~= nil) == (b >= 12.1), "треснувшие латы не на месте на доле " .. b)
+		local place = Clips.places(pup.actor)
+		for name, r in pairs(DATA.paladin.rest) do
+			check((place[name] * Vector3.new(r[2], r[3], r[4])).Y > -0.8, name .. " под полом, " .. pup.shown)
+		end
+	end
+	check(table.concat(order, " ") == "WalkHoly Salute Fall WalkDark Verdict Idle", "порядок выхода паладина: " .. table.concat(order, " "))
+	check(darkest > 0.85, "затмение светлое: " .. darkest)
+	check(select(2, Paladin.torch(5, 0)) == nil and select(2, Paladin.torch(20, 3)) ~= nil, "факелы лиловеют не вовремя")
+	Paladin.leave()
+	check(DUSK == 0, "после показа паладина темно")
+	print(string.format("паладин: выход %s, шагов %d, темнее всего %.2f", table.concat(order, " "), falls, darkest))
+	store:Destroy()
+end
+
 -- Одна кость не доехала: полторы секунды ждём, потом босс двигается без неё, а доехавшую подхватывает
 for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city" }) do
 	local CS = game:GetService("CollectionService")
