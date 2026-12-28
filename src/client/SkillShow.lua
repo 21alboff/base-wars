@@ -213,7 +213,7 @@ cast["mage.W.A"] = function(c)
 	end
 	Blaze.embers(center, r * 0.9, hold, p, { delay = t0, count = 3, rise = 6 })
 	Fx.after(t0, function()
-		Fx.light(up(center, 3), p.main, r * 3, hold)
+		Blaze.light(up(center, 3), p.main, r * 3, hold)
 	end)
 	Blaze.hit(eye, p, 1.4, { delay = t0 + hold, count = 40 })
 	Blaze.arcs(eye, r * 1.6, 0.25, { delay = t0 + hold })
@@ -493,7 +493,7 @@ cast["mage.R.B.nova"] = function(c)
 		end
 	end
 	Fx.after(0, function()
-		Fx.light(up(c.center, 3), p.main, c.r * 2.4, 0.5)
+		Blaze.light(up(c.center, 3), p.main, c.r * 2.4, 0.5)
 	end)
 end
 
@@ -563,7 +563,7 @@ cast["mage.R.B.boom"] = function(c)
 		Blaze.bolt(up(c.center, 4), up(Fx.ground(around(c.center, a, c.r)), 0.5), i % 2 == 0 and q or p, 0.8, 0.4, 0.04)
 	end
 	Fx.after(0, function()
-		Fx.light(up(c.center, 4), p.main, 40, 0.9)
+		Blaze.light(up(c.center, 4), p.main, 40, 0.9)
 	end)
 end
 
@@ -689,7 +689,7 @@ cast["rogue.W.B"] = function(c)
 	Blaze.sparks(cf * Vector3.new(0, -1.5, -c.r * 0.6), p, 30, 22, cf.LookVector + UP * 0.35, 0.08)
 	Blaze.glint(cf * Vector3.new(0, -1.4, -c.r * 0.6), p, 8, 0.07)
 	Fx.after(0.06, function()
-		Fx.light(cf * Vector3.new(0, 0, -3), p.main, 20, 0.45)
+		Blaze.light(cf * Vector3.new(0, 0, -3), p.main, 20, 0.45)
 	end)
 end
 
@@ -745,7 +745,7 @@ cast["necro.Q.A"] = function(c)
 	Blaze.sparks(up(mid, 1), p, 26, 17, UP)
 	Blaze.embers(mid, d.Magnitude * 0.5, 2, p)
 	Fx.after(0, function()
-		Fx.light(up(mid, 3), p.main, 28, 0.8)
+		Blaze.light(up(mid, 3), p.main, 28, 0.8)
 	end)
 end
 
@@ -764,7 +764,7 @@ cast["necro.Q.B"] = function(c)
 	local function seize(at, hold, late)
 		local hands = (Fx.isLite() or #places > 4) and 2 or 3
 		local turn = Fx.rand(0, 6.28)
-		Blaze.hit(up(at, 0.8), p, 0.95, { delay = late, count = 10 })
+		Blaze.hit(up(at, 0.8), p, #places > 3 and 0.6 or 0.95, { delay = late, count = 10 }) -- в толпе вспышки сливаются
 		Blaze.rocks(at, 6, 9, { delay = late, size = 0.7, r = 1.5 })
 		Blaze.slabs(at, 1.9, 6, hold, { delay = late, size = 0.75 })
 		for k = 1, hands do
@@ -801,7 +801,7 @@ cast["necro.Q.B"] = function(c)
 	Blaze.mist(center, r * 0.8, hold + 0.6, { pal = p, alpha = 0.22, size = r * 0.6, high = 0.2 })
 	Blaze.embers(center, r * 0.9, hold + 0.4, p, { count = 3 })
 	Fx.after(0, function()
-		Fx.light(up(center, 2), p.main, r * 3.4, hold + 0.4)
+		Blaze.light(up(center, 2), p.main, r * 3.4, hold + 0.4)
 	end)
 end
 
@@ -1013,7 +1013,7 @@ cast["necro.R.A"] = function(c)
 		end, 1, p, { size = 3, every = 20, tail = 0.7, delay = 0.35, alpha = 0.6 })
 	end
 	Fx.after(0.2, function()
-		Fx.light(up(center, 3), p.main, 17, c.dur, 1.6) -- только у могилы: сильный свет заливал зеленью всю поляну (Studio, 28.12.2026)
+		Blaze.light(up(center, 3), p.main, 17, c.dur, 1.6) -- только у могилы: сильный свет заливал зеленью всю поляну (Studio, 28.12.2026)
 	end)
 end
 
@@ -1057,7 +1057,7 @@ cast["necro.R.A.slam"] = function(c)
 		end
 	end
 	Fx.after(0, function()
-		Fx.light(up(center, 3), p.main, 34, 0.7)
+		Blaze.light(up(center, 3), p.main, 34, 0.7)
 	end)
 end
 

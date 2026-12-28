@@ -344,6 +344,28 @@ function B.slash(cf, r, from, to, pal, o)
 	end
 end
 
+-- Свет способности. Все вспышки делят один запас яркости: в толпе хватка давала семь ламп разом, и вся земля
+-- становилась зелёной (проверка в Studio 28.12.2026). Когда запас занят, новая вспышка слабее или её нет
+local GLOW, GLOW_EACH, GLOW_FAR = 3, 2, 22
+local glows = {}
+function B.light(at, color, range, life, bright)
+	local now, used = os.clock(), 0
+	for i = #glows, 1, -1 do
+		local g = glows[i]
+		if now >= g.till then
+			table.remove(glows, i)
+		else
+			used += g.bright * (g.till - now) / g.life
+		end
+	end
+	bright = math.min(bright or GLOW_EACH, GLOW - used)
+	if bright < 0.3 then
+		return
+	end
+	table.insert(glows, { till = now + life, life = life, bright = bright })
+	Fx.light(at, color, math.min(range, GLOW_FAR), life, bright)
+end
+
 -- Попадание. size 1 — обычный удар, 1.5 — тяжёлый. o: dir, delay, count (искры), smoke (false — без клуба)
 function B.hit(at, pal, size, o)
 	o = o or {}
@@ -354,7 +376,7 @@ function B.hit(at, pal, size, o)
 	end
 	B.sparks(at, pal, o.count or math.floor(20 * size), 15 * math.sqrt(size), o.dir, delay)
 	Fx.after(delay, function()
-		Fx.light(at, pal.main, 13 * math.sqrt(size), 0.35)
+		B.light(at, pal.main, 13 * math.sqrt(size), 0.35)
 	end)
 end
 
