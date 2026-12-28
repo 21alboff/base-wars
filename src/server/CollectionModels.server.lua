@@ -35,7 +35,7 @@ local function publish(name, model)
 end
 
 -- Рост как у моделей из генератора: по нему ItemStage ставит камеру
-local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6,
+local HEIGHTS = { Reward_Badge = 3.141, Reward_FrameGuard = 1.74, Reward_FrameVeteran = 2.245, Reward_FrameConqueror = 3.106, Reward_Stone = 1.12, Reward_Elixir = 3.16, Reward_Power = 2.6,
 	Reward_Seals_1 = 1.691, Reward_Seals_2 = 3.006, Reward_Seals_3 = 3.359 }
 for _, race in ipairs(Races.Order) do
 	HEIGHTS["Reward_Banner_" .. race] = Cosmetics.BANNER_HEIGHT

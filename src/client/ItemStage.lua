@@ -27,6 +27,7 @@ local SHOTS = {
 	Reward_Badge = { w = 2.4, h = 3.2, y = 1.57 },
 	Reward_FrameGuard = { w = 3.7, h = 1.8, y = 0.87 },
 	Reward_FrameVeteran = { w = 3.7, h = 2.3, y = 1.1 },
+	Reward_FrameConqueror = { w = 5.5, h = 3.1, y = 1.55 },
 	Reward_Stone = { w = 4.4, h = 2, y = 0.55, tilt = 18 },
 	Reward_Elixir = { w = 2.5, h = 3.3, y = 1.58, tilt = 8 },
 	Reward_Seals_1 = { w = 3.3, h = 1.9, y = 0.8, tilt = 12 },
@@ -45,7 +46,7 @@ local function shotOf(key)
 end
 
 -- Какой моделью показать предмет из MatchRewards.Collection
-local BY_TRACK = { badge_rookie = "Reward_Badge", frame_guard = "Reward_FrameGuard", frame_veteran = "Reward_FrameVeteran", parade = "Parade" }
+local BY_TRACK = { badge_rookie = "Reward_Badge", frame_guard = "Reward_FrameGuard", frame_veteran = "Reward_FrameVeteran", frame_conqueror = "Reward_FrameConqueror", parade = "Parade" }
 function ItemStage.keyOf(c)
 	return c.slot == "banner" and "Reward_Banner_" .. c.id or c.slot == "sword" and "Sword_" .. c.id or c.slot == "emote" and c.id or BY_TRACK[c.track]
 end

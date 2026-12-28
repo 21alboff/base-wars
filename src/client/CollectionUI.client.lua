@@ -1,5 +1,5 @@
 -- LocalScript "CollectionUI" -> StarterPlayerScripts.Client
--- Окно «Инвентарь» (до 27.12 «Коллекция»): 12 наград пути (Shared.MatchRewards.Collection) и бусты Арены,
+-- Окно «Инвентарь» (до 27.12 «Коллекция»): награды пути и облики из наборов (Shared.MatchRewards.Collection) и бусты Арены,
 -- разложены по разделам. Предмет на карточке — объёмная модель (ItemStage), внизу действие или цена в печатях.
 -- Награды за печати берутся по порядку: следующая помечена и берётся прямо со своей карточки, её вкладка с «!».
 -- «Надеть» и «Снять» просит сервер (CosmeticsRemotes.Equip), жест — CosmeticsRemotes.Emote; сервер проверяет сам.
@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local Economy = require(ReplicatedStorage.Shared:WaitForChild("Economy"))
+local Products = require(ReplicatedStorage.Shared:WaitForChild("ShopProducts"))
 local TrialRules = require(ReplicatedStorage.Shared:WaitForChild("TrialRules"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
@@ -193,7 +194,7 @@ for i, g in ipairs(GROUPS) do
 	end)
 	local items = {}
 	for _, c in ipairs(g.slots.boost and BOOSTS or MatchRewards.Collection) do
-		if g.slots[c.slot] then
+		if g.slots[c.slot] and (not c.set or Products[c.set] ~= 0) then -- облик из набора виден, когда набор продаётся
 			table.insert(items, c)
 		end
 	end
@@ -328,6 +329,9 @@ for _, t in ipairs(cards) do
 				claimNext(item)
 			elseif c == t.c then
 				claimNote = string.format("Не хватает печатей: ещё %d. Их дают за матчи и на Арене", item.price - (profile.currencies.seals or 0))
+				refresh()
+			elseif t.c.set then
+				claimNote = "Эта рамка лежит в наборе у гоблина в лавке, раздел «Наборы»"
 				refresh()
 			elseif c and (t.c.slot == "banner" or MatchRewards.priceOf(t.c)) then
 				claimNote = "Награды берутся по порядку. Следующая: " .. c.name

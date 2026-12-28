@@ -118,13 +118,19 @@ end
 MatchRewards.PARADE_ID = "all.parade"
 
 MatchRewards.BadgeTitles = { rookie = "Новичок" }
-MatchRewards.FrameTitles = { guard = "Караульный", veteran = "Ветеран" }
+MatchRewards.FrameTitles = { guard = "Караульный", veteran = "Ветеран", conqueror = "Покоритель" }
+
+-- Облики не с пути, а только из платного набора (Economy.Sets, part.key — ключ отсюда): за печати и отдельно не продаются
+MatchRewards.SetOnly = {
+	frame_conqueror = { name = "Рамка покорителя", kind = "frames", slot = "frame", unlock = "conqueror" },
+}
 
 -- Все предметы коллекции по порядку показа. track — какая награда пути их даёт (для подсказки, как получить).
 MatchRewards.Collection = {
 	{ slot = "badge", id = "rookie", name = "Нашивка новичка", track = "badge_rookie" },
 	{ slot = "frame", id = "guard", name = "Рамка караульного", track = "frame_guard" },
 	{ slot = "frame", id = "veteran", name = "Рамка ветерана", track = "frame_veteran" },
+	{ slot = "frame", id = "conqueror", name = "Рамка покорителя", track = "frame_conqueror", set = "set_all" },
 	{ slot = "sword", id = "matte", name = "Меч «Матовая сталь»", track = "sword_matte" },
 	{ slot = "sword", id = "engraved", name = "Меч «Гравировка»", track = "sword_engraved" },
 	{ slot = "parade", id = "all.parade", name = "Парадный облик бойцов", track = "parade" },
@@ -236,6 +242,9 @@ end
 function MatchRewards.howToGet(data, c)
 	if c.track == "banner" then
 		return "За печати"
+	end
+	if c.set then
+		return "В наборе"
 	end
 	local item = byId[c.track]
 	if not item then

@@ -19,7 +19,7 @@ return {
 	base_Pirates = 0,
 	stone = 0,
 	elixir = 0,
-	-- печати (Economy.SealPacks) и наборы (Economy.Sets): номера вписывать только после ответа ilias о составе и ценах
+	-- печати (Economy.SealPacks) и наборы (Economy.Sets): состав и цены утвердил ilias 28.12.2026
 	seals_100 = 0,
 	seals_500 = 0,
 	seals_1500 = 0,

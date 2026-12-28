@@ -234,6 +234,7 @@ local GOODS = {
 	base_Midnight = { stage = "Midnight_Garrison", icon = "race_midnight", short = "Новый остров со своим квестом" },
 	base_Temple = { stage = "Temple_Garrison", icon = "race_lotus", short = "Новый остров со своим квестом" },
 	base_Pirates = { stage = "Pirates_Garrison", icon = "race_brotherhood", short = "Новый остров со своим квестом" },
+	frame_conqueror = { stage = "Reward_FrameConqueror", icon = "star", short = "Видна всем, есть только в наборе" },
 	looks = { icon = "trophy", short = "Следующий облик, только вид" },
 }
 local GROUPS = {

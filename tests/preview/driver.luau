@@ -1077,6 +1077,26 @@ if SCENARIO == "cosmetics" then
 		local at = Vector3.new(-30 + (i - 1) * 8, 0, -12)
 		Cosmetics.buildBanner(folder, CFrame.lookAt(at, at + Vector3.new(0, 0, 1)), race, "Игрок")
 	end
+	-- табличка над героем: обычная рамка, нарисованная рамка из набора и то, что в бою свою нарисованную игрок не видит
+	do
+		local hero, character, head = Instance.new("Folder"), Instance.new("Model"), Instance.new("Part")
+		head.Name, head.Parent = "Head", character
+		hero.Character = character
+		local function tag(badge, frame, side)
+			hero:SetAttribute("CosBadge", badge)
+			hero:SetAttribute("CosFrame", frame)
+			hero:SetAttribute("MatchSide", side)
+			Cosmetics.refreshTag(hero)
+			return head:FindFirstChild("HeroTag")
+		end
+		assert(tag(nil, nil) == nil, "без облика таблички нет")
+		local plain = tag("rookie", "guard", 1)
+		assert(plain and not plain:FindFirstChild("Frame") and plain.PlayerToHideFrom == nil, "обычная рамка как была")
+		local rich = tag(nil, "conqueror")
+		assert(rich:FindFirstChild("Frame").Image ~= "" and rich:FindFirstChildOfClass("TextLabel").Text == "Покоритель" and rich.PlayerToHideFrom == nil, "рамка покорителя")
+		assert(tag("rookie", "conqueror", 2).PlayerToHideFrom == hero, "в бою свою рамку игрок не видит")
+		assert(#head:GetChildren() == 1, "табличка одна")
+	end
 	local x = -40
 	for _, side in ipairs({ 1, 2 }) do
 		Visuals.sideParade = { true, false }
@@ -7851,8 +7871,6 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("IntroUI")
 	require("MatchRewardUI")
-	require("CollectionUI")
-	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	do -- наборы ещё не продаются (номера 0), но вкладку проверяем так, будто номера вписаны
 		local products = require("ShopProducts")
 		products.set_arena, products.set_base, products.set_all = 9101, 9102, 9103
@@ -7861,6 +7879,8 @@ if SCENARIO == "ui" then
 			return { PriceInRobux = ({ [9101] = 199, [9102] = 249, [9103] = 499, [9104] = 49, [9105] = 199, [9106] = 559 })[id] }
 		end)
 	end
+	require("CollectionUI")
+	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
@@ -8726,7 +8746,7 @@ if SCENARIO == "ui" then
 			localPlayer.Character = body
 			local store = Instance.new("Folder")
 			store.Name = "CollectionModels"
-			local names = { "Reward_Badge", "Reward_FrameGuard", "Reward_FrameVeteran", "Reward_Stone", "Reward_Elixir", "Reward_Power", "Sword_matte", "Sword_engraved", "Parade" }
+			local names = { "Reward_Badge", "Reward_FrameGuard", "Reward_FrameVeteran", "Reward_FrameConqueror", "Reward_Stone", "Reward_Elixir", "Reward_Power", "Sword_matte", "Sword_engraved", "Parade" }
 			for _, race in ipairs(require("Races").Order) do
 				table.insert(names, "Reward_Banner_" .. race)
 			end
