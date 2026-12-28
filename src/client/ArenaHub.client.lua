@@ -138,6 +138,22 @@ local function loadSkins(skins)
 	preload("hall", hall)
 	preload("arena", arena)
 end
+-- Картинки и сетки, которые просим заранее: при сбое ещё три раза, через 3, 6 и 12 секунд (отчёт dot 443).
+-- Движок порой сообщает о неудаче, которой не было: лишний повтор ничего не стоит, уже скачанное он не качает
+local function insist(list)
+	for try = 0, 3 do
+		local failed = false
+		local ok = pcall(function()
+			ContentProvider:PreloadAsync(list, function(_, status)
+				failed = failed or status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut
+			end)
+		end)
+		if ok and not failed or try == 3 then
+			return
+		end
+		task.wait(3 * 2 ^ try)
+	end
+end
 -- Песок арены — картинки материала, в образцах сеток их нет: без этого первый показ шёл на гладком полу (Studio, a2af9ced).
 -- Прочитать их у самого MaterialVariant скрипту нельзя (нет права Plugin), поэтому номера здесь; что они те же, что в
 -- assets/materials/ArenaSand.model.json, проверяет tests/arenasand.py. Просим через ImageLabel, как небо в LightDirector
@@ -149,7 +165,7 @@ task.spawn(function()
 		image.Image = "rbxassetid://" .. id
 		table.insert(list, image)
 	end
-	pcall(ContentProvider.PreloadAsync, ContentProvider, list)
+	insist(list)
 end)
 -- Босс спит в клетке за аркой: его сетки и картинки просим вне очереди, пока игрок внизу, иначе на первом показе он силуэт
 local asked = setmetatable({}, { __mode = "k" })
@@ -162,7 +178,7 @@ local function askBoss(hall)
 			local hd = m.Name == Rules.Monsters[entry[1]].name and m:FindFirstChild("HD")
 			if hd and not asked[hd] then
 				asked[hd] = true
-				task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { hd })
+				task.spawn(insist, { hd })
 			end
 		end
 	end
