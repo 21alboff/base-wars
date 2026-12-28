@@ -882,7 +882,7 @@ armyOrb.frame.Activated:Connect(function(input)
 end)
 local function layoutArmyOrb(on)
 	local a = state and state.army
-	on = on and a ~= nil
+	on = on and a ~= nil and not (player:GetAttribute("Gunner") ~= nil and UiFit.phoneTop(gui).army.yields)
 	armyOrb.frame.Visible, armyWord.Visible, armyNeed.Visible = on, on, on
 	if on then
 		local t = UiFit.phoneTop(gui).army

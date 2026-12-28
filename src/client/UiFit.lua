@@ -121,6 +121,7 @@ end
 -- Полоса обучения стоит под плашкой с числами, рядом с мини-картой.
 -- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
 UiFit.PHONE_MAP_W = 138
+UiFit.STICK_TOP = 104 -- верх покоящегося джойстика Roblox от низа экрана телефона, с запасом
 UiFit.PHONE_SHOP_H = 50 -- на телефоне выше: реликвии и золото в две строки, между ними черта с запасом
 UiFit.SHOP_ROW_H = 44 -- ряд под мини-картой: магазин и реликвии (UiFit.miniMap)
 function UiFit.phoneTop(gui)
@@ -150,6 +151,11 @@ function UiFit.phoneTop(gui)
 	end
 	-- уровень армии: золотой круг с дугой казны под очками, правее слово и числа (DraftUI)
 	local army = { x = scores.x, y = scores.y + scores.h + 5, size = 44, w = 124 }
+	-- низкий экран: под очками лежит покоящийся джойстик Roblox (x 22–110, верх в 100 от низа), тогда круг правее очков
+	if army.x < 110 and army.y + army.size > a.Y - UiFit.STICK_TOP then
+		army.x, army.y = scores.x + scores.w + 6, scores.y + (scores.h - army.size) / 2
+		army.yields = true -- здесь же «Встать» у пушки (LaneDefenseUI): пока герой за пушкой, круга нет
+	end
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
 		-- раскрытая по касанию плашка хода: от левого края до кнопок героя, чтобы не лечь на
