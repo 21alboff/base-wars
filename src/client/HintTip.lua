@@ -23,6 +23,7 @@ local player = Players.LocalPlayer
 local gui, frame, title, body
 local lifted = setmetatable({}, { __mode = "k" }) -- элементы панели героя: описание встаёт над всей панелью, а не на здоровье
 local owner, untilT = nil, nil -- чьё описание на экране и до какого времени (nil — пока наведена мышь или держат)
+local finger = nil -- касание, которое держит описание открытым
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -60,7 +61,7 @@ end
 
 function HintTip.hide(target)
 	if frame and (target == nil or owner == target) then
-		owner, untilT, frame.Visible = nil, nil, false
+		owner, untilT, finger, frame.Visible = nil, nil, nil, false
 	end
 end
 
@@ -102,7 +103,12 @@ function HintTip.show(target, head, text, seconds)
 	frame.Size = UDim2.fromOffset(w, h)
 	frame.Position = UDim2.fromOffset(math.clamp(x, 8, math.max(8, a.X - 8 - w)), math.clamp(y, 6, math.max(6, a.Y - 6 - h)))
 	frame.Visible = true
-	owner, untilT = target, seconds and os.clock() + seconds or nil
+	owner, untilT, finger = target, seconds and os.clock() + seconds or nil, nil
+end
+
+-- Палец отпустил кнопку: описание ещё немного видно
+local function letGo()
+	finger, untilT = nil, os.clock() + AFTER_HOLD
 end
 
 -- text() -> заголовок, описание (nil — сейчас показывать нечего).
@@ -150,6 +156,7 @@ function HintTip.attach(target, text, o)
 			task.delay(HOLD, function()
 				if press == mine and not UiFit.isGestureInput(input) and visible(target) then
 					held = open(nil)
+					finger = held and input or nil
 				end
 			end)
 		end
@@ -161,8 +168,9 @@ function HintTip.attach(target, text, o)
 		local mine = press
 		press = nil
 		if o.hold then
-			if held and owner == target then
-				untilT = os.clock() + AFTER_HOLD
+			-- по held судить нельзя: Activated кнопки приходит раньше и уже сбросил его через tip.held()
+			if owner == target and finger == input then
+				letGo()
 			end
 			return
 		end
@@ -178,6 +186,10 @@ function HintTip.attach(target, text, o)
 end
 
 RunService.RenderStepped:Connect(function()
+	-- отпускание могло и не прийти (касание прервала система): состояние касания говорит само
+	if finger and (finger.UserInputState == Enum.UserInputState.End or finger.UserInputState == Enum.UserInputState.Cancel) then
+		letGo()
+	end
 	if owner and (untilT and os.clock() > untilT or not visible(owner) or player:GetAttribute("ArmyChoosing") or player:GetAttribute("SkillWindow")
 		or player:GetAttribute("ShopOpen")) then
 		HintTip.hide()
