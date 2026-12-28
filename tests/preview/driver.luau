@@ -10885,6 +10885,35 @@ if SCENARIO == "ui" then
 					bad("«+N в казну» негде показать")
 				end
 			end
+			-- вышел из матча, пока золото уходит в казну: надпись и монеты не остаются в лобби (dot 434)
+			do
+				local counter = pg:FindFirstChild("DepositCounter", true)
+				local had = { MatchSide = localPlayer:GetAttribute("MatchSide"), Pocket = localPlayer:GetAttribute("Pocket"), Depositing = localPlayer:GetAttribute("Depositing") }
+				local function sell(side)
+					localPlayer:SetAttribute("MatchSide", side)
+					localPlayer:SetAttribute("Pocket", 50)
+					localPlayer:SetAttribute("Depositing", "near")
+					localPlayer:SetAttribute("Pocket", 30)
+				end
+				if not counter then
+					bad("нет надписи «+N в казну»")
+				else
+					sell(1)
+					local free = UiFitRules.depositPlace(pg.BattleUI, compact and pg.BattleUI.Header.AbsoluteSize.X or 0)
+					-- на телефоне под раскрытым сообщением круга армии и надписи нет
+					if free and (not compact or pg.BattleUI.ArmyOrb.Visible) and not counter.Visible then
+						bad("золото уходит в казну, а «+N в казну» нет")
+					end
+					localPlayer:SetAttribute("MatchSide", nil)
+					localPlayer:SetAttribute("Pocket", 0) -- карман обнуляет сервер, это не сдача
+					if counter.Visible then
+						bad("«+N в казну» осталась после выхода из матча")
+					end
+				end
+				for _, k in ipairs({ "Depositing", "Pocket", "MatchSide" }) do
+					localPlayer:SetAttribute(k, had[k])
+				end
+			end
 			-- Рог и зелье справа от способностей; зелье видно, только когда оно есть
 			localPlayer:SetAttribute("Potions", nil)
 			local potion = find("HornUI", "Potion")

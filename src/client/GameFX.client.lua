@@ -398,6 +398,17 @@ local function updateCoins(dt)
 	end
 end
 
+-- Бой кончился или игрок вышел: монеты в полёте и надпись не остаются в лобби
+local function clearDeposit()
+	for _, c in ipairs(coins) do
+		c.gui:Destroy()
+	end
+	table.clear(coins)
+	counterSum = 0
+	counter.Visible = false
+end
+player:GetAttributeChangedSignal("MatchSide"):Connect(clearDeposit)
+
 local coinAcc = 0
 local glintAcc = 0
 local lastPocket = player:GetAttribute("Pocket") or 0
@@ -407,7 +418,7 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local now = player:GetAttribute("Pocket") or 0
 	local delta = lastPocket - now
 	lastPocket = now
-	if delta > 0 and player:GetAttribute("Depositing") then
+	if delta > 0 and player:GetAttribute("Depositing") and player:GetAttribute("MatchSide") then -- при выходе карман обнуляет сервер
 		bumpCounter(delta)
 	end
 end)
@@ -423,7 +434,7 @@ local function updateDeposit(dt)
 	local where = player:GetAttribute("Depositing")
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not where or not root then
+	if not where or not root or not player:GetAttribute("MatchSide") then
 		coinAcc = 0
 		return
 	end
@@ -533,15 +544,15 @@ end
 
 local matchId, myLevel, enemyLevel = nil, nil, nil
 StateEvent.OnClientEvent:Connect(function(s)
-	if type(s) ~= "table" then
-		return
+	if type(s) ~= "table" or s.notice then
+		return -- заметка сервера идёт без состояния матча: запомненные уровни не трогаем
 	end
 	if s.matchId ~= matchId or s.phase == "ended" then
 		-- новый матч или конец: уровни запоминаем заново, без праздника за стартовый уровень
 		matchId = s.matchId
 		myLevel = s.army and s.army.level
 		enemyLevel = s.enemyArmyLevel
-		counterSum = 0
+		clearDeposit()
 		return
 	end
 	local a = s.army
