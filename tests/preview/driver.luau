@@ -2714,6 +2714,35 @@ if SCENARIO == "lobby" then
 		check("на карте " .. nCamps .. " кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == nCamps and mobs >= nCamps)
 		local altars = workspace:FindFirstChild("HeroAltars")
 		check("у алтарей стоят казна и гоблин", altars ~= nil and altars:FindFirstChild("Treasury1") ~= nil and altars:FindFirstChild("Goblin2") ~= nil)
+		do -- прилавок навеса ниже, чем у лавки из деталей: на нём склянки, а не висящие кубы (Studio, 552366b)
+			local storage = game:GetService("ServerStorage")
+			local had = storage:FindFirstChild("HDModels")
+			local store = had or Instance.new("Folder")
+			store.Name, store.Parent = "HDModels", storage
+			local mine = {}
+			for name, size in pairs({ Shop_Goblin_Empty = Vector3.new(7.7, 7, 5), Reward_Elixir = Vector3.new(2.4, 3.16, 2.5) }) do
+				if not store:FindFirstChild(name) then
+					local m, p = Instance.new("Model"), Instance.new("Part")
+					m.Name, p.Size, p.Parent, m.Parent = name, size, m, store
+					table.insert(mine, m)
+				end
+			end
+			local shop = require("Heroes").buildGoblin(2)
+			local flasks, foot = 0, shop:FindFirstChild("Counter").Position.Y - 1.3
+			for _, m in ipairs(shop:GetChildren()) do
+				local p = m.Name == "Flask" and m:FindFirstChildWhichIsA("BasePart", true)
+				if p and math.abs(p.Position.Y - p.Size.Y / 2 - foot - 2.02) < 0.05 then
+					flasks += 1
+				end
+			end
+			check("на прилавке гоблина две склянки и нет кубов", flasks == 2 and not shop:FindFirstChild("Relic") and not shop:FindFirstChild("Potion"))
+			for _, m in ipairs(mine) do
+				m:Destroy()
+			end
+			if not had then
+				store:Destroy()
+			end
+		end
 		check("у гоблина есть лавка", game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes"):FindFirstChild("Shop") ~= nil)
 		local a = last("State", A).army
 		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)

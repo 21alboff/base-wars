@@ -555,7 +555,18 @@ function Heroes.buildGoblin(side)
 	model.PrimaryPart = counter
 	-- пустая лавка-навес из облака вместо прилавка из деталей; гоблин из деталей стоит внутри за её прилавком
 	-- (Counter остаётся невидимым: на нём кнопка «Лавка» и оси движений GoblinLife)
-	dressHD(model, "Shop_Goblin_Empty", cf, { 7.7, 7, 7.7 }, { Counter = true, Cloth = true })
+	if dressHD(model, "Shop_Goblin_Empty", cf, { 7.7, 7, 7.7 }, { Counter = true, Cloth = true }) then
+		-- прилавок навеса ниже и глубже, чем у лавки из деталей: её товар висел над ним кубами (Studio, 552366b).
+		-- Вместо него две склянки на досках прилавка (верх 2.0); модели реликвии в игре нет
+		model.Relic:Destroy()
+		model.Potion:Destroy()
+		for _, b in ipairs({ { 1.9, 1.1, -14 }, { 1.05, 0.8, 20 } }) do -- x, рост, поворот
+			local flask = HDModels.fitNamed("Reward_Elixir", cf * CFrame.new(b[1], 2.02, -1.7) * CFrame.Angles(0, math.rad(b[3]), 0), { 2, b[2], 2 }, model)
+			if flask then
+				flask.Name = "Flask"
+			end
+		end
+	end
 	-- HD-продавец со скелетом (Goblin_Merchant, tools/hdcloud/goblin-rig.json) вместо гоблина из деталей:
 	-- стоит за прилавком лицом к покупателю, руки, голову и уши двигает клиент (GoblinLife) через кости.
 	-- Не загрузился — остаётся гоблин из деталей.
