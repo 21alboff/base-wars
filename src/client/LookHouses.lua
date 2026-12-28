@@ -43,12 +43,25 @@ local function gate(b, lamp, x0, x1, from, to, top, color, material, filling, gl
 	lamp(b, { mid, CEILING - 2.5, z, glow, 16, 0.8 })
 end
 
+-- Своя лестница на крышу главной башни: обычную (Castle, z от 14,6 до 16,6) закрывают карнизы и цоколь этого фасада
+-- (Studio, 3737c91a). inner — её ближняя к стене сторона, height — верх; мостик ведёт с неё через парапет крыши
+local function ladder(b, inner, height, color)
+	b.ladder(0, inner + 1, height, color)
+	local from, top = 14.4, height - 0.4
+	b.box(0, top - 0.2, (from + inner) / 2, 3.4, 0.4, inner - from, color, M.WoodPlanks)
+	b.body(CFrame.new(0, top - 0.2, (from + inner) / 2), Vector3.new(3.4, 0.4, inner - from))
+end
+
 return function(HOUSES, smoke, lamp)
 	-- Дети Полуночи
 	function HOUSES.Midnight_Citadel(b, clear)
 		clear()
 		gate(b, lamp, -4.8, 4.8, -14.6, -7.6, 23.3, rgb(74, 62, 112), M.Brick, { rgb(104, 214, 120), M.SmoothPlastic }, { 150, 230, 160 })
-		shell(b, 16.6, -17, 16.8, 4.7, 34, 2)
+		-- сзади стена не дальше видимой: на полтора стада перед ней стоит обычная лестница на крышу
+		shell(b, 16.6, -17, 15.3, 4.7, 34, 2)
+		for _, e in ipairs({ -1, 1 }) do
+			block(b, e * 9.2, 15.7, 14.6, 4, 1.8) -- цоколь по бокам от лестницы
+		end
 		for _, x in ipairs({ -1, 1 }) do
 			for _, z in ipairs({ -1, 1 }) do
 				block(b, x * 18.6, z * 18.6, 3.2, 20, 3.2) -- подпорки стен
@@ -91,7 +104,8 @@ return function(HOUSES, smoke, lamp)
 
 	-- Орден Нефритового Лотоса
 	function HOUSES.Temple_Citadel(b, clear)
-		clear()
+		clear(true)
+		ladder(b, 18.3, 38, rgb(92, 40, 30))
 		gate(b, lamp, -5.8, 5.8, -13.9, -9.2, 15.5, rgb(118, 34, 28), M.WoodPlanks, { rgb(226, 166, 80), M.Wood }, { 255, 196, 120 })
 		shell(b, 16.6, -16.4, 16.6, 4.6, 34, 2)
 		for _, x in ipairs({ -1, 1 }) do
@@ -148,7 +162,8 @@ return function(HOUSES, smoke, lamp)
 
 	-- Вольное Братство
 	function HOUSES.Pirates_Citadel(b, clear)
-		clear()
+		clear(true)
+		ladder(b, 17.8, 40, rgb(96, 68, 44))
 		gate(b, lamp, -4.6, 5.2, -15.1, -9.1, 17.6, rgb(168, 150, 128), M.Limestone, { rgb(110, 200, 208), M.SmoothPlastic }, { 150, 230, 240 })
 		shell(b, 17.6, -17.2, 17.8, 4.7, 34, 2.6)
 		for _, x in ipairs({ -1, 1 }) do

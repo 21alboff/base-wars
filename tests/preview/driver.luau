@@ -4764,7 +4764,7 @@ if SCENARIO == "castledecor" then
 					assert(made > 3 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
 					for _, p in ipairs(m:FindFirstChild("Look_" .. part):GetDescendants()) do
 						if p:IsA("BasePart") then
-							assert(not p.CanCollide or p.Name == "LookBody", "украшение мешает ходить")
+							assert(not p.CanCollide or p.Name == "LookBody" or p.Name == "LookLadder", "украшение мешает ходить")
 							if part == "interior" then
 								local q, size = m:GetAttribute("InteriorFrame"):PointToObjectSpace(p.Position), m:GetAttribute("InteriorSize")
 								local want = require("LookRooms").List[race .. "_" .. b.id].size
@@ -4806,6 +4806,38 @@ if SCENARIO == "castledecor" then
 			end
 		end
 		local hall = houses[race .. "_Citadel"]
+		-- лестница на крышу главной башни: перед ней и над парапетом свободно с обычным и со вторым фасадом
+		for _, id in ipairs({ "", race .. "_Citadel" }) do
+			LookDraw.set(hall, "facade", id ~= "" and id or nil)
+			assert(id == "" or hall:FindFirstChild("Look_facade"), "второй фасад башни не встал")
+			local steps = nil
+			for _, p in ipairs(hall:GetDescendants()) do
+				if p.ClassName == "TrussPart" and p.CanCollide then
+					assert(not steps, "две лестницы на крышу")
+					steps = p
+				end
+			end
+			assert(steps, "нет лестницы на крышу")
+			local at, top = steps.CFrame, steps.Size.Y / 2
+			-- места для героя: снаружи лестницы по всей высоте и над ней по пути на крышу
+			local rooms = { { Vector3.new(0, 0.7, 2.1), Vector3.new(2, 2 * top - 1.5, 2) }, { Vector3.new(0, top + 2.6, -1.5), Vector3.new(2, 4.6, 6) } }
+			for _, p in ipairs(holder:GetDescendants()) do
+				if p:IsA("BasePart") and p.CanCollide and p ~= steps then
+					for i, r in ipairs(rooms) do
+						local q, a = at:PointToObjectSpace(p.Position), at:ToObjectSpace(p.CFrame)
+						local h = p.Size / 2
+						local function half(v)
+							return math.abs(a.XVector[v]) * h.X + math.abs(a.YVector[v]) * h.Y + math.abs(a.ZVector[v]) * h.Z
+						end
+						local free = math.abs(q.X - r[1].X) >= half("X") + r[2].X / 2 or math.abs(q.Y - r[1].Y) >= half("Y") + r[2].Y / 2
+							or math.abs(q.Z - r[1].Z) >= half("Z") + r[2].Z / 2
+						assert(free, string.format("лестницу на крышу (%s) закрывает %s, место %d: %.1f %.1f %.1f", id, p.Name, i, q.X, q.Y, q.Z))
+					end
+				end
+			end
+			print(string.format("-- лестница на крышу свободна: %s %s, высота %.0f", race, id, steps.Size.Y))
+		end
+		LookDraw.set(hall, "facade", nil)
 		local desk = hall:FindFirstChild("ArchitectDesk", true)
 		assert(desk and desk:FindFirstChild("Handle"), "в главной башне нет стола архитектора")
 		local frame, size = hall:GetAttribute("InteriorFrame"), hall:GetAttribute("InteriorSize")

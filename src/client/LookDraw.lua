@@ -64,6 +64,14 @@ local function brush(folder, frame)
 		p.Transparency, p.CanCollide = 1, true
 		return p
 	end
+	-- лестница: по TrussPart герой лезет сам, z — её середина
+	function b.ladder(x, z, height, color)
+		local p = Instance.new("TrussPart")
+		p.Name, p.Anchored, p.Size, p.CFrame = "LookLadder", true, Vector3.new(2, height, 2), frame * CFrame.new(x, height / 2, z)
+		p.Color, p.Material = color, M.Wood
+		p.Parent = folder
+		return p
+	end
 	function b.point(x, y, z)
 		local p = put(Vector3.new(0.2, 0.2, 0.2), CFrame.new(x, y, z), Color3.new(1, 1, 1))
 		p.Transparency = 1
@@ -596,10 +604,10 @@ local function draw(house, part, look)
 		m:PivotTo(front * CFrame.new(shift[1], 0, shift[2]))
 		m.Parent = folder
 		if HOUSES[look] then
-			HOUSES[look](brush(folder, front), function()
-				-- стены и скаты обычного дома больше не твёрдые: у этого облика свои (LookHouses)
+			HOUSES[look](brush(folder, front), function(ladder)
+				-- стены и скаты обычного дома больше не твёрдые: у этого облика свои (LookHouses). ladder — и лестницу на крышу
 				for _, p in ipairs(house:GetDescendants()) do
-					if p:GetAttribute("HouseShell") then
+					if p:GetAttribute("HouseShell") or ladder and p.Name == "Ladder" then
 						hide(p, undo)
 					end
 				end
