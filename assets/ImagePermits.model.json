@@ -128,13 +128,6 @@
    }
   },
   {
-   "name": "BossSigns_104082463644636",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://104082463644636"
-   }
-  },
-  {
    "name": "PortalArt_104171534848448",
    "className": "SurfaceAppearance",
    "properties": {
@@ -524,13 +517,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://114400314856643"
-   }
-  },
-  {
-   "name": "BossSigns_114779347504382",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://114779347504382"
    }
   },
   {
@@ -1080,6 +1066,13 @@
    }
   },
   {
+   "name": "BossSigns_130140387947241",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://130140387947241"
+   }
+  },
+  {
    "name": "SkillFilms_130222300937511",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1161,6 +1154,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://131445753761581"
+   }
+  },
+  {
+   "name": "BossSigns_131530966207320",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://131530966207320"
    }
   },
   {
@@ -1619,6 +1619,13 @@
    }
   },
   {
+   "name": "SoundBank_140545166864392",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://140545166864392"
+   }
+  },
+  {
    "name": "SkillFilms_140662135689299",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1644,6 +1651,13 @@
    "className": "Sound",
    "properties": {
     "SoundId": "rbxassetid://70708597158423"
+   }
+  },
+  {
+   "name": "BossSigns_70797092824964",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://70797092824964"
    }
   },
   {
@@ -1973,6 +1987,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://78531077211987"
+   }
+  },
+  {
+   "name": "SoundBank_78561429638400",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://78561429638400"
    }
   },
   {
@@ -2830,17 +2851,17 @@
    }
   },
   {
+   "name": "SoundBank_99345291491601",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://99345291491601"
+   }
+  },
+  {
    "name": "LookPictures_99590770516947",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://99590770516947"
-   }
-  },
-  {
-   "name": "BossSigns_99789852829056",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://99789852829056"
    }
   },
   {

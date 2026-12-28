@@ -53,7 +53,10 @@ end
 score(1, "BossWolf", 120, 6, 16, 24, {}, 26, 28) -- вестерн
 score(2, "BossGrave", 75, 7.75, 12, 16, {}, 18, 20) -- могильщик: похоронный марш, под него он бредёт из ворот с фонарём
 TrialBosses.Own[2].gate = { 6.3, 8.14 } -- сперва закрытые двери крупно; створки встают на удар барабана
-score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
+score(3, "BossCircus", 120, 22.5, 28, 30, {}, 28, 35) -- труппа: фальшивый марш, взрыв, факир глотает огонь (CircusShow)
+TrialBosses.Own[3].gate = { 6.55, 8.15 } -- створки открыты до того, как к ним подошёл барабанщик
+TrialBosses.Own[3].circus = true
+-- пара волков (прежняя третья): score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28), танго
 -- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f
 score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
@@ -103,7 +106,7 @@ TrialBosses.Titles = {
 TrialBosses.English = {
 	{ "Grey Wolf", "Hungry guard of the first gate" },
 	{ "Gravedigger", "Digs fast. Already took your measure" },
-	{ "Circus Troupe", "The last act is still to come" },
+	{ "Burnt Big Top", "The last act is still to come" },
 	{ "Yeti", "Hush, the fish are biting" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Steve", "Dandy of the old bridge" },
@@ -119,7 +122,7 @@ TrialBosses.English = {
 
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
-TrialBosses.CameraLift = { 2, 2.5, 2, 2, 2, 2.5, 2.5, 3, 2.5, 3, 2, 2, 2, 3 }
+TrialBosses.CameraLift = { 2, 2.5, 3, 2, 2, 2.5, 2.5, 3, 2.5, 3, 2, 2, 2, 3 }
 
 -- Голос: имя звука в SoundBank и высота
 TrialBosses.Voice = {
@@ -131,6 +134,9 @@ TrialBosses.Voice = {
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
 	gravedigger = { "BossGroan", 0.6 },
+	fakir = { "BossGroan", 0.9 },
+	juggler = { "OgreGiggle1", 1.6 },
+	drummer = { "OgreGiggle2", 1.8 },
 	city = { "BossRoar", 0.5 },
 }
 
@@ -155,6 +161,10 @@ local CLIPS = {
 	robot = { model = "Boss_Robot" },
 	gravedigger = { model = "Boss_Gravedigger", night = true, creep = { level = 2, pace = 4.8, from = 56, wait = 2.2 } },
 	city = { model = "Boss_City" },
+	-- труппа: выход ведёт CircusShow, до выдоха факира темно, бой при обычном свете
+	fakir = { model = "Boss_Fakir" },
+	juggler = { model = "Boss_Juggler" },
+	drummer = { model = "Boss_Drummer" },
 }
 function TrialBosses.night(look)
 	return CLIPS[look] ~= nil and CLIPS[look].night == true

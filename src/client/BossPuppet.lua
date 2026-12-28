@@ -18,6 +18,9 @@ function Puppet.scene(clips, t)
 end
 
 function Puppet.choose(st, style, info)
+	if st.play then -- труппа: клипы ведёт CircusShow
+		return table.unpack(st.play)
+	end
 	if style.roll and (info.a < 1 or st.shown == style.roll and not info.role) then -- катится: поворот — по пройденному пути, у места он снова стоит ровно
 		return style.roll, (-st.away / style.rollPace) % 1 * Clips.length(st.actor.look, style.roll), 0.05
 	elseif info.a < 1 and info.speed > 0.5 then

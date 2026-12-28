@@ -11,6 +11,7 @@
 --   кабан    — красная полоса на полу, по ней разбег; шагнул в сторону — кабан оглушён и получает больше урона;
 --   голем    — красный круг, удар о землю; после удара открыт и получает двойной урон;
 --   король троллей — лечится, если его не бить; каждый третий удар дубиной по широкой дуге впереди (красный прямоугольник);
+--   труппа   — факир, жонглёр и барабанщик, у каждого свой номер (Circus);
 --   огр      — приёмы тростью, хватает и кусает того, кто не отходит, издалека бросает трость (Server/OgreFight).
 
 local CollectionService = game:GetService("CollectionService")
@@ -27,8 +28,10 @@ local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
 local Gravedigger = require(script.Parent:WaitForChild("Gravedigger"))
+local Circus = require(script.Parent:WaitForChild("Circus"))
 local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")),
-	gravedigger = Gravedigger, bones = Gravedigger.Bones } -- боссы, которые думают сами: свой модуль на облик
+	gravedigger = Gravedigger, bones = Gravedigger.Bones,
+	fakir = Circus.Fakir, juggler = Circus.Juggler, drummer = Circus.Drummer } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -281,6 +284,9 @@ local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
 	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
 	gravedigger = { legs = 3.8, torso = Vector3.new(3.4, 3.4, 2.6), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 3.1, -0.5), color = Color3.fromRGB(40, 40, 48) },
+	fakir = { legs = 3.6, torso = Vector3.new(2.8, 2.8, 2.4), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 4, -0.2), color = Color3.fromRGB(150, 44, 40) },
+	juggler = { legs = 1.8, torso = Vector3.new(2.8, 2.4, 2.4), head = Vector3.new(2, 1.8, 1.8), neck = Vector3.new(0, 2, -0.2), color = Color3.fromRGB(122, 140, 58) },
+	drummer = { legs = 2.6, torso = Vector3.new(2.2, 2.8, 2.2), head = Vector3.new(1.4, 1.5, 1.5), neck = Vector3.new(0, 1.9, -0.6), color = Color3.fromRGB(122, 140, 58) },
 	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
 }
 local function buildClipBoss(spec, position, asleep)

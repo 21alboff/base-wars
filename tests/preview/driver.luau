@@ -5122,7 +5122,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Fakir = "fakir", Boss_Juggler = "juggler", Boss_Drummer = "drummer" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
@@ -5773,7 +5773,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local plain = not (boss and boss:FindFirstChild("HD")) -- запуск без «h»: подробной модели нет, фонаря тоже
 			check("на выходе у могильщика фонарь", plain or second < 11 or second > Bosses.timing(true, 2).length or lights ~= nil)
 			check("лёгкая графика не гасит фонарь", not lights or lights:FindFirstChildWhichIsA("PointLight", true):GetAttribute("KeepInLite"))
-		elseif short == "" then
+		elseif short == "" and hall == 3 and second < Bosses.timing(true, 3).length + 5 then -- дальше стоящий столбом герой может и погибнуть
+			local own = Bosses.timing(true, 3)
+			check("труппа выходит в темноте, до выдоха факира", require("LightDirector").current() == (second < own.walk[1] + 14 and "ArenaNight" or "Arena"))
+		elseif short == "" and hall ~= 3 then
 			check("днём на арене светло", require("LightDirector").current() == "Arena")
 		end
 		if short == "w" then -- герой прижат к стене: ближняя сторона арены не закрывает бой
@@ -5893,7 +5896,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Creep_Ogre = "ogre", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger", Boss_Fakir = "fakir", Boss_Juggler = "juggler", Boss_Drummer = "drummer" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -5901,7 +5904,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5 })[look], r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5, fakir = 5, juggler = 3, drummer = 4 })[look], r[4]), r[1]
 					end
 				end
 				if look == "ogre" then

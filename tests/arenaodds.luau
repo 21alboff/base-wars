@@ -6,6 +6,7 @@
 -- выше опытный примерно в 3 из 10. Новому боссу нужна своя ветка в hazards: где сейчас опасно и с какого мига это видно.
 local TR, AR, Monsters = require("TrialRules"), require("ArenaRules"), require("Monsters")
 local GR, RR, MR, CR = require("GravediggerRules"), require("RobotRules"), require("MinotaurRules"), require("CityRules")
+local KR = require("CircusRules")
 local SHARP = require("OgreRules").Sharp
 
 local SKILLS = { -- react — реакция, miss — доля проспанных замахов, aim — доля попаданий, tap — как часто жмёт в захвате
@@ -147,6 +148,24 @@ function hazards.city(m, now, add)
 		add("land" .. m.fly.at, ring(m.fly.home, CR.LAND_R + 0.8), true)
 	end
 end
+function hazards.fakir(m, _, add)
+	local b = m.burning
+	if m.windupUntil or b then
+		local move = b and b.move or m.move
+		add(move .. m.attacks, move == "stream" and zone(m.strikeAt, KR.inStream, 0.95) or ring(m.spot, KR.RING_R + 0.5), b and "seen" or m.locked)
+	end
+end
+function hazards.juggler(m, _, add)
+	if m.windupUntil then
+		add("bomb" .. m.attacks, ring(m.spot, KR.BOMB_R + 0.5), m.locked)
+	end
+	for _, b in ipairs(m.bombs or {}) do
+		if not b.back then
+			add("bomb" .. m.attacks, ring(b.to, KR.BOMB_R + 0.5), true)
+		end
+	end
+end
+function hazards.drummer() end -- обруч перепрыгивает, см. ниже
 function hazards.charge(m, _, add)
 	if m.windupUntil or m.dashUntil then
 		add("charge" .. m.attacks, lane(m.dashFrom, m.dashDir, 3.5, m.dashLen + 1), true)
@@ -313,6 +332,16 @@ local function fight(weapon, skill)
 				end
 				local since, d, wave = __NOW - w.from, flat(pos - w.at).Magnitude, (m.ring and CR or RR).wave
 				if jumps[w] and since >= 0 and wave(since + 0.15) >= d and wave(since) < d + 1 then
+					jumps[w], jumpUntil = false, __NOW + 0.55
+				end
+			end
+		end
+		for _, m in ipairs(mons) do -- и обручи
+			for _, w in ipairs(m.hoops or {}) do
+				if jumps[w] == nil then
+					jumps[w] = rnd:NextNumber() >= skill.miss
+				end
+				if jumps[w] and flat(Vector3.new(w.x, 0, w.z) - pos).Magnitude < KR.HOOP_SPEED * 0.3 then
 					jumps[w], jumpUntil = false, __NOW + 0.55
 				end
 			end

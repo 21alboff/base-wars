@@ -83,13 +83,13 @@ TrialRules.Levels = {
 		slow = "Бейте могильщика, пока он поднимает лопату с песка.",
 	},
 	{
-		-- решение ilias 28.12.2026: труппа вместо пары волков. soon снимает тред «Сделать босса «Цирковая труппа»», когда бой готов
-		name = "Цирковая труппа", weapon = 3, time = 70, work = 1, seals = 20, repeatSeals = 4, boss = true, soon = true,
-		pack = { { "Fakir", 0, 8 }, { "Juggler", -7, 5 }, { "Drummer", 7, 9 } },
+		-- решение ilias 28.12.2026: труппа вместо пары волков
+		name = "Горелый шатёр", weapon = 3, time = 70, might = 1.1, work = 1.1, seals = 20, repeatSeals = 4, boss = true,
+		pack = { { "Fakir", 0, 9 }, { "Juggler", -7, 12 }, { "Drummer", 7, 11 } },
 		skin = { class = "Archer", variant = "circus", name = "Бродячий артист" },
-		tip = "Увидели метку на песке: сразу уходите. После номера бейте.",
-		fell = "Уходите, как только появилась метка.",
-		slow = "Бейте артистов сразу после их номера.",
+		tip = "Барабан ускоряет всю труппу: бейте барабанщика первым. Бомбу можно отбить ударом, обруч перепрыгнуть.",
+		fell = "Метка вспыхнула? Сразу уходите из неё. Обруч перепрыгивайте.",
+		slow = "Сначала барабанщик, потом жонглёр. Бомба, отбитая в артиста, оглушает его.",
 	},
 	-- Прежний босс арки III (до 25.12.2026, решение ilias: могильщик вместо кабана). Вернуть его: поставить эту запись третьей,
 	-- волкам вернуть weapon = 2, time = 50, work = 1.15, seals = 15, repeatSeals = 3 и место после волка
@@ -219,6 +219,13 @@ TrialRules.Monsters = {
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.5, slam = 1.33 } },
+	-- труппа: Server.Trials.Circus, числа зон в CircusRules
+	Fakir = { name = "Факир", look = "fakir", hp = 300, damage = 18, cooldown = 1.5, speed = 9, weight = 0.8, scale = 1,
+		behavior = "fakir", knock = "medium", ringMult = 1.15, stunnedMult = 1.4, windups = { stream = 1.62, ring = 1.72 } },
+	Juggler = { name = "Жонглёр", look = "juggler", hp = 140, damage = 17, cooldown = 2.6, speed = 13, weight = 0.4, scale = 1,
+		behavior = "juggler", knock = "medium", stunnedMult = 1.4, windups = { bomb = 1.06 } },
+	Drummer = { name = "Барабанщик", look = "drummer", hp = 130, damage = 14, cooldown = 1, speed = 11, weight = 0.4, scale = 1,
+		behavior = "drummer", knock = "medium", stunnedMult = 1.4, windups = { hoop = 1.2 } },
 	-- Server.Trials.City, числа зон в CityRules
 	City = { name = "Ходячий город", look = "city", hp = 1900, damage = 28, cooldown = 1.4, speed = 8, weight = 0.95, scale = 1,
 		behavior = "city", knock = "medium", stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,

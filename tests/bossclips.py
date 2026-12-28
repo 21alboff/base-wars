@@ -28,6 +28,10 @@ city = read("src/client/CityFx.lua").replace('local Shared = ReplicatedStorage:W
 src += ["__M.CityRules = function()\n%s\nend" % read("src/shared/CityRules.lua"),
         "__M.CityFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', city)),
         "local DUSK = 0", "__M.LightDirector = function() return { dusk = function(k) DUSK = k end } end"]
+circus = read("src/client/CircusFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
+src += ["__M.CircusRules = function()\n%s\nend" % read("src/shared/CircusRules.lua"), "__M.ArenaMap = function()\n%s\nend" % read("src/shared/ArenaMap.lua"),
+        "__M.CircusFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', circus)),
+        "__M.CircusShow = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', read("src/client/CircusShow.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")))]
 src += ["""local FX = {} -- что рисует StrikeFx, подставляет сама проверка
 __M.StrikeFx = function() return setmetatable({}, { __index = function(_, k) return FX[k] end }) end
 __NOW = 100

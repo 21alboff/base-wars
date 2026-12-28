@@ -23,7 +23,7 @@ for look, style in pairs(Styles) do
 	for _, m in pairs(style.moves) do
 		clip(m.clip, m.strike)
 	end
-	clip("Death", style.popAt)
+	clip(style.death or "Death", style.popAt)
 	for name in pairs(style.steps) do
 		clip(name)
 	end
@@ -870,8 +870,149 @@ do
 	end
 end
 
+-- Труппа: выход по музыке (кто где, что рисуется, камера не скачет внутри плана) и огонь в бою
+do
+	local Show, Circus, R, Puppet, Bosses = require("CircusShow"), require("CircusFx"), require("CircusRules"), require("BossPuppet"), require("Bosses")
+	local count = {}
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 120, "огонь труппы далеко от неё")
+	end
+	table.clear(FX)
+	FX = setmetatable({ TEX = {}, DUST = Color3.new(), n = function(n) return n end, isLite = function() return false end, rand = function(a, b) return (a + b) / 2 end,
+		after = function(_, f) f() end }, { __index = function(_, k)
+		return function(a)
+			count[k] = (count[k] or 0) + 1
+			local p = typeof(a) == "Vector3" and a or type(a) == "table" and (a.at or a.center or a.p0)
+			if typeof(p) == "Vector3" then
+				fine(p)
+			end
+		end
+	end })
+	local T = Bosses.timing(true, 3)
+	check(math.abs(T.length - T.walk[1] - Show.FIGHT) < 1e-6, "показ труппы длиннее музыки")
+	check(T.gate[2] - T.walk[1] < 2, "барабанщик проходит сквозь створки")
+	local stage, holder, pups = Show.stage(CFrame.new()), Instance.new("Model"), {}
+	check(math.abs((stage * Vector3.new(0, 0, 20)).Z - 47) < 1e-6, "рамка не у ворот")
+	for _, look in ipairs({ "fakir", "juggler", "drummer" }) do
+		local bones = {}
+		for name in pairs(Clips.names(look)) do
+			bones[name] = { {}, CFrame.identity, CFrame.identity }
+		end
+		pups[look] = { actor = Clips.actor(look, bones), height = 5, holder = holder, look = look }
+	end
+	local s = Show.new(stage, holder)
+	local shake, seen, was = {}, {}, {}
+	for f = 0, math.floor(Show.FIGHT * 60) do
+		local t = f / 60
+		__NOW = 1000 + t
+		for look, st in pairs(pups) do
+			st.ground = stage * Show.place(look, t)
+			check(not was[look] or (st.ground.Position - was[look]).Magnitude < 0.5 or look == "fakir" and t < 8.6, look .. " скачет на " .. t)
+			was[look] = st.ground.Position
+			st.play = { Show.clip(look, t) }
+			Puppet.step(st, Styles[look], { a = 1, speed = 0, shout = -9, left = 9, now = __NOW, dt = 1 / 60 }, function() end)
+			seen[look] = seen[look] or {}
+			seen[look][st.shown] = true
+		end
+		Show.step(s, t, 1 / 60, pups, function(name) shake[name] = true end)
+		local eye, look = Show.camera(t)
+		check(eye.Y > 1 and (eye - look).Magnitude > 4, "камера в песке на " .. t)
+		for name, at in pairs(was) do
+			local d = stage * eye - at
+			check((d * Vector3.new(1, 0, 1)).Magnitude > 2.2 or name == "fakir" and t < 8.6, string.format("камера внутри: %s на %.2f с", name, t))
+		end
+		local kit = pups.fakir.kit
+		if kit and t > 1 and math.abs(t - Show.EXHALE[1]) > 0.02 and math.abs(t - Show.EXHALE[2]) > 0.02 then
+			check((kit.jetLight.Brightness > 0) == (t >= Show.EXHALE[1] and t < Show.EXHALE[2]), "выдох не по музыке: " .. t)
+			check(t > Show.BOOM or kit.light.Brightness < 0.05, "факир светит до взрыва")
+			check(t < 9 or t > 11.9 or kit.light.Brightness > 1, "факелы не горят: " .. t)
+		end
+		check(t < 0.4 or (s.spot.Brightness > 0) == (t < Show.BOOM) or t >= Show.BOOM and t < Show.BOOM + 0.4, "прожектор: " .. t)
+	end
+	check(shake.Rumble and shake.Kick and (count.emit or 0) >= 1 and (count.ribbon or 0) >= 16, "взрыва или вдоха нет")
+	check(seen.fakir.FireEater and seen.juggler.BombDrop and seen.drummer.DrumBow and seen.drummer.DrumDuck, "не все клипы выхода")
+	check((stage * Show.place("fakir", 17.5)).Z < 32 and (was.juggler.X < -4) and (was.drummer.X > 4), "к имени стоят не там")
+	Show.destroy(s)
+	print("выход труппы: клипы, камера, взрыв, вдох и выдох на своих местах")
+
+	-- бой: огонь и предметы на костях, гибель гасит, лишнего не остаётся
+	for look, style in pairs({ fakir = Styles.fakir, juggler = Styles.juggler, drummer = Styles.drummer }) do
+		local arena, model, root = Instance.new("Model"), Instance.new("Model"), Instance.new("Part")
+		root.CFrame = CFrame.new(0, 5, 0)
+		model.Parent, arena.Parent = arena, workspace
+		local st = { model = model, root = root, yaw = 0, height = 5, actor = pups[look].actor }
+		local function run(name, from, seconds)
+			for i = 1, math.floor(seconds * 60) do
+				__NOW += 1 / 60
+				st.shown, st.shownAt = name, from + i / 60
+				st.actor:play(1, name, from + i / 60, 0.1)
+				style.also(st, __NOW, 1 / 60)
+				st.actor:step(1 / 60)
+			end
+		end
+		run(style.idle, 0, 0.5)
+		for move, m in pairs(style.moves) do
+			model:SetAttribute("Move", move)
+			model:SetAttribute("WindupLen", m.strike)
+			model:SetAttribute("WindupAt", __NOW)
+			model:SetAttribute(move == "bomb" and "BombSpot" or "RingSpot", Vector3.new(0, 0.15, -12))
+			run(m.clip, 0, m.strike)
+			model:SetAttribute("WindupAt", nil)
+			model:SetAttribute("StrikeAt", __NOW)
+			model:SetAttribute("BurnUntil", __NOW + 1)
+			local thing = nil
+			if move == "bomb" or move == "hoop" then
+				thing = Instance.new("Model")
+				thing.Name = move == "bomb" and "CircusBomb" or "CircusHoop"
+				for k, v in pairs(move == "bomb" and { From = Vector3.new(1, 4, -2), To = Vector3.new(0, 0, -12), At = __NOW } or { Pos = Vector3.new(0, 0, -2), Course = 0, At = __NOW }) do
+					thing:SetAttribute(k, v)
+				end
+				thing.Parent = arena
+			end
+			run(m.clip, m.strike, 0.3)
+			if look == "fakir" then
+				check((st.kit.jetLight.Brightness > 0) == (move == "stream") and (st.kit.ringLight.Brightness > 0) == (move == "ring"), "огонь не тот: " .. move)
+			else
+				local kept = next(move == "bomb" and st.kit.flying or st.kit.rolling)
+				check(kept, "не рисуется: " .. move)
+				thing.Parent = nil
+				run(style.idle, 0, 0.1)
+				check(not next(move == "bomb" and st.kit.flying or st.kit.rolling), "осталась после боя: " .. move)
+			end
+			run(style.idle, 0, 1)
+			if look == "fakir" then
+				check(st.kit.jetLight.Brightness == 0 and st.kit.ringLight.Brightness == 0, "огонь не гаснет: " .. move)
+			end
+		end
+		if look == "drummer" then
+			table.clear(SOUNDS)
+			model:SetAttribute("Drumming", true)
+			local name, t = style.choose(st, __NOW)
+			check(name == "DrumBeat" and t, "не барабанит")
+			run("DrumBeat", 0, 1)
+			check((SOUNDS.CircusDrum or 0) >= 3, "барабана не слышно")
+		end
+		model:SetAttribute("BombedAt", __NOW)
+		model:SetAttribute("StunUntil", __NOW + R.BOMB_STUN)
+		__NOW += 0.5
+		check(style.choose(st, __NOW), look .. ": не оглушён")
+		__NOW += R.BOMB_STUN
+		model:SetAttribute("Drumming", nil)
+		check(not style.choose(st, __NOW), look .. ": оглушён навсегда")
+		if look == "fakir" then
+			model:SetAttribute("FinaleAt", __NOW)
+			check(style.choose(st, __NOW + 0.1) == "FireEater", "последний номер без огня")
+			model:SetAttribute("DieAt", __NOW)
+			run("FakirDeath", 0, 1.2)
+			check(st.kit.light.Brightness < 0.05, "после гибели факелы горят")
+		end
+		arena:Destroy()
+	end
+	print("огонь труппы в бою: струя, круг, бомба, обруч, барабан")
+end
+
 -- Одна кость не доехала: полторы секунды ждём, потом босс двигается без неё, а доехавшую подхватывает
-for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city" }) do
+for _, look in ipairs({ "gravedigger", "robot", "minotaur", "city", "fakir", "juggler", "drummer" }) do
 	local CS = game:GetService("CollectionService")
 	for _, m in ipairs(CS:GetTagged("TrialCreep")) do
 		m.Parent = nil

@@ -4,7 +4,7 @@
 -- в нуле, ось оружия +Y (размеры — Shared.WeaponShapes). Надевает их на оружие WeaponLook.client.lua.
 -- Так же раздаются модели скелета и костяной стены Necro_* (Shared.NecroShapes, надевает NecroLook.client.lua),
 -- птицы лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua)
--- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx), окна, наводчик и ракета ходячего города City_* (Shared.CityShapes, CityFx).
+-- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx), окна, наводчик и ракета ходячего города City_* (Shared.CityShapes, CityFx), бомба и обруч труппы Circus_* (Shared.CircusShapes, CircusFx).
 -- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
 -- Оружие арены Arena_Arms_* уходит в ReplicatedStorage.ArenaArms (Shared.ArenaWeapons): его видно в окне оружейной.
 -- Трон огра, крысолюд-носильщик Boss_* и сидящий огр уходят в ReplicatedStorage.BossProps (ставит ThroneShow): рост из PROPS, подошва в нуле;
@@ -25,6 +25,9 @@ for name, shape in pairs(require(Shared:WaitForChild("FxShapes"))) do
 	Shapes[name] = shape
 end
 for name, shape in pairs(require(Shared:WaitForChild("CityShapes"))) do
+	Shapes[name] = shape
+end
+for name, shape in pairs(require(Shared:WaitForChild("CircusShapes"))) do
 	Shapes[name] = shape
 end
 for name, shape in pairs(require(Shared:WaitForChild("BirdShapes"))) do
