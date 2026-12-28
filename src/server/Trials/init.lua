@@ -529,6 +529,12 @@ local function watchers(fight)
 	return list
 end
 
+-- Снятое здоровье босса идёт в долю бойца: по ней решается награда
+local function credit(fight, player, dealt)
+	fight.dealt[player] = (fight.dealt[player] or 0) + dealt
+	fight.total += dealt
+end
+
 -- Эффект попадания. by — кто ударил: у него стоп-кадр, как в матче.
 local function broadcast(list, target, position, amount, label, note, by)
 	for _, p in ipairs(list) do
@@ -1275,8 +1281,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						local dealt, shown = Monsters.damage(own.monster, power, dir, knock, sprint, player)
 						if dealt > 0 then
 							struck += 1
-							s.fight.dealt[player] = (s.fight.dealt[player] or 0) + dealt
-							s.fight.total += dealt
+							credit(s.fight, player, dealt)
 							local label = crit and "crit" or kind
 							if shown and shown > math.ceil(power) then
 								label = "crit" -- открытый голем или оглушённый кабан: удар сильнее обычного
@@ -1284,7 +1289,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							broadcast(watchers(s.fight), target, troot.Position, shown or dealt, label, nil, player)
 						end
 					elseif own.decoy and struck == 0 then -- мишень считает удары, а не урон
-						local left = own.decoy()
+						local left = own.decoy(player)
 						if left then
 							struck = 1
 							broadcast(watchers(s.fight), target, troot.Position, 1, "light", nil, player)
@@ -1469,7 +1474,12 @@ RunService.Heartbeat:Connect(function(dt)
 				table.insert(fight.monsters, m)
 				return m
 			end
-			api.own = function(model, m, onHit) -- мишень, по которой можно бить кроме босса (наводчики города)
+			api.credit = function(player, dealt) -- урон не взмахом: отбитая бомба труппы
+				if dealt > 0 and fight.fought[player] then
+					credit(fight, player, dealt)
+				end
+			end
+			api.own = function(model, m, onHit) -- onHit(игрок): мишень, по которой можно бить кроме босса (наводчики города)
 				owners[model] = { fight = fight, decoy = onHit }
 				model.Destroying:Connect(function()
 					owners[model] = nil

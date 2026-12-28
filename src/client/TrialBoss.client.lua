@@ -1367,6 +1367,16 @@ local function stepDark()
 	if player:GetAttribute("ArenaDark") ~= dark then
 		player:SetAttribute("ArenaDark", dark)
 	end
+	-- арена, где игрок сейчас бьётся сам: погиб или вышел — nil. По ней босс решает, темнить ли небо (PaladinFx)
+	local fight = run and run.arena or nil
+	for _, m in ipairs(run and run.group or {}) do
+		if m.id == player.UserId and not m.alive then
+			fight = nil
+		end
+	end
+	if player:GetAttribute("ArenaFight") ~= fight then
+		player:SetAttribute("ArenaFight", fight)
+	end
 end
 
 -- Камера плавно поднимается на время боя (TrialBosses.CameraLift) и опускается после него
@@ -1670,7 +1680,8 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	stepCrowd(dt)
 	local camera = workspace.CurrentCamera
 	local free = not show and camera and camera.CameraType == Enum.CameraType.Custom
-	local rule = run and not run.intro and Rules.Levels[run.level]
+	-- погиб, а товарищи ещё бьются: ArenaFight пуст (stepDark), и камера возвращается к обычной
+	local rule = run and not run.intro and player:GetAttribute("ArenaFight") and Rules.Levels[run.level]
 	BossView.step(rule and Rules.Monsters[rule.pack[1][1]].look, rule and monsters() or {}, free and camera or nil, dt)
 	WallView.step(free and arena() or nil, camera)
 	stepSleepers(dt)

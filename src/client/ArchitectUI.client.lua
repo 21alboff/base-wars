@@ -643,6 +643,15 @@ local function open()
 	table.insert(cleanup, function()
 		GuiService.TouchControlsEnabled = touch
 	end)
+	-- надпись «Замок игрока …» над главной башней попадала в кадр
+	for _, g in ipairs(baseOf(houses[1].model):GetDescendants()) do
+		if g:IsA("BillboardGui") and g.Enabled then
+			g.Enabled = false
+			table.insert(cleanup, function()
+				g.Enabled = true
+			end)
+		end
+	end
 	local hiddenGuis = {}
 	for _, g in ipairs(player.PlayerGui:GetChildren()) do
 		if g:IsA("ScreenGui") and g ~= gui and g.Enabled then

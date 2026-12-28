@@ -325,10 +325,12 @@ end
 
 -- 7 -> 8: в третьей арке вместо пары волков труппа, в четвёртой вместо вожака со стаей йети (решение ilias 28.12.2026).
 -- Время победы над волками не рекорд новых боссов: оно стирается. Открытые арки остаются открытыми.
+local cleanArena -- ниже
 Schema.Migrations[7] = function(data)
 	local t = type(data.trials) == "table" and data.trials or {}
 	data.trials = t
 	if type(t.best) == "table" then
+		cleanArena(t) -- испорченный номер арки восстановить, пока рекорды 3 и 4 ещё целы (отчёт dot 438)
 		t.best["3"], t.best["4"] = nil, nil
 	end
 	return data
@@ -343,7 +345,7 @@ Schema.MAX_ARENA = 14 -- арок на Арене
 -- Рекорды и дальняя открытая арка (отчёт dot 310): строка вместо времени роняла табличку и выдачу награды.
 -- Негодный рекорд убираем. Негодный номер арки восстанавливаем по самому дальнему рекорду.
 -- Рекорды профиля более новой версии не трогаем вовсе: там они могут храниться иначе.
-local function cleanArena(t, newer)
+function cleanArena(t, newer)
 	local farthest = 0
 	if not newer and type(t.best) == "table" then
 		local best = {}
