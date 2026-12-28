@@ -56,6 +56,7 @@ TrialBosses.Own[2].gate = { 6.3, 8.14 } -- сперва закрытые две�
 score(3, "BossCircus", 120, 22.5, 28, 30, {}, 28, 35) -- труппа: фальшивый марш, взрыв, факир глотает огонь (CircusShow)
 TrialBosses.Own[3].gate = { 6.55, 8.15 } -- створки открыты до того, как к ним подошёл барабанщик
 TrialBosses.Own[3].circus = true
+TrialBosses.Own[3].bar = { TrialBosses.Own[3].length - 0.3, TrialBosses.Own[3].length } -- имя висит вверху кадра: полоса здоровья после него
 TrialBosses.Own[3].film = true -- весь показ ставит CircusShow, отдельной сценки на месте нет
 -- пара волков (прежняя третья): score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28), танго
 -- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f

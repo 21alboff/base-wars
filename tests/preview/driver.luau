@@ -5432,6 +5432,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
+		A.CameraMinZoomDistance, A.CameraMaxZoomDistance = 0.5, 32
+		workspace.CurrentCamera.Focus = CFrame.new()
 		workspace.CurrentCamera.CFrame = CFrame.new()
 		workspace.CurrentCamera.ViewportSize = Vector2.new(844, 390)
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
@@ -5935,6 +5937,35 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				cam.CFrame = back
 				RunService.RenderStepped:__fire(1 / 30)
 			end
+			local big, tall = nil, nil -- высокий босс между камерой и героем полупрозрачен, а камера стоит дальше
+			for _, m in ipairs(c:GetChildren()) do
+				local body = m:GetAttribute("TrialMonster") and require("BossViewRules").Bodies[m:GetAttribute("Look")]
+				if body then
+					big, tall = m, body
+				end
+			end
+			if big then
+				local back, skin = cam.CFrame, big:FindFirstChildWhichIsA("BasePart", true)
+				local gap = (big.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)
+				local function at(way)
+					for _ = 1, 15 do
+						cam.CFrame = CFrame.lookAt(big.PrimaryPart.Position + gap.Unit * 9 * way + Vector3.new(0, 4, 0), cam.Focus.Position)
+						step(0.1)
+						RunService.RenderStepped:__fire(0.1)
+					end
+					return skin.LocalTransparencyModifier or 0
+				end
+				local over, least = at(1), A.CameraMinZoomDistance
+				check(string.format("босс закрыл героя: прозрачен на %.2f, камера не ближе %s", over, tostring(least)), over > 0.6 and over < 0.8 and least == tall.back)
+				cam.CFrame = CFrame.lookAt(root.Position - gap.Unit * 12 + Vector3.new(0, 6, 0), root.Position)
+				for _ = 1, 15 do
+					step(0.1)
+					RunService.RenderStepped:__fire(0.1)
+				end
+				check("герой открыт: босс снова плотный " .. tostring(skin.LocalTransparencyModifier), (skin.LocalTransparencyModifier or 0) == 0)
+				cam.CFrame = back
+				RunService.RenderStepped:__fire(1 / 30)
+			end
 			for _, p in ipairs(workspace.ArenaCrowd:GetDescendants()) do
 				if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
 					p.Transparency = 1
@@ -6369,6 +6400,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
 				check(name .. "и сценка, и крупный план дольше трёх секунд", T.film or T.walk[2] == T.act[1]
 					and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
+				if T.circus then -- имя труппы вверху кадра: полоса здоровья ждёт, пока оно уйдёт
+					local sign = require("BossActs").Looks.fakir.sign
+					check(name .. "полоса здоровья не поверх имени", T.act[1] + sign.out + 0.22 <= T.bar[1] + 0.02 and T.bar[2] <= T.length + 0.001)
+				end
 				check(name .. "рёв после сценки и до конца показа", (T.circus or T.act[2] < T.roar[1]) and (T.roar[2] <= T.length + 0.001 or T.roar[1] > T.length)) -- факир выдыхает огонь, и из него загорается имя; за концом показа — босс без рёва
 				for _, at in ipairs(T.steps) do
 					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)

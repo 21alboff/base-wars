@@ -9,6 +9,7 @@
 -- двигает модели: CreepLife — существ, BattleFX — бойцов.
 -- Эффекты живут от 0,2 с: на 6–9 кадрах в секунду более короткие не видны.
 
+local BossBodies = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossViewRules")).Bodies
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
@@ -76,8 +77,9 @@ function Punch.white(model, army, color)
 		whiteAt[model] = now
 	end
 	free.model, free.untilT = model, now + WHITE_TIME
-	-- гигант занимает пол-экрана: белеет слегка, чтобы вспышка не слепила и не прятала его целиком
-	local soft = GuiService.ReducedMotionEnabled == true or (not color and model:GetAttribute("Look") == 3)
+	-- гигант и высокий босс занимают пол-экрана: белеют слегка, чтобы вспышка не слепила и не прятала их целиком
+	local look = model:GetAttribute("Look")
+	local soft = GuiService.ReducedMotionEnabled == true or not color and (look == 3 or BossBodies[look] ~= nil)
 	free.hl.FillTransparency = soft and 0.65 or 0.05
 	free.hl.FillColor = color or Color3.new(1, 1, 1)
 	free.hl.Adornee = model

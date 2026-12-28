@@ -121,6 +121,11 @@ local function fight(seconds, how)
 				check((m.root.Position * Vector3.new(1, 0, 1)).Magnitude < 46, m.kind .. " ушёл с арены")
 				Circus[m.kind].think(m, __NOW, { hero }, hero, api, tools)
 				log.beats += m.drumming and 1 or 0
+				for _, b in ipairs(m.bombs or {}) do -- бомба вылетела: метка горит ярко, пора уходить
+					for _, p in ipairs(b.marks and b.marks:GetChildren() or {}) do
+						check(p.Transparency < 0.2, "метка бомбы не вспыхнула")
+					end
+				end
 			end
 		end
 	end
