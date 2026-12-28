@@ -1017,14 +1017,19 @@ Cast.necro = {
 			Debris:AddItem(wall, sk.duration)
 		else
 			-- Хватка мёртвых
-			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player, { FxTime = Levels.byRank(sk.root, rank) })
+			local held = {} -- под кем рисовать руки: клиент не знает, кого хватка достала, а кто за стеной. Солдат она не держит
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
 				local c = getT(model)
 				-- хватка не тянется сквозь стену
 				if c and Sight.clear(root.Position, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
 					Creeps.stun(model, Levels.byRank(sk.root, rank))
+					local at = c.root.Position
+					if #held < 6 and Creeps.get(model) then
+						table.insert(held, string.format("%.1f,%.1f,%.1f", at.X, at.Y, at.Z))
+					end
 				end
 			end
+			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player, { FxTime = Levels.byRank(sk.root, rank), FxSpots = table.concat(held, ";") })
 		end
 		return true
 	end,
