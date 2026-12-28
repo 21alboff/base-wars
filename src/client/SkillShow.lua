@@ -1099,12 +1099,12 @@ function Show.has(tag)
 end
 
 function Show.play(tag, c)
+	if Show.heard then -- звук способности: ставит HeroAudio. Раньше картинки: ошибка в эффекте не должна его глушить
+		Show.heard(tag, c)
+	end
 	local f = cast[tag]
 	if f then
 		f(c)
-	end
-	if Show.heard then -- звук способности: ставит HeroAudio
-		Show.heard(tag, c)
 	end
 end
 

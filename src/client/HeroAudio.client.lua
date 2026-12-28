@@ -45,6 +45,12 @@ local function mine(who, pos)
 	return root ~= nil and (root.Position - pos).Magnitude < 14
 end
 
+-- Для проверки в Studio: атрибуты скрипта Played и Skipped — что звучало и что пропущено последним и почему
+local function skipped(name, why)
+	script:SetAttribute("Skipped", name .. ": " .. why)
+	return false
+end
+
 -- o: volume; skip — сколько секунд начала пропустить; gap — не чаще; important — ультимейт, место в микшере найдётся;
 -- follow — звук едет за героем; alive — повторяемый звук держится, пока true; who — чей звук. Возвращает true, если заиграл
 local function play(name, pos, o)
@@ -54,16 +60,23 @@ local function play(name, pos, o)
 	local now = os.clock()
 	local owner = o.who or NOBODY
 	last[owner] = last[owner] or {}
-	if not id or typeof(pos) ~= "Vector3" or now - (last[owner][name] or -9) < (o.gap or 0.06) or not Bank.audible(pos, FAR) then
-		return false
+	if not id then
+		return skipped(name, "файл не загружен")
+	elseif typeof(pos) ~= "Vector3" then
+		return skipped(name, "нет места")
+	elseif now - (last[owner][name] or -9) < (o.gap or 0.06) then
+		return skipped(name, "только что играл")
+	elseif not Bank.audible(pos, FAR) then
+		return skipped(name, "далеко от камеры")
 	end
 	local skip = o.skip or 0
 	local from, length = clip[2] + skip, clip[3] - skip
 	local slot = Bank.claim(math.min(length, 2), o.important)
 	if not slot then
-		return false
+		return skipped(name, "микшер занят")
 	end
 	last[owner][name] = now
+	script:SetAttribute("Played", name)
 	local holder = Instance.new("Attachment")
 	holder.WorldPosition = pos
 	holder.Parent = workspace.Terrain
