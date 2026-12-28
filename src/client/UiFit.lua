@@ -149,12 +149,19 @@ function UiFit.phoneTop(gui)
 		shop = { x = a.X - 8 - 100, y = 6, w = 100, h = UiFit.PHONE_SHOP_H }
 		card = { x = 8, y = 6 + mapH + 7, w = 200 } -- правее стоят очки армий
 	end
-	-- уровень армии: золотой круг с дугой казны под очками, правее слово и числа (DraftUI)
-	local army = { x = scores.x, y = scores.y + scores.h + 5, size = 44, w = 124 }
+	-- самый низкий экран (568×320): джойстик достаёт и до нижних чисел очков (Studio, 003b21b), они встают правее магазина,
+	-- под полосой урока
+	local low = scores.x < 110 and scores.y + scores.h > a.Y - UiFit.STICK_TOP + 4
+	if low then
+		scores.x, scores.y = armyX, math.max(shop.y, a.Y - 163) -- ниже полосы урока; под очками круг армии, у низа купленные вещи (ShopUI)
+	end
+	-- уровень армии: золотой круг с дугой казны под очками, правее слово и числа (DraftUI).
+	-- yields — на его месте «Встать» или надпись у пушки (LaneDefenseUI): пока герой за пушкой, круга нет
+	local army = { x = scores.x, y = scores.y + scores.h + 5, size = 44, w = 124, yields = low }
 	-- низкий экран: под очками лежит покоящийся джойстик Roblox (x 22–110, верх в 100 от низа), тогда круг правее очков
 	if army.x < 110 and army.y + army.size > a.Y - UiFit.STICK_TOP then
 		army.x, army.y = scores.x + scores.w + 6, scores.y + (scores.h - army.size) / 2
-		army.yields = true -- здесь же «Встать» у пушки (LaneDefenseUI): пока герой за пушкой, круга нет
+		army.yields = true
 	end
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
@@ -164,6 +171,7 @@ function UiFit.phoneTop(gui)
 		under = under,
 		shop = shop,
 		scores = scores,
+		low = low,
 		army = army,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		-- сообщение боя: пять секунд на месте плашки, до двух строк. На самом узком экране ему нужна вся ширина:

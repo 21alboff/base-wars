@@ -995,6 +995,11 @@ local function newsClock()
 	end
 	return (pausedAt or now) - newsPaused
 end
+local scoresCovered = false
+local function placeScores() -- раскрытая плашка закрывает карту и всё под ней
+	local scored = inMatch and state ~= nil and state.army ~= nil
+	score.layout(scored and not headerOpen and not scoresCovered and "row" or nil, UiFit.phoneTop(gui).scores)
+end
 local function layoutPhoneLine()
 	local notice = newsClock() < noticeUntil
 	if (player:GetAttribute("BattleNotice") == true) ~= notice then
@@ -1004,6 +1009,13 @@ local function layoutPhoneLine()
 	headerText.Visible = headerOpen or notice
 	showPlate(headerOpen or notice)
 	layoutArmyOrb(inMatch and not headerOpen)
+	-- самый низкий экран: строка вожака и подсказка лагеря вместе достают до очков армий, очки на эти секунды уходят
+	local phone = UiFit.phoneTop(gui)
+	local covered = phone.low and select(1, UiFit.slotPlace(gui)) > phone.scores.y or false
+	if covered ~= scoresCovered then
+		scoresCovered = covered
+		placeScores()
+	end
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
@@ -1034,7 +1046,7 @@ layoutHeader = function()
 	refreshScore()
 	local scored = inMatch and state ~= nil and state.army ~= nil
 	if compact then
-		score.layout(scored and not headerOpen and "row" or nil, UiFit.phoneTop(gui).scores) -- раскрытая плашка закрывает карту и всё под ней
+		placeScores()
 	else
 		score.layout(scored and "wide" or nil, { d = TURN_D, y = TURN_Y })
 	end
