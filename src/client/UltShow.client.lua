@@ -54,7 +54,7 @@ end
 local function crack(ahead, side, r, n, power)
 	return function(g)
 		local at = spot(g, ahead, side)
-		Show.play("necro.R.A.crack", { center = at, r = r, n = n })
+		Show.play("necro.R.A.crack", { who = g.who, center = at, r = r, n = n })
 		shake(at, power, 0.15)
 	end
 end
@@ -64,23 +64,23 @@ local MOMENTS = {
 		{ 0.16, crack(1.5, 1.7, 1.8, 7, 0.15) }, { 0.34, crack(1.5, -1.7, 1.8, 7, 0.15) }, -- кулаки пробили землю
 		{ 0.62, crack(2.6, 3.8, 2, 5, 0.12) }, { 0.78, crack(2.6, -3.8, 2, 5, 0.12) }, { 0.95, crack(0, 0, 4.2, 10, 0.3) },
 		{ 2.02, function(g)
-			Show.play("necro.R.A.roar", { at = g.cf * Vector3.new(0, 8.4, -0.6) })
+			Show.play("necro.R.A.roar", { who = g.who, at = g.cf * Vector3.new(0, 8.4, -0.6) })
 			shake(g.cf.Position, 0.4, 0.5)
 		end },
 	},
 	Walk = { { 0.05, crack(2.2, -2, 1.5, 2, 0.1) }, { 0.55, crack(2.2, 2, 1.5, 2, 0.1) } },
 	Slam = { { GIANT.slam.at, function(g)
 		local at = spot(g, GIANT.slam.ahead, 0)
-		Show.play("necro.R.A.slam", { center = at, r = GIANT.slam.radius })
+		Show.play("necro.R.A.slam", { who = g.who, center = at, r = GIANT.slam.radius })
 		shake(at, 0.6, 0.35)
 	end } },
 	Sweep = { { GIANT.sweep.at - 0.08, function(g)
-		Show.play("necro.R.A.sweep", { cf = g.cf * CFrame.new(0, 4, 0), r = GIANT.sweep.radius })
+		Show.play("necro.R.A.sweep", { who = g.who, cf = g.cf * CFrame.new(0, 4, 0), r = GIANT.sweep.radius })
 		shake(g.cf.Position, 0.25, 0.2)
 	end } },
 	Sink = {
 		{ 0.6, function(g)
-			Show.play("necro.R.A.end", { center = spot(g, 0, 0), r = 6 })
+			Show.play("necro.R.A.end", { who = g.who, center = spot(g, 0, 0), r = 6 })
 		end },
 		{ 1.15, crack(1.5, 0, 3.6, 8, 0.25) },
 	},
@@ -322,7 +322,7 @@ task.spawn(function()
 	local fx = workspace:WaitForChild("SkillFx")
 	local function added(obj)
 		if obj.Name == "BoneGiant" then
-			giants[obj] = {}
+			giants[obj] = { who = Players:GetPlayerByUserId(obj:GetAttribute("Owner") or 0) }
 			return
 		end
 		local tag = obj:GetAttribute("Fx")
@@ -341,7 +341,7 @@ task.spawn(function()
 	fx.ChildRemoved:Connect(dropGiant)
 	for _, obj in ipairs(fx:GetChildren()) do
 		if obj.Name == "BoneGiant" then
-			giants[obj] = {}
+			giants[obj] = { who = Players:GetPlayerByUserId(obj:GetAttribute("Owner") or 0) }
 		end
 	end
 end)

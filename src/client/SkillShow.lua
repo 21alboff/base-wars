@@ -6,7 +6,7 @@
 --
 -- Show.play("mage.W.A", c). c: cf — рамка героя (взгляд по горизонтали), center — точка на земле, r — радиус зоны,
 -- from, to — концы луча или рывка, dur — сколько длится, follow() — где герой или цель сейчас, alive() — жив ли эффект.
--- Show.strike(класс, удар, cf): удар 1, 2, 3 серии.
+-- Show.strike(класс, удар, cf, who): удар 1, 2, 3 серии. who (и c.who) — чей: игрок или фигура бота, нужно звуку.
 
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 local Blaze = require(script.Parent:WaitForChild("BlazeFx"))
@@ -1166,7 +1166,7 @@ strike.mage = {
 	end,
 }
 
-function Show.strike(class, index, cf)
+function Show.strike(class, index, cf, who)
 	local set = strike[class]
 	if not set then
 		return
@@ -1176,7 +1176,7 @@ function Show.strike(class, index, cf)
 		set[index](cf, p)
 	end
 	if Show.struck then -- звук взмаха: ставит HeroAudio
-		Show.struck(class, index, cf)
+		Show.struck(class, index, cf, who)
 	end
 end
 

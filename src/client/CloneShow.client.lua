@@ -41,7 +41,7 @@ local function stop(player, quiet)
 	local cam = workspace.CurrentCamera
 	for _, b in ipairs(s.bodies) do
 		if not quiet and b.cf and cam and (cam.CFrame.Position - b.cf.Position).Magnitude < DISTANCE then
-			Show.play("mage.R.A.end", { center = Fx.ground(b.cf.Position) })
+			Show.play("mage.R.A.end", { who = player, center = Fx.ground(b.cf.Position) })
 		end
 		b.model:Destroy()
 	end

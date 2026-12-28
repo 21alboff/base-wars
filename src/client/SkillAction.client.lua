@@ -388,7 +388,7 @@ local function castFx(a)
 	local shield = tag == "mage.Q.B" and owner or nil
 	local broken = shield and shield:GetAttribute("ShieldBroken") -- сервер прибавляет единицу, когда щит пробит
 	Show.play(tag, {
-		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs, places = cfg.places,
+		who = a.holder, cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs, places = cfg.places,
 		frame = function()
 			return flatFrame(a.root)
 		end,
@@ -398,6 +398,9 @@ local function castFx(a)
 		alive = function() -- герой погиб, ушёл или применил то же ещё раз: старый эффект гаснет
 			return a.root.Parent ~= nil and a.hum.Health > 0 and a.casts[tag] == serial
 				and (not shield or shield:GetAttribute("ShieldBroken") == broken)
+		end,
+		gone = function() -- погас не потому, что пробит
+			return a.root.Parent == nil or a.hum.Health <= 0 or a.casts[tag] ~= serial
 		end,
 	})
 end
@@ -409,7 +412,7 @@ local function strikeFx(a)
 			return -- бьёт тень, а не он
 		end
 		if near(root.Position) then
-			Show.strike(classOf(a), a.strike, flatFrame(root))
+			Show.strike(classOf(a), a.strike, flatFrame(root), a.holder)
 		end
 		if a.mine and a.strike == 3 then
 			feel("Kick", 0, -1.6, -3)
@@ -802,7 +805,7 @@ local function botFx(a, slot, variant, at)
 	local me = a.root.Position
 	local d = Vector3.new(at.X - me.X, 0, at.Z - me.Z)
 	local look = d.Magnitude > 0.5 and d.Unit or a.root.CFrame.LookVector
-	local c = { r = cfg.radius or cfg.burstRadius or 6, dur = cfg.duration or 1, from = me, center = Fx.ground(at) }
+	local c = { who = a.holder, r = cfg.radius or cfg.burstRadius or 6, dur = cfg.duration or 1, from = me, center = Fx.ground(at) }
 	if tag == "necro.Q.A" then
 		local mid, half = me + look * 6, look:Cross(Vector3.yAxis) * (cfg.length / 2)
 		c.from, c.to = Fx.ground(mid - half), Fx.ground(mid + half)
@@ -898,7 +901,7 @@ local function onSkillPart(obj)
 	end
 	local a = heroAt(obj:GetAttribute("FxOwner"))
 	local size, cf, pos = obj.Size, obj.CFrame, obj.Position
-	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom"), power = obj:GetAttribute("FxPower") }
+	local c = { who = Players:GetPlayerByUserId(obj:GetAttribute("FxOwner") or 0), center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom"), power = obj:GetAttribute("FxPower") }
 	if obj.Name == "BoneWall" then
 		local half = cf.RightVector * (size.X / 2)
 		c.from, c.to = Fx.ground(pos - half), Fx.ground(pos + half)
@@ -962,7 +965,7 @@ ReplicatedStorage:WaitForChild("HeroRemotes"):WaitForChild("Hit").OnClientEvent:
 	-- метка перескакивает с остатком времени, а карточка «Долгая метка» его удлиняет: срок знает сервер
 	local ends = data.attacker and data.attacker:GetAttribute("MarkUntil") or 0
 	local left = ends - workspace:GetServerTimeNow()
-	Show.play("rogue.W.C", { cf = a and flatFrame(a.root) or root.CFrame, dur = left > 0 and left or Config.HeroClasses.rogue.W.C.duration, follow = function()
+	Show.play("rogue.W.C", { who = data.attacker, cf = a and flatFrame(a.root) or root.CFrame, dur = left > 0 and left or Config.HeroClasses.rogue.W.C.duration, follow = function()
 		return root.Position
 	end, alive = function()
 		return root.Parent ~= nil and target.Parent ~= nil and (not hum or hum.Health > 0) and (not (a and a.mine) or mark == id)
