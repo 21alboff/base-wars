@@ -262,8 +262,12 @@ end
 cast["mage.W.C"] = function(c)
 	local p = PAL.mage
 	local center = Fx.ground(c.follow())
+	-- раскрывается большой, а через секунду уходит вверх и сжимается: с камерой за спиной она закрывала врагов
+	local function away(t)
+		return Fx.out(math.clamp((t - 0.75) / 0.6, 0, 1))
+	end
 	local function sun(t)
-		return c.follow() + UP * (6.6 * Fx.out(t / 0.35) + 0.2 * math.sin(t * 2))
+		return c.follow() + UP * (6.6 * Fx.out(t / 0.35) + 1.9 * away(t) + 0.2 * math.sin(t * 2))
 	end
 	Blaze.wave(center, c.r, p, { life = 0.7 })
 	Blaze.scar(center, 11, p, 1.8)
@@ -273,19 +277,21 @@ cast["mage.W.C"] = function(c)
 	for i = 0, 4 do -- знаки с земли поднимают её вверх
 		Blaze.arc(up(around(center, i * 1.26, 3.6), 0.2), sun, 3.2, 0.2, 0.04 + i * 0.05)
 	end
-	Blaze.hole(sun, 10, c.dur, { alive = c.alive, main = true, open = 0.4, close = 0.2 })
+	Blaze.hole(sun, function(t)
+		return 10 - 5 * away(t)
+	end, c.dur, { alive = c.alive, main = true, open = 0.4, close = 0.2 })
 	local function pulse(left) -- с диска срываются знаки
 		if left <= 0 or (c.alive and not c.alive()) then
 			return
 		end
 		local a = Fx.rand(0, 6.28)
-		Blaze.arc(sun(1), sun(1) + Vector3.new(math.cos(a) * 5, Fx.rand(-2.6, 1.4), math.sin(a) * 5), 2.2, 0.17)
+		Blaze.arc(sun(2), sun(2) + Vector3.new(math.cos(a) * 3, Fx.rand(-1.4, 1), math.sin(a) * 3), 1.5, 0.17)
 		Fx.after(0.3, function()
 			pulse(left - 0.3)
 		end)
 	end
-	Fx.after(0.5, function()
-		pulse(c.dur - 0.8)
+	Fx.after(1.4, function()
+		pulse(c.dur - 1.7)
 	end)
 	local count = c.orbs or 3
 	for i = 0, count - 1 do
