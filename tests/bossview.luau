@@ -48,4 +48,30 @@ d = play(z, 12.5, 20, 2)
 d = play(z, d, nil, 0.2)
 d = play(z, d, 20, 2)
 assert(d == 20 and play(z, d, nil, 2) == 12.5, "новый бой посреди возврата сбил прежнее место")
+
+assert(select(1, R.along(0, 10, 45, 0, 4, 25, 46)) == 0 and select(3, R.along(0, 10, 45, 0, 4, 25, 46)) == 45 and select(1, R.along(20, 10, 30, 0, 4, 30, 46)) == 20, "герой не у стены: камеру не трогаем")
+-- герой у стены: edge 46, стена с 48. a — угол камеры от радиуса: 90 — вдоль стены, 0 — прямо за спиной
+local function wall(hero, back, a)
+	local x, z = hero + back * math.cos(math.rad(a)), back * math.sin(math.rad(a))
+	local nx, ny, nz = R.along(x, 10, z, hero, 4, 0, 46)
+	local dx, dz = nx - hero, nz
+	local dist = math.sqrt(dx * dx + dz * dz)
+	local turn = math.deg(math.acos(math.clamp((dx * math.cos(math.rad(a)) + dz * math.sin(math.rad(a))) / dist, -1, 1)))
+	return math.sqrt(nx * nx + nz * nz), dist, turn, nx, nz
+end
+for _, back in ipairs({ 13, 20 }) do
+	for hero = 40, 47 do
+		local r, dist, turn = wall(hero, back, 90)
+		assert(r <= 46.6 and dist > 10 and turn < 16, string.format("вдоль стены: герой %d, камера на %.1f, до героя %.1f, вбок %.0f", hero, r, dist, turn))
+		local r0, d0 = wall(hero, back, 0)
+		assert(math.abs(d0 - back) < 1e-6 and r0 > 46, "камеру за спиной не трогаем")
+		local lastX, lastZ = nil, nil
+		for a = 180, 0, -1 do -- поворот камеры без рывков
+			local _, d, t, x, z = wall(hero, back, a)
+			assert(d > 6 and t < 16, string.format("герой %d, угол %d: до героя %.1f, вбок %.0f", hero, a, d, t))
+			assert(not lastX or math.sqrt((x - lastX) ^ 2 + (z - lastZ) ^ 2) < 1, string.format("рывок камеры: герой %d, угол %d", hero, a))
+			lastX, lastZ = x, z
+		end
+	end
+end
 print("высокий босс не закрывает героя: всё верно")
