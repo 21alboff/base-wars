@@ -247,7 +247,7 @@ do
 		end
 	end
 	check(ring >= 8, "граница мага не нарисована: " .. ring)
-	check(changed >= 4, "разряд не меняет форму: " .. changed)
+	check(last ~= nil and changed == 0, "струя мага мерцает, как молния: " .. changed) -- молнии ilias отклонил 28.12.2026
 	check(card ~= nil and math.abs(card.Adornee.WorldPosition.X - 3.3) < 0.2, "шар плазмы не едет за точкой")
 	CLOCK = at + 1
 	Fx.step(CLOCK)
