@@ -5528,8 +5528,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		end
 		deliver()
 		do -- доски у арок и огонёк платформы у каждого игрока свои
-			data.trials.reached = 4
-			onPad(5)
+			data.trials.reached = 5
+			onPad(6)
 			deliver()
 			local boards = {}
 			for _, cell in ipairs(c:GetChildren()) do
@@ -5537,10 +5537,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					boards[cell:GetAttribute("Hall")] = cell.Board.Sign.Text.Text
 				end
 			end
-			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "Босс бьёт вас в 3,4 раза больнее", 1, true) ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
+			check("доска: пятая арка открыта, шестая закрыта", string.find(boards[5], "Босс бьёт вас в 5,1 раза больнее", 1, true) ~= nil and string.find(boards[6], "победите в арке V") ~= nil)
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
-			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
+			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки V") ~= nil)
 			check("платформа отмечена: лавка огра закроется", A:GetAttribute("TrialBusy") == "pad")
 			data.trials.reached = #Rules.Levels
 			root.CFrame = CFrame.new(0, 43, 1410)

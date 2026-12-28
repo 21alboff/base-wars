@@ -85,8 +85,8 @@ end
 TrialBosses.Titles = {
 	"Голодный сторож первых ворот",
 	"Копает быстро. Мерку уже снял",
-	"Охотятся только вдвоём",
-	"За ним идёт вся стая",
+	"Последний номер ещё не сыгран",
+	"Не шумите, у него клюёт",
 	"Спал под камнями сто лет",
 	"Щёголь со старого моста",
 	"Четыре руки и ни одной доброй",
@@ -103,8 +103,8 @@ TrialBosses.Titles = {
 TrialBosses.English = {
 	{ "Grey Wolf", "Hungry guard of the first gate" },
 	{ "Gravedigger", "Digs fast. Already took your measure" },
-	{ "Two Wolves", "They only hunt together" },
-	{ "Pack Leader", "The whole pack follows" },
+	{ "Circus Troupe", "The last act is still to come" },
+	{ "Yeti", "Hush, the fish are biting" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Steve", "Dandy of the old bridge" },
 	{ "Steam Bruiser", "Four arms, none of them kind" },
