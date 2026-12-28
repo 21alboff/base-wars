@@ -393,6 +393,9 @@ local function furnish(b, room, size)
 			b.body(cf * CFrame.new(0, dims[2] * s / 2, 0), Vector3.new(dims[1] * 0.9, dims[2], dims[3] * 0.9) * s)
 		end
 	end
+	for _, d in ipairs(room.decor or {}) do
+		b.box(d[1], d[2], d[3], d[4], d[5], d[6], rgb(d[7][1], d[7][2], d[7][3]), M[d[8]])
+	end
 	for _, l in ipairs(room.lights or {}) do
 		lamp(b, l)
 	end
@@ -463,6 +466,9 @@ local function draw(house, part, look)
 		local b = brush(folder, frame)
 		if INTERIORS[look] then
 			INTERIORS[look](b, size.X, size.Y, size.Z, painter(house, undo))
+		end
+		if Rooms.List[look].decor then
+			painter(house, undo)("Rug", nil, nil, 1)
 		end
 		furnish(b, Rooms.List[look], size)
 	end
