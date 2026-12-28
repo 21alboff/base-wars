@@ -10908,7 +10908,7 @@ if SCENARIO == "ui" then
 					bad("урок, шаг fight: нет подсказки лагеря")
 				end
 				-- мельком прошёл мимо голема: про него ещё скажем, про волков прочитали — больше нет
-				pass(2)
+				pass(4)
 				local text = find("TutorialUI", "CampHint")
 				local golem = marker:Clone()
 				golem.Position = Vector3.new(cx + 40, 3, cz)

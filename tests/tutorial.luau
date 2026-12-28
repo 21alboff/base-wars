@@ -255,7 +255,10 @@ do
 	check(T.tip(lazy, { forest = true }) == "help" and T.tip(lazy, { forest = true, help = true }) == nil, "в лес не пошёл — к пушке, раз в ход")
 	check(T.tip(snapOf({ lootIdle = 20, back = 5 }), {}) == "forest" and T.tip(snapOf({ lootIdle = 20, back = 4 }), {}) == nil,
 		"звери вернулись — зовём в лес, не дожидаясь 45 секунд")
-	check(T.campHintRead("golem") > 4 and T.campHintRead("wolves") < 3, "длинную подсказку лагеря читают дольше")
+	check(T.campHintRead("golem") > 6 and T.campHintRead("wolves") >= 4 and T.campHintRead("wolves") < 5, "длинную подсказку лагеря читают дольше")
+	for kind in pairs(T.CAMP_HINTS) do
+		check(T.campHintRead(kind) < 10, "подсказку лагеря успевают прочесть, пока она на экране: " .. kind)
+	end
 	lazy.refuse = 44
 	check(T.tip(lazy, { forest = true }) == nil, "после совета про лес даём 45 секунд")
 	check(T.tip(snapOf({ lootIdle = 90, pause = true }), {}) == nil and T.tip(snapOf({ lootIdle = 9, camp = false, next = 3, pause = true }), {}) == nil,
