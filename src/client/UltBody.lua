@@ -111,6 +111,9 @@ function UltBody.keepWarm(name, class, folder)
 			end
 			if not copy then
 				pcall(ContentProvider.PreloadAsync, ContentProvider, { proto })
+				if not wanted(class) then -- герой ушёл, пока картинки грузились
+					continue
+				end
 				copy = proto:Clone()
 				copy.Name = "Warm" .. name
 				for _, d in ipairs(copy:GetDescendants()) do
