@@ -160,6 +160,12 @@ for i, def in ipairs(Rules.Levels) do
 	end
 end
 
+do -- профиль застрял на закрытой арке
+	local stuck = { reached = 9, best = {} }
+	local go = Rules.Levels[9].soon and 10 or 9
+	check(Rules.reached(stuck) == go and Rules.canStart(stuck, go) and Rules.reached({ reached = 8 }) == 8, "закрытая арка не держит")
+end
+
 if failed == 0 then
 	print("Арена: все проверки пройдены")
 else

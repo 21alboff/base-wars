@@ -349,7 +349,7 @@ local function sendState(player, extra)
 		dummyMult = Rules.dummyMult(trials),
 		stoneLeft = math.max(0, trials.stoneUntil - now),
 		elixirs = trials.elixirs,
-		reached = trials.reached or 1,
+		reached = Rules.reached(trials),
 		noSpot = s ~= nil and s.spot == nil or nil, -- все места бойцов заняты
 		seals = data.currencies.seals or 0,
 		power2 = trials.power2 == true,
