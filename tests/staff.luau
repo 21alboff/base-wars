@@ -281,6 +281,18 @@ do
 	check(#SENT == 1, "кнопка геймпада не пьёт зелье")
 end
 
+-- шар без r1 (взрыв бомбы труппы, Studio 28.12.2026) не роняет кадр и остаётся своего размера
+do
+	local at = CLOCK + 50
+	CLOCK = at
+	Fx.step(at)
+	Fx.ball({ center = Vector3.new(0, 3, 0), r = 2, color = Color3.new(1, 1, 1), life = 0.2 })
+	CLOCK = at + 0.1
+	check(pcall(Fx.step, CLOCK), "шар без r1 роняет эффекты")
+	CLOCK = at + 1
+	Fx.step(CLOCK)
+end
+
 -- вспышки способностей в толпе делят один запас света: вся земля не должна становиться цветной
 do
 	local Fx, Blaze = require({ __module = "StrikeFx" }), require({ __module = "BlazeFx" })
