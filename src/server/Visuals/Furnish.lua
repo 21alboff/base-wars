@@ -369,6 +369,7 @@ local function lightAt(k, x, y, z, color, range, brightness)
 	l.Range = range
 	l.Brightness = brightness
 	l.Parent = HDModels.lightPoint(k, x, y, z)
+	l.Parent:SetAttribute("Furn", true)
 end
 
 local function put(k, name, x, z, yaw, s, solid, y)

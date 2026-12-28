@@ -21,4 +21,7 @@ return {
 	elixir = 0,
 	facade_Kingdom_Tavern = 0,
 	interior_Kingdom_Tavern = 0,
+	interior_Kingdom_Citadel = 0,
+	interior_Kingdom_Barracks = 0,
+	interior_Kingdom_Chapel = 0,
 }

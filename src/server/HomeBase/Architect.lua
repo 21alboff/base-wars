@@ -1,7 +1,7 @@
 -- ModuleScript "Architect" -> ServerScriptService.Server.HomeBase
 -- Стол архитектора в главной башне и облики зданий замка. Стол ставит Furnish (модель ArchitectDesk), здесь его кнопка.
 -- Какие варианты стоят, сервер пишет в атрибуты домов: Look = "Kingdom_Tavern", LookFacade и LookInterior = true.
--- Сами варианты рисует клиент (LookDraw), поэтому лишних деталей на сервере нет, а гости видят то же, что хозяин.
+-- Сами варианты рисует клиент (LookDraw), модели ему кладёт LookStock. Гости видят то же, что хозяин.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,6 +10,7 @@ local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Server = script.Parent and script.Parent.Parent
 local Profiles = require(Server:WaitForChild("Profiles"))
 local Heroes = require(Server:WaitForChild("Heroes"))
+local LookStock = require(Server:WaitForChild("HomeBase"):WaitForChild("LookStock"))
 
 local Architect = {}
 
@@ -28,6 +29,7 @@ function Architect.refresh(b)
 end
 
 function Architect.build(b, api)
+	LookStock.open(b.race)
 	b.houses = {}
 	local desk = nil
 	for _, d in ipairs(b.model:GetDescendants()) do

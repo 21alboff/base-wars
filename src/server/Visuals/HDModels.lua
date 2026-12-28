@@ -1030,7 +1030,9 @@ function HDModels.loadAssets()
 		end
 	end
 	for name, entry in pairs(list) do
-		if BASE_ONLY[string.match(name, "^%a+_") or ""] then
+		if string.sub(name, 1, 5) == "Look_" then
+			continue -- другие облики зданий своего замка: грузит HomeBase.LookStock, когда замок построен
+		elseif BASE_ONLY[string.match(name, "^%a+_") or ""] then
 			later[name] = entry
 		else
 			start(name, entry)
@@ -1048,6 +1050,40 @@ function HDModels.loadAssets()
 		start(name, entry)
 	end
 	return loaded
+end
+
+-- Догрузить одну модель из списка HDAssets, если её ещё нет. Ждёт ответа Roblox. true — модель есть
+function HDModels.fetch(name)
+	local folder = enabled() and ServerStorage:FindFirstChild("HDModels")
+	if not folder then
+		return false
+	end
+	local entry = require(Shared:WaitForChild("HDAssets"))[name]
+	for _, wait in ipairs({ 0, 5, 15, 40 }) do
+		if folder:FindFirstChild(name) then
+			return true
+		elseif not entry then
+			return false
+		end
+		if wait > 0 then
+			task.wait(wait)
+		end
+		local ok, container = pcall(function()
+			return game:GetService("InsertService"):LoadAsset(entry.id)
+		end)
+		if ok and container and container:FindFirstChildWhichIsA("BasePart", true) and not folder:FindFirstChild(name) then
+			local kids = container:GetChildren()
+			local m = #kids == 1 and kids[1] or container
+			m.Name = name
+			if entry.yaw then
+				m:SetAttribute("Yaw", entry.yaw)
+			end
+			m.Parent = folder
+		elseif ok and container then
+			container:Destroy()
+		end
+	end
+	return folder:FindFirstChild(name) ~= nil
 end
 
 ------------------------------------------------------------------
@@ -1361,12 +1397,14 @@ function HDModels.decor(k, name, x, y, z, yaw, s, solid)
 		return nil
 	end
 	m.Parent = k.parent
+	m:SetAttribute("Furn", true) -- мебель: другой интерьер её прячет (LookDraw)
 	if solid and Solids.add(k.parent, name, at.origin, size[2] * at.scale) == 0 then
 		local body = Kit.solid(at.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
 		body.Transparency = 1
 		body.CastShadow = false
 		body.CanQuery = false -- невидимое не должно упирать в себя камеру
 		body.Name = "Body"
+		body:SetAttribute("Furn", true)
 	end
 	return m
 end

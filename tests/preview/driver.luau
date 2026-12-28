@@ -4091,6 +4091,31 @@ if SCENARIO == "barracks" then
 	print("-- казармы: двери всех рас смотрят на Цитадель")
 end
 
+-- Заготовки моделей обликов вместо тех, что сервер грузит из облака (LookStock)
+local function lookModels()
+	local RS = game:GetService("ReplicatedStorage")
+	local folder = Instance.new("Folder")
+	folder.Name = "LookModels"
+	local function add(name, size)
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Name = "HDPart"
+		p.Size = Vector3.new(size[1], size[2], size[3])
+		p.CFrame = CFrame.new(0, size[2] / 2, 0)
+		p.Anchored, p.CanCollide, p.CanQuery = true, false, false
+		p.Parent = m
+		m.WorldPivot = CFrame.new()
+		m:SetAttribute("Pieces", 1)
+		m.Parent = folder
+	end
+	for name, size in pairs(require("LookRooms").Size) do
+		add(name, size)
+	end
+	add("Look_House_Kingdom_Tavern", { 21.91, 28.36, 22.51 })
+	folder.Parent = RS
+end
+
 -- castledecor: замок расы RACE (по умолчанию Королевство) с домами и декором из Tripo. Вместо моделей коробки их
 -- настоящих размеров. Проверяет, что двор и комнаты обставлены новыми моделями, вещи не вылезают из комнат,
 -- не стоят друг в друге, у дверей и посередине прохода свободно, а во дворе ничего не ушло в стену.
@@ -4439,6 +4464,7 @@ if SCENARIO == "castledecor" then
 	-- редактор обликов: у каждого здания списка метка и камера, стол в зале, украшения ставятся и убираются без следа
 	do
 		local Looks, LookDraw = require("BuildingLooks"), require("LookDraw")
+		lookModels()
 		local houses = {}
 		for _, m in ipairs(game:GetService("CollectionService"):GetTagged("LookHouse")) do
 			houses[m:GetAttribute("Look")] = m
@@ -4454,24 +4480,51 @@ if SCENARIO == "castledecor" then
 					local before, colors = #m:GetDescendants(), {}
 					for _, p in ipairs(m:GetDescendants()) do
 						if p:IsA("BasePart") then
-							colors[p] = { p.Color, p.Material, p.Transparency }
+							colors[p] = { p.Color, p.Material, p.Transparency, p.CanCollide }
 						end
 					end
 					LookDraw.set(m, part, race .. "_" .. b.id)
 					local made = #m:GetDescendants() - before
-					assert(made > 60 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
-					for _, p in ipairs(m:FindFirstChild("Look_" .. part):GetChildren()) do
-						assert(not p.CanCollide and not p.CanQuery, "украшение мешает ходить")
-						if part == "interior" then
-							local q, size = m:GetAttribute("InteriorFrame"):PointToObjectSpace(p.Position), m:GetAttribute("InteriorSize")
-							assert(math.abs(q.X) < size.X / 2 and math.abs(q.Z) < size.Z / 2 and q.Y > 0 and q.Y < size.Y, "отделка вышла за комнату")
+					assert(made > 5 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
+					for _, p in ipairs(m:FindFirstChild("Look_" .. part):GetDescendants()) do
+						if p:IsA("BasePart") then
+							assert(not p.CanCollide or p.Name == "LookBody", "украшение мешает ходить")
+							if part == "interior" then
+								local q, size = m:GetAttribute("InteriorFrame"):PointToObjectSpace(p.Position), m:GetAttribute("InteriorSize")
+								local want = require("LookRooms").List[race .. "_" .. b.id].size
+								assert(math.abs(size.X - want[1]) < 0.3 and math.abs(size.Y - want[2]) < 0.7 and math.abs(size.Z - want[3]) < 0.3,
+									string.format("%s: комната %.1f %.1f %.1f, а расставлено на %.1f %.1f %.1f", b.id, size.X, size.Y, size.Z, want[1], want[2], want[3]))
+								assert(math.abs(q.X) < size.X / 2 and math.abs(q.Z) < size.Z / 2 and q.Y > 0 and q.Y < size.Y, "отделка вышла за комнату")
+							end
+						end
+					end
+					for _, p in ipairs(part == "interior" and m.Interior:GetDescendants() or {}) do
+						if p:IsA("BasePart") and p.Parent:GetAttribute("Furn") then
+							assert(p.Transparency == 1 and not p.CanCollide, "прежняя мебель осталась: " .. p.Parent.Name)
+						end
+					end
+					if part == "facade" then -- другой дом не стоит в декоре двора
+						local lo, hi = Vector3.new(math.huge, 0, math.huge), Vector3.new(-math.huge, 0, -math.huge)
+						local shape = m.Look_facade:FindFirstChildWhichIsA("Model"):FindFirstChild("HDPart", true)
+						for _, x in ipairs({ -0.5, 0.5 }) do
+							for _, z in ipairs({ -0.5, 0.5 }) do
+								local q = shape.CFrame:PointToWorldSpace(shape.Size * Vector3.new(x, 0, z))
+								lo, hi = lo:Min(q), hi:Max(q)
+							end
+						end
+						for _, d in ipairs(decorOf(holder)) do
+							local q = d:GetPivot().Position
+							if not d:IsDescendantOf(m) and q.X > lo.X and q.X < hi.X and q.Z > lo.Z and q.Z < hi.Z then
+								local at = frame:PointToObjectSpace(q)
+								print(string.format("-- в габарите дома стоит %s: вбок %.1f, наружу %.1f, вверх %.1f", d.Name, at.X, at.Z, at.Y))
+							end
 						end
 					end
 					print(string.format("-- облик %s %s: деталей %d", part, b.id, made))
 					LookDraw.set(m, part, nil)
 					assert(#m:GetDescendants() == before, "после примерки остались детали")
 					for p, c in pairs(colors) do
-						assert(p.Color == c[1] and p.Material == c[2] and p.Transparency == c[3], "после примерки цвет не вернулся: " .. p.Name)
+						assert(p.Color == c[1] and p.Material == c[2] and p.Transparency == c[3] and p.CanCollide == c[4], "после примерки цвет не вернулся: " .. p.Name)
 					end
 				end
 			end
@@ -9042,6 +9095,7 @@ if SCENARIO == "ui" then
 				local base = Instance.new("Model")
 				base.Parent = bases
 				local made = {}
+				lookModels()
 				for i, id in ipairs({ "Tavern", "Stable", "Citadel" }) do
 					local m = Instance.new("Model")
 					m.Name = id
@@ -9051,6 +9105,11 @@ if SCENARIO == "ui" then
 					if id ~= "Stable" then
 						m:SetAttribute("InteriorFrame", CFrame.new(i * 40, 12, -1800))
 						m:SetAttribute("InteriorSize", Vector3.new(13, 9, 12))
+					end
+					for _, name in ipairs({ "HD", "Interior" }) do
+						local inner = Instance.new("Model")
+						inner.Name = name
+						inner.Parent = m
 					end
 					m.Parent = base
 					CS:AddTag(m, "LookHouse")
@@ -9106,7 +9165,7 @@ if SCENARIO == "ui" then
 					bad("редактор не отправил покупку")
 				else
 					fakeProfile.shop.owned[sent[2]], fakeProfile.base.buildings[sent[2]] = true, true
-					Shop.OnClientEvent:__fire({ ok = true, text = "Харчевня: Праздничный", request = sent[4] })
+					Shop.OnClientEvent:__fire({ ok = true, text = "Харчевня: Охотничий дом", request = sent[4] })
 				end
 				if shown(el("BuySeals")) or not made.Tavern:FindFirstChild("Look_facade") then
 					bad("после покупки облик не стоит")
