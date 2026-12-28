@@ -638,10 +638,12 @@ local function draw(house, part, look)
 		m:PivotTo(front * CFrame.new(shift[1], 0, shift[2]))
 		m.Parent = folder
 		if HOUSES[look] then
-			HOUSES[look](brush(folder, front), function(ladder)
-				-- стены и скаты обычного дома больше не твёрдые: у этого облика свои (LookHouses). ladder — и лестницу на крышу
+			HOUSES[look](brush(folder, front), function(ladder, extra)
+				-- стены и скаты обычного дома больше не твёрдые: у этого облика свои (LookHouses). ladder — и лестницу на крышу,
+				-- extra(место в рамке дома) — какие ещё детали
 				for _, p in ipairs(house:GetDescendants()) do
-					if p:GetAttribute("HouseShell") or ladder and p.Name == "Ladder" then
+					if p:GetAttribute("HouseShell") or ladder and p.Name == "Ladder"
+						or extra and p:IsA("BasePart") and not p:IsDescendantOf(hd) and extra(front:PointToObjectSpace(p.Position)) then
 						hide(p, undo)
 					end
 				end
