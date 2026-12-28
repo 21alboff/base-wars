@@ -113,7 +113,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Стив", weapon = 6, time = 80, might = 0.66, work = 0.86, seals = 45, repeatSeals = 7, boss = true,
+		name = "Стив", weapon = 6, time = 80, might = 0.8, work = 0.84, seals = 45, repeatSeals = 7, boss = true,
 		pack = { { "Troll", 0, 8 } },
 		skin = { class = "Cavalry", variant = "troll", name = "Гроза мостов" },
 		tip = "Стив вспыхнул: сразу отбегайте. Поймал — жмите часто, чтобы вырваться. Бросил трость — самое время бить.",

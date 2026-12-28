@@ -28,10 +28,10 @@ Ogre.Moves = {
 -- секунд он поворачивается за героем и целит на lead секунд вперёд. Потом замирает и вспыхивает: тогда и уходить, успевают и с телефона (отчёт dot 396). В лагерях всё прежнее.
 Ogre.TURN = math.rad(260) -- быстрее этого в секунду не поворачивается
 Ogre.Sharp = {
-	hit = { windup = 1.1, reach = 8, lock = 0.85, lead = 0.75 },
-	punch = { windup = 1.1, reach = 7.5, lock = 0.85, lead = 0.75 },
+	hit = { windup = 1.2, reach = 8, lock = 0.95, lead = 0.85 },
+	punch = { windup = 1.2, reach = 7.5, lock = 0.95, lead = 0.85 },
 	smash = { windup = 1.3, lock = 1, lead = 0.85, first = 3, cooldown = 9 },
-	grab = { windup = 1.2, reach = 7.5, lock = 0.85, lead = 0.75 },
+	grab = { windup = 1.3, reach = 7.5, lock = 0.95, lead = 0.85 },
 	throw = { windup = 1, lock = 0.3, lead = 0.8, from = 11, cooldown = 7 }, -- lead — доля времени от последнего прицела до падения трости
 }
 for name, base in pairs(Ogre.Moves) do
