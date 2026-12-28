@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
+local HomeQuest = require(Shared:WaitForChild("HomeQuest"))
 local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local Client = script.Parent
@@ -592,6 +593,52 @@ UserInputService.InputBegan:Connect(function(input, taken)
 end)
 
 gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------
+-- Указатель над столом: виден хозяину сквозь стены от самой пристани, иначе редактор не найти (отзыв ilias, 28.12.2026)
+------------------------------------------------------------------
+local mark = make("BillboardGui", { Name = "ArchitectMark", ResetOnSpawn = false, Size = UDim2.fromOffset(176, 72), StudsOffset = Vector3.new(0, 3.4, 0),
+	AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 600, Enabled = false }, player.PlayerGui)
+Theme.picture(mark, "Icon", "castle", 34, nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0) })
+for i, line in ipairs({ "Облики домов", "Стол архитектора" }) do
+	local l = text(mark, "Line" .. i, i == 1 and 17 or 13, i == 1 and Glass.GOLD or Glass.TEXT)
+	l.Position, l.Size = UDim2.fromOffset(0, i == 1 and 34 or 54), UDim2.new(1, 0, 0, i == 1 and 20 or 16)
+	l.Text, l.TextXAlignment, l.TextStrokeTransparency = line, Enum.TextXAlignment.Center, 0.2
+end
+local MARK_NEAR = 9 -- ближе у стола уже видна его кнопка
+local function deskHandle()
+	local origin, bases = player:GetAttribute("HomeOrigin"), workspace:FindFirstChild("HomeBases")
+	local base = origin and bases and bases:FindFirstChild("HomeBase_" .. player.UserId)
+	local at = base and base:GetAttribute("Origin")
+	if not at or (at.Position - origin.Position).Magnitude >= 1 then
+		return nil -- в гостях: чужие дома не меняют
+	end
+	local desk = base:FindFirstChild("ArchitectDesk", true)
+	return desk and desk:FindFirstChild("Handle")
+end
+local handle = nil
+local function updateMark()
+	local data, root = ProfileClient.profile, player.Character and player.Character.PrimaryPart
+	local home = data and root and player:GetAttribute("InHomeBase") and player:GetAttribute("HomeRace")
+	local step = home and HomeQuest.step(data, home)
+	-- пока идёт квест базы, к цели ведёт его пунктир, второй указатель только мешает
+	if on or not home or step and step ~= "talk" then
+		mark.Enabled = false
+		return
+	end
+	if not handle or not handle:IsDescendantOf(workspace) or mark:GetAttribute("Race") ~= home then
+		handle = deskHandle()
+		mark:SetAttribute("Race", home)
+	end
+	mark.Adornee = handle
+	mark.Enabled = handle ~= nil and (handle.Position - root.Position).Magnitude > MARK_NEAR
+end
+task.spawn(function()
+	while true do
+		updateMark()
+		task.wait(0.5)
+	end
+end)
 UiFit.onResize(gui, function()
 	layout()
 	if on then
