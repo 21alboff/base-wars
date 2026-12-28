@@ -278,12 +278,12 @@ function ModeSelect:refresh(lobby, info)
 		zone = party.mode
 	end
 	self.zone = zone
-	-- новичок: лёгкий бот, пока нет ни одной победы вне урока, — если игрок сам не выбрал другого. Урок можно обойти
+	-- новичок: лёгкий бот, пока побед вне урока меньше Config.Bot.easyUntilWins, — если игрок сам не выбрал другого. Урок можно обойти
 	-- или пропустить (отчёт dot 335), поэтому судим по победам; пока профиль не пришёл (wins = nil) — по уроку
 	local user = game:GetService("Players").LocalPlayer
 	local green = user:GetAttribute("TutorialDone") ~= true
 	if info.wins then
-		green = info.wins == 0
+		green = info.wins < self.Config.Bot.easyUntilWins
 	end
 	local first = (green or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
 	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
