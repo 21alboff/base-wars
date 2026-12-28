@@ -1092,6 +1092,9 @@ function Show.play(tag, c)
 	if f then
 		f(c)
 	end
+	if Show.heard then -- звук способности: ставит HeroAudio
+		Show.heard(tag, c)
+	end
 end
 
 ------------------------------------------------------------------
@@ -1164,6 +1167,9 @@ function Show.strike(class, index, cf)
 	local p = PAL[class]
 	if set[index] then
 		set[index](cf, p)
+	end
+	if Show.struck then -- звук взмаха: ставит HeroAudio
+		Show.struck(class, index, cf)
 	end
 end
 

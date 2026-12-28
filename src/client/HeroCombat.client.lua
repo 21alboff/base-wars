@@ -533,7 +533,8 @@ end
 -- from — откуда бьют (nil — неизвестно), attacker — игрок, чей это удар
 -- skill — попала способность: у неё своя постановка, вспышка клинка не нужна
 local function impact(target, position, from, power, attacker, ranged, skill)
-	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
+	if not SoundBank.heroHit({ attacker = attacker, position = position, power = power, ranged = ranged, skill = skill })
+		and not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
 		playSound(position, power)
 	end
 	if target and target.Parent then
@@ -596,7 +597,9 @@ local STAFF_SPEED = Show.STAFF_SPEED
 -- power — номер удара серии: третий крупнее и ярче; miss — цели нет, заряд гаснет в воздухе
 -- forks — точки остальных задетых: к ним от заряда отходят нити
 local function staffShot(from, to, power, miss, forks)
-	SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
+	if not SoundBank.heroCast(from, power) then
+		SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
+	end
 	local cam = workspace.CurrentCamera
 	if cam and (cam.CFrame.Position - from).Magnitude < 220 then
 		Show.staffShot(from, to, power, miss)
