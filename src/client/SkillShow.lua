@@ -991,7 +991,7 @@ cast["necro.R.A.roar"] = function(c)
 	local ground = Fx.ground(c.at)
 	Blaze.hit(c.at, p, 2.4, { count = 30 })
 	Blaze.wave(ground, 15, p, { life = 0.8 })
-	Blaze.wave(ground, 10, p, { life = 0.7, delay = 0.12, color = p.edge })
+	Blaze.wave(ground, 10, p, { life = 0.7, delay = 0.12, color = p.accent })
 	Blaze.dust(ground, 5, { count = 8 })
 	for i = 0, Fx.n(3) - 1 do
 		Blaze.wraith(function(t)
