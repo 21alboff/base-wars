@@ -200,6 +200,10 @@ do
 	for level = 3, #Config.Creeps.levels do
 		check(utf8.len(T.text("strong", true, { camp = level, name = Config.Creeps.levels[level].name })) <= 75, "«Лагерь по силам» коротко: " .. level)
 	end
+	for _, t in ipairs({ T.text("defense", true), T.text("defense", false), T.text("defense", false, nil, true, true) }) do
+		check(string.find(t, "пушк", 1, true) ~= nil and string.find(t, "крепить", 1, true) ~= nil, "«Защитите башню»: и пушка, и укрепление: " .. t)
+	end
+	check(utf8.len(T.text("defense", true)) <= 75, "«Защитите башню» на телефоне коротко")
 	check(utf8.len(T.text("fortify", true)) <= 75, "«Укрепите башню» на телефоне коротко")
 	check(at(paid, { campsEmpty = true, pocket = 5 }) == "deposit", "звери побеждены, золото на руках — сначала казна")
 end
