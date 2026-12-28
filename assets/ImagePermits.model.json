@@ -702,6 +702,13 @@
    }
   },
   {
+   "name": "HeroSounds_122103101060943",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://122103101060943"
+   }
+  },
+  {
    "name": "Theme_122110945825934",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1273,6 +1280,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://135887318106809"
+   }
+  },
+  {
+   "name": "HeroSounds_136548805263218",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://136548805263218"
    }
   },
   {
@@ -2043,6 +2057,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://86790594963759"
+   }
+  },
+  {
+   "name": "HeroSounds_86854186703103",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://86854186703103"
    }
   },
   {
