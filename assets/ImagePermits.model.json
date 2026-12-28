@@ -37,13 +37,6 @@
    }
   },
   {
-   "name": "SkillFilms_101212922490359",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://101212922490359"
-   }
-  },
-  {
    "name": "Theme_101576768295791",
    "className": "SurfaceAppearance",
    "properties": {
@@ -55,13 +48,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://101727124270329"
-   }
-  },
-  {
-   "name": "SkillFilms_101728389265236",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://101728389265236"
    }
   },
   {
@@ -97,13 +83,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://103215041519078"
-   }
-  },
-  {
-   "name": "SkillFilms_103258210733878",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://103258210733878"
    }
   },
   {
@@ -191,6 +170,13 @@
    }
   },
   {
+   "name": "SkillFilms_106978511473386",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://106978511473386"
+   }
+  },
+  {
    "name": "Theme_107291774126881",
    "className": "SurfaceAppearance",
    "properties": {
@@ -212,10 +198,10 @@
    }
   },
   {
-   "name": "SkillFilms_107497878827551",
+   "name": "SkillFilms_107488281599047",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://107497878827551"
+    "ColorMap": "rbxassetid://107488281599047"
    }
   },
   {
@@ -268,13 +254,6 @@
    }
   },
   {
-   "name": "SkillFilms_109567165341339",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://109567165341339"
-   }
-  },
-  {
    "name": "StrikeFx_109726755835305",
    "className": "SurfaceAppearance",
    "properties": {
@@ -324,31 +303,10 @@
    }
   },
   {
-   "name": "SkillFilms_111014747825509",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://111014747825509"
-   }
-  },
-  {
    "name": "BossSigns_111022009873505",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://111022009873505"
-   }
-  },
-  {
-   "name": "SkillFilms_111101168615364",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://111101168615364"
-   }
-  },
-  {
-   "name": "SkillFilms_111365189631216",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://111365189631216"
    }
   },
   {
@@ -422,10 +380,24 @@
    }
   },
   {
+   "name": "SkillFilms_112544012373518",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112544012373518"
+   }
+  },
+  {
    "name": "Theme_112810602904963",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://112810602904963"
+   }
+  },
+  {
+   "name": "SkillFilms_112815006412297",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112815006412297"
    }
   },
   {
@@ -440,20 +412,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://112972542732982"
-   }
-  },
-  {
-   "name": "SkillFilms_113051971614063",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://113051971614063"
-   }
-  },
-  {
-   "name": "SkillFilms_113056473639696",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://113056473639696"
    }
   },
   {
@@ -485,6 +443,13 @@
    }
   },
   {
+   "name": "SkillFilms_113875917206707",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://113875917206707"
+   }
+  },
+  {
    "name": "StrikeFx_113925396430521",
    "className": "SurfaceAppearance",
    "properties": {
@@ -496,6 +461,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://113989276823667"
+   }
+  },
+  {
+   "name": "SkillFilms_114238796480336",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://114238796480336"
    }
   },
   {
@@ -534,13 +506,6 @@
    }
   },
   {
-   "name": "SkillFilms_115537203173126",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://115537203173126"
-   }
-  },
-  {
    "name": "Theme_115868741411504",
    "className": "SurfaceAppearance",
    "properties": {
@@ -559,6 +524,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://116103368475643"
+   }
+  },
+  {
+   "name": "SkillFilms_116287601231917",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://116287601231917"
    }
   },
   {
@@ -653,10 +625,10 @@
    }
   },
   {
-   "name": "SkillFilms_119371797937877",
+   "name": "SkillFilms_120133044902307",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://119371797937877"
+    "ColorMap": "rbxassetid://120133044902307"
    }
   },
   {
@@ -702,31 +674,10 @@
    }
   },
   {
-   "name": "SkillFilms_120643209194211",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://120643209194211"
-   }
-  },
-  {
-   "name": "SkillFilms_120909556376511",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://120909556376511"
-   }
-  },
-  {
    "name": "SkillFilms_121045379820067",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://121045379820067"
-   }
-  },
-  {
-   "name": "SkillFilms_121350238734463",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://121350238734463"
    }
   },
   {
@@ -779,10 +730,10 @@
    }
   },
   {
-   "name": "SkillFilms_122180333015000",
+   "name": "SkillFilms_122119618705497",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://122180333015000"
+    "ColorMap": "rbxassetid://122119618705497"
    }
   },
   {
@@ -804,6 +755,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://123292695636031"
+   }
+  },
+  {
+   "name": "SkillFilms_123295002943548",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://123295002943548"
    }
   },
   {
@@ -832,13 +790,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://124121270231255"
-   }
-  },
-  {
-   "name": "SkillFilms_124265438310441",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://124265438310441"
    }
   },
   {
@@ -884,13 +835,6 @@
    }
   },
   {
-   "name": "SkillFilms_124887125227451",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://124887125227451"
-   }
-  },
-  {
    "name": "LobbyGreen_124938821082509",
    "className": "SurfaceAppearance",
    "properties": {
@@ -916,6 +860,20 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://125240764449760"
+   }
+  },
+  {
+   "name": "SkillFilms_125289091364502",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://125289091364502"
+   }
+  },
+  {
+   "name": "SkillFilms_125333255535098",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://125333255535098"
    }
   },
   {
@@ -947,6 +905,13 @@
    }
   },
   {
+   "name": "SkillFilms_126081788679918",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://126081788679918"
+   }
+  },
+  {
    "name": "SkillFilms_126082492464008",
    "className": "SurfaceAppearance",
    "properties": {
@@ -958,6 +923,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://126234751889328"
+   }
+  },
+  {
+   "name": "SkillFilms_126522793637857",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://126522793637857"
    }
   },
   {
@@ -979,13 +951,6 @@
    "className": "Sound",
    "properties": {
     "SoundId": "rbxassetid://127645268874265"
-   }
-  },
-  {
-   "name": "SkillFilms_127698132275442",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://127698132275442"
    }
   },
   {
@@ -1014,6 +979,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://128258818366419"
+   }
+  },
+  {
+   "name": "SkillFilms_128472762607767",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://128472762607767"
    }
   },
   {
@@ -1129,13 +1101,6 @@
    }
   },
   {
-   "name": "SkillFilms_131618459282199",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://131618459282199"
-   }
-  },
-  {
    "name": "PortalArt_131669684712179",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1154,13 +1119,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://131835887466441"
-   }
-  },
-  {
-   "name": "SkillFilms_132162647440555",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://132162647440555"
    }
   },
   {
@@ -1248,10 +1206,10 @@
    }
   },
   {
-   "name": "SkillFilms_133507956869133",
+   "name": "SkillFilms_133342946288369",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://133507956869133"
+    "ColorMap": "rbxassetid://133342946288369"
    }
   },
   {
@@ -1374,17 +1332,17 @@
    }
   },
   {
+   "name": "SkillFilms_135469637203775",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://135469637203775"
+   }
+  },
+  {
    "name": "BlazeTex_135632045740437",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://135632045740437"
-   }
-  },
-  {
-   "name": "SkillFilms_135646049513695",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://135646049513695"
    }
   },
   {
@@ -1395,17 +1353,17 @@
    }
   },
   {
+   "name": "SkillFilms_136355744964125",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://136355744964125"
+   }
+  },
+  {
    "name": "HeroSounds_136548805263218",
    "className": "Sound",
    "properties": {
     "SoundId": "rbxassetid://136548805263218"
-   }
-  },
-  {
-   "name": "SkillFilms_137047667838055",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://137047667838055"
    }
   },
   {
@@ -1612,6 +1570,13 @@
    }
   },
   {
+   "name": "SkillFilms_70855071887287",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://70855071887287"
+   }
+  },
+  {
    "name": "Theme_71058391274990",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1654,13 +1619,6 @@
    }
   },
   {
-   "name": "SkillFilms_71804078428666",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://71804078428666"
-   }
-  },
-  {
    "name": "BlazeTex_71845079365352",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1675,10 +1633,24 @@
    }
   },
   {
+   "name": "SkillFilms_71918407102508",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://71918407102508"
+   }
+  },
+  {
    "name": "Theme_71968600102615",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://71968600102615"
+   }
+  },
+  {
+   "name": "SkillFilms_72004581395863",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://72004581395863"
    }
   },
   {
@@ -1696,6 +1668,13 @@
    }
   },
   {
+   "name": "SkillFilms_72614496182019",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://72614496182019"
+   }
+  },
+  {
    "name": "Theme_72663233350017",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1707,13 +1686,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://72667791958480"
-   }
-  },
-  {
-   "name": "SkillFilms_72785064878099",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://72785064878099"
    }
   },
   {
@@ -1738,17 +1710,17 @@
    }
   },
   {
+   "name": "SkillFilms_73885793465192",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://73885793465192"
+   }
+  },
+  {
    "name": "BattleMap_73933519485441",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://73933519485441"
-   }
-  },
-  {
-   "name": "SkillFilms_74533552686822",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://74533552686822"
    }
   },
   {
@@ -1766,13 +1738,6 @@
    }
   },
   {
-   "name": "SkillFilms_74945903843041",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://74945903843041"
-   }
-  },
-  {
    "name": "BlazeTex_75101489571892",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1784,6 +1749,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://75167180468708"
+   }
+  },
+  {
+   "name": "SkillFilms_75286783608643",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://75286783608643"
    }
   },
   {
@@ -1815,24 +1787,10 @@
    }
   },
   {
-   "name": "SkillFilms_75893360418517",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://75893360418517"
-   }
-  },
-  {
    "name": "SkillFilms_76235205865853",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://76235205865853"
-   }
-  },
-  {
-   "name": "SkillFilms_76519015680138",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://76519015680138"
    }
   },
   {
@@ -1885,13 +1843,6 @@
    }
   },
   {
-   "name": "SkillFilms_78040561593824",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://78040561593824"
-   }
-  },
-  {
    "name": "TempleLife_78097985342660",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1913,10 +1864,10 @@
    }
   },
   {
-   "name": "SkillFilms_78503127020409",
+   "name": "SkillFilms_78531077211987",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://78503127020409"
+    "ColorMap": "rbxassetid://78531077211987"
    }
   },
   {
@@ -1924,6 +1875,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://78594958440709"
+   }
+  },
+  {
+   "name": "SkillFilms_78717778055471",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://78717778055471"
    }
   },
   {
@@ -1952,13 +1910,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://79502331839822"
-   }
-  },
-  {
-   "name": "SkillFilms_79512900475054",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://79512900475054"
    }
   },
   {
@@ -1994,6 +1945,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://80252153128142"
+   }
+  },
+  {
+   "name": "SkillFilms_80451068691378",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://80451068691378"
    }
   },
   {
@@ -2102,6 +2060,13 @@
    }
   },
   {
+   "name": "SkillFilms_83056508649899",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83056508649899"
+   }
+  },
+  {
    "name": "SkillFilms_83079714009251",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2158,6 +2123,13 @@
    }
   },
   {
+   "name": "SkillFilms_84468513783966",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://84468513783966"
+   }
+  },
+  {
    "name": "init_84682020988228",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2204,6 +2176,20 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://85578086764346"
+   }
+  },
+  {
+   "name": "SkillFilms_85595278607723",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://85595278607723"
+   }
+  },
+  {
+   "name": "SkillFilms_85809803316856",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://85809803316856"
    }
   },
   {
@@ -2263,10 +2249,24 @@
    }
   },
   {
+   "name": "SkillFilms_87361068638739",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://87361068638739"
+   }
+  },
+  {
    "name": "Theme_87452850064717",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://87452850064717"
+   }
+  },
+  {
+   "name": "SkillFilms_87861206581190",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://87861206581190"
    }
   },
   {
@@ -2288,13 +2288,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://88372701041905"
-   }
-  },
-  {
-   "name": "SkillFilms_88522104565847",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://88522104565847"
    }
   },
   {
@@ -2438,17 +2431,17 @@
    }
   },
   {
-   "name": "SkillFilms_92411112549077",
+   "name": "SkillFilms_92227715957677",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://92411112549077"
+    "ColorMap": "rbxassetid://92227715957677"
    }
   },
   {
-   "name": "SkillFilms_92567622710598",
+   "name": "SkillFilms_92562598413670",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://92567622710598"
+    "ColorMap": "rbxassetid://92562598413670"
    }
   },
   {
@@ -2480,10 +2473,17 @@
    }
   },
   {
-   "name": "SkillFilms_93924639951809",
+   "name": "SkillFilms_93431163751340",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://93924639951809"
+    "ColorMap": "rbxassetid://93431163751340"
+   }
+  },
+  {
+   "name": "SkillFilms_93713495589410",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93713495589410"
    }
   },
   {
@@ -2501,6 +2501,13 @@
    }
   },
   {
+   "name": "SkillFilms_94337195602912",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://94337195602912"
+   }
+  },
+  {
    "name": "BlazeTex_94489844185813",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2512,13 +2519,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://94630594970391"
-   }
-  },
-  {
-   "name": "SkillFilms_94816747994058",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://94816747994058"
    }
   },
   {
@@ -2543,13 +2543,6 @@
    }
   },
   {
-   "name": "SkillFilms_95497531163332",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://95497531163332"
-   }
-  },
-  {
    "name": "SkillFilms_95505683557486",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2557,10 +2550,17 @@
    }
   },
   {
-   "name": "SkillFilms_95792219191914",
+   "name": "SkillFilms_95579811865512",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://95792219191914"
+    "ColorMap": "rbxassetid://95579811865512"
+   }
+  },
+  {
+   "name": "SkillFilms_95737594845644",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://95737594845644"
    }
   },
   {
@@ -2634,10 +2634,10 @@
    }
   },
   {
-   "name": "SkillFilms_97646841218538",
+   "name": "SkillFilms_97776023566219",
    "className": "SurfaceAppearance",
    "properties": {
-    "ColorMap": "rbxassetid://97646841218538"
+    "ColorMap": "rbxassetid://97776023566219"
    }
   },
   {

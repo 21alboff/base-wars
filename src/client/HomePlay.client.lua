@@ -225,7 +225,7 @@ end
 
 -- Осмотреть оружие: модели героев висят перед стойкой и медленно поворачиваются
 local STEEL = Color3.fromRGB(196, 204, 216)
-local CRYSTAL = Color3.fromRGB(80, 150, 255)
+local CRYSTAL = Color3.fromRGB(158, 48, 245) -- как у посоха в бою (Config.HeroClasses.mage.weapon.gem)
 local ARMS = {
 	{ name = "Длинный меч", text = "Оружие Повелителя мёртвых. Клинок меняет цвет с уровнем.", middle = 2, parts = { "Longsword_Guard", "Longsword_Grip", "Longsword_Edge", "Longsword_Core" } },
 	{ name = "Кинжал", text = "Оружие Лиходея: короткий, зато быстрый.", middle = 1, parts = { "Dagger_Guard", "Dagger_Grip", "Dagger_Edge", "Dagger_Core" } },
