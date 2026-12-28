@@ -58,10 +58,10 @@ def whisper(dur, seed):
 def runes(dur, seed, up=1.0):
     """Знаки встают на место: глухие каменные щелчки, либо шёпот"""
     if not STONE:
-        return whisper(dur, seed)
+        return 3.2 * whisper(dur, seed)
     r = np.random.default_rng(seed)
     count = int(np.clip(dur * 9, 2, 10))
-    return mix(*[(dur * 0.85 * i / count, r.uniform(0.4, 0.9), rec("k_impactMining_00%d" % r.integers(5), k=r.uniform(0.62, 0.85) * up, lo=120, hi=3800)) for i in range(count)])
+    return 2.0 * mix(*[(dur * 0.85 * i / count, r.uniform(0.4, 0.9), rec("k_impactMining_00%d" % r.integers(5), k=r.uniform(0.62, 0.85) * up, lo=120, hi=3800)) for i in range(count)])
 
 
 def turn(dur, k=1.0, seed=1):
@@ -80,7 +80,7 @@ def gong(dur, k=1.0):
 def knock(i, k=1.0):
     """Касание печати: каменная плита, во втором характере глухой барабан"""
     if STONE:
-        return mix((0, 1, rec("k_impactMining_00%d" % i, k=0.5 * k, hi=4500)), (0, 0.35, decay(rec("k_impactBell_heavy_00%d" % i, k=0.42 * k, hi=1800), 0.3)))
+        return 1.7 * mix((0, 1, rec("k_impactMining_00%d" % i, k=0.5 * k, hi=4500)), (0, 0.35, decay(rec("k_impactBell_heavy_00%d" % i, k=0.42 * k, hi=1800), 0.3)))
     return mix((0, 1, rec("k_impactSoft_heavy_00%d" % i, k=0.55 * k)), (0, 0.5, thump(110 * k, 48, 0.4, 0.05, 0.14)))
 
 
@@ -93,13 +93,17 @@ def deep(f, dur, tau, seed):
 
 def veil(dur, seed):
     """Хвост: тёмный воздух уходит вдаль, над ним низкий хор"""
-    return mix((0, 0.8, env(band(noise(dur, seed), 180, 1900) * 0.3, [(0, 0.4), (0.12, 1), (dur, 0)])),
-        (0, 0.4 if STONE else 0.9, env(choir([73.42, 110, 146.83], dur, [1, 0.98, 0.94], seed), [(0, 0), (0.2 * dur, 1), (dur, 0)])))
+    if STONE: # камень доскрипывает и осыпается
+        return mix((0, 1.6, env(band(rec(51105, 0.5, 0.5 + dur * 0.8, 0.8, lo=90, hi=2600, out=0.2), 90), [(0, 1), (dur, 0)])), (0, 0.5, runes(dur, seed)))
+    return 2.6 * mix((0, 0.4, env(band(noise(dur, seed), 180, 1900) * 0.3, [(0, 0.4), (0.12, 1), (dur, 0)])),
+        (0, 1.0, env(choir([73.42, 110, 146.83], dur, [1, 0.98, 0.94], seed), [(0, 0), (0.2 * dur, 1), (dur, 0)])))
 
 
 def blow(k=1.0):
     """Тело удара: взрыв, от которого оставлен низ и середина"""
-    return rec(210613, 0.82, 1.7, k, lo=50, hi=3200, out=0.5)
+    if STONE:
+        return rec(210613, 0.82, 1.7, k, lo=50, hi=3200, out=0.5)
+    return mix((0, 0.45, rec(210613, 0.82, 1.7, 0.8 * k, lo=50, hi=1600, out=0.6)), (0, 1.2, env(choir([110, 164.81, 220], 0.7, [1.25, 1, 0.9], 77), [(0, 0), (0.03, 1), (0.7, 0)])))
 
 
 @variants("MageCast", -20, 3)
@@ -325,7 +329,7 @@ def _():
         at = 0.02 + i * 0.35
         lay += [(at, 0.75, whoosh(0.36, [900, 1600, 3600 + 500 * i], 0.85, 0.6, 161 + i, 1.4)), (at + 0.31, 0.75, thump(115 + 14 * i, 55, 0.22, 0.03, 0.08)),
             (at + 0.3, 0.28, deep(D[i + 1], 0.5, 0.18, 165 + i))]
-    return room(mix(*lay), 1.6, 0.31)
+    return room(mix(*lay, (0, 0.45, runes(d, 169)), (0, 0.4, turn(d, 1.0, 170))), 1.6, 0.31)
 
 
 @sound("ArumagusBoom", BIG + 2) # 0,45 с всё стягивается, потом взрыв
