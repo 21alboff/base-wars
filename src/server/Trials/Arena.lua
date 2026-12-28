@@ -76,7 +76,8 @@ local function buildGate(root, at)
 	trim(root, "BalconyCloth", v3(9, 10, 0.3), at * CFrame.new(0, floor + 6, z + 3.8), rgb(92, 40, 110), M.Fabric)
 	-- тёмный ход, откуда выходят чудовища
 	local deep = Map.TUNNEL
-	part(root, "Tunnel", v3(w + 4, 2, deep), at * CFrame.new(0, -1, z + 5 + deep / 2), C.black, M.Sand)
+	local from, back = Map.SAND, z + 5 + deep -- пол хода начинается ровно там, где кончился песок: внахлёст они мерцали
+	part(root, "Tunnel", v3(w + 4, 2, back - from), at * CFrame.new(0, -1, (from + back) / 2), C.black, M.Sand)
 	for _, s in ipairs({ -1, 1 }) do
 		part(root, "Tunnel", v3(2, h, deep), at * CFrame.new(s * (w / 2 + 1), h / 2, z + 8 + deep / 2), C.black, M.Cobblestone)
 	end
@@ -112,7 +113,7 @@ function Arena.build(origin, parent, name)
 	end
 
 	-- песок: четыре плиты вокруг люка подъёмника, сам люк отдельно
-	local half, edge = 7, R + 8
+	local half, edge = 7, Map.SAND
 	local l = Map.LIFT
 	local function slab(x0, x1, z0, z1)
 		part(root, "Floor", v3(x1 - x0, 2, z1 - z0), at * CFrame.new((x0 + x1) / 2, -1, (z0 + z1) / 2), C.sand, M.Sand)
