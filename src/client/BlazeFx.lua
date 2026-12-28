@@ -264,11 +264,14 @@ function B.gash(a, b, pal, life, o)
 	end, 0.85, 1.8, 0.05)
 end
 
+-- Кольца красим плотно: при сильном свечении цвет складывается с освещённой землёй, и в игре любое кольцо выходило белым
+local RING_GLOW, RING_BRIGHT = 0.3, 1.3
+
 -- Ударная волна: светлое кольцо бежит по земле до радиуса r
 function B.wave(center, r, pal, o)
 	o = o or {}
 	local cf = Fx.plane(center, r) * CFrame.new(0, o.y or 0.3, 0)
-	Fx.quad({ tex = Tex.Fx_Ring, color = o.color or pal.main, life = o.life or 0.45, delay = o.delay, emission = 1, bright = o.bright or 2.4, main = o.main, step = function(k)
+	Fx.quad({ tex = Tex.Fx_Ring, color = o.color or pal.main, life = o.life or 0.45, delay = o.delay, emission = RING_GLOW, bright = o.bright or RING_BRIGHT, main = o.main, step = function(k)
 		local s = o.inward and 1 - Fx.out(k) * 0.9 or 0.12 + 0.88 * Fx.out(k)
 		return cf, r * 2.33 * s, (1 - k) ^ 1.2 * (o.alpha or 0.95)
 	end })
@@ -278,8 +281,8 @@ end
 function B.border(center, r, pal, life, o)
 	o = o or {}
 	local cf = Fx.plane(center, r) * CFrame.new(0, 0.2, 0)
-	Fx.quad({ tex = Tex.Fx_Ring, color = pal.main, life = life, delay = o.delay, emission = 1, bright = 1.8, main = true, alive = o.alive, step = function(k, t)
-		return (o.at and o.at() or cf) * CFrame.Angles(0, t * 0.5, 0), r * 2.33 * Fx.out(t / 0.3), math.min(1, (1 - k) * 8) * (0.42 + 0.1 * math.sin(t * 4))
+	Fx.quad({ tex = Tex.Fx_Ring, color = pal.main, life = life, delay = o.delay, emission = RING_GLOW, bright = RING_BRIGHT, main = true, alive = o.alive, step = function(k, t)
+		return (o.at and o.at() or cf) * CFrame.Angles(0, t * 0.5, 0), r * 2.33 * Fx.out(t / 0.3), math.min(1, (1 - k) * 8) * (0.62 + 0.12 * math.sin(t * 4))
 	end })
 end
 
@@ -419,8 +422,20 @@ function B.skull(at, look, h, life, pal, o)
 	end
 end
 
--- Картинки просим заранее: иначе первый удар в бою вышел бы без следа и дыма
+-- Картинки просим заранее: иначе первый удар в бою вышел бы без следа и дыма.
+-- Лучам этого мало: пока картинки нет в кадре, движок её выгружает, и луч рисуется сплошным белым. Их держит Fx.warm.
 function B.preload()
+	local beams = { Tex.Fx_Ring, Tex.Fx_SootCrack, Tex.Fx_SootGroove }
+	for _, set in ipairs({ "Mage", "Rogue", "Necro" }) do
+		for _, name in ipairs({ "Crack", "Groove", "Slash1", "Slash2", "Slash3", "Slash4" }) do
+			table.insert(beams, Tex["Fx" .. set .. "_" .. name])
+		end
+	end
+	for i = 1, 4 do -- старый серп: им бьют боссы и существа
+		table.insert(beams, Fx.TEX["slash" .. i])
+		table.insert(beams, Fx.TEX["edge" .. i])
+	end
+	Fx.warm(beams)
 	local list = {}
 	for _, id in pairs(Tex) do
 		local image = Instance.new("ImageLabel")

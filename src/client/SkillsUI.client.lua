@@ -179,6 +179,18 @@ end })
 local healthMax = nil -- предел здоровья сменился (уровень, вещь): доля другая, но это не удар и не лечение
 local healthOf = nil -- чьё здоровье на полоске: у нового героя она полная сразу, без спада и искр
 
+-- Стандартная полоска здоровья Roblox в углу лишняя: здоровье показывает наша
+task.spawn(function()
+	for _ = 1, 10 do
+		if pcall(function()
+			game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+		end) then
+			return
+		end
+		task.wait(1)
+	end
+end)
+
 local healthConn = {}
 local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
 local function refreshHealth()
@@ -374,8 +386,10 @@ local function layoutSlotIcon(ui, hasIcon, chosen)
 	ui.icon.ImageTransparency = chosen and 0 or 0.35
 end
 -- Пока картинка не загрузилась, название видно: иначе на телефоне пустая кнопка (отчёт dot 162)
-local function pictureReady(img, key)
-	return Theme.setPicture(img, key) and img.IsLoaded ~= false
+local function pictureReady(ui, key)
+	local has = Theme.setPicture(ui.icon, key)
+	ui.waiting = has and ui.icon.IsLoaded == false
+	return has and not ui.waiting
 end
 
 local function hasSlot(slot)
@@ -399,7 +413,7 @@ local function refreshSlots()
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if form and form[slot] then
-			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon("mage", "form", slot)), true)
+			layoutSlotIcon(ui, pictureReady(ui, skillIcon("mage", "form", slot)), true)
 			ui.name.Text = form[slot].name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			ui.rank.Text = ""
@@ -418,7 +432,7 @@ local function refreshSlots()
 			ui.rank.Text = ""
 			ui.stroke.Color, ui.stroke.Transparency = Color3.fromRGB(255, 220, 120), 0
 		else
-			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
+			layoutSlotIcon(ui, pictureReady(ui, skillIcon(className(), slot, v)), true)
 			ui.name.Text = sk.name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
@@ -1268,6 +1282,18 @@ UiFit.fit(pickFrame, { y = 0.45 })
 for _, ui in pairs(slotUi) do
 	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
 end
+-- О загрузке картинки Roblox сообщает не всегда (Studio, 6940589): пока на кнопке название вместо картинки, проверяем сами
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, ui in pairs(slotUi) do
+			if ui.waiting and ui.icon.IsLoaded then
+				refreshSlots()
+				break
+			end
+		end
+	end
+end)
 
 -- Способности: на сенсорном экране колесом вокруг «Удара» (UiFit.touchLayout), на компьютере в ряд на панели героя
 local WHEEL = { Q = "Q", W = "W", R = "HeroUlt" }

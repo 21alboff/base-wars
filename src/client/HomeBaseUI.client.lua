@@ -83,6 +83,7 @@ local COL2 = PHONE_W - 14 - COL -- левый край правой колонк
 local function fingers()
 	return UiFitWin.compact(gui) or UiFitWin.isTouch()
 end
+local CLOSE, CLOSE_AT = UDim2.fromOffset(38, 34), UDim2.new(1, -44, 0, 4) -- крестик окон на компьютере
 local function phoneWindow(w, close, wide)
 	local refit = UiFitWin.fit(w, { margin = 8 })
 	UiFitWin.onResize(gui, function()
@@ -99,8 +100,8 @@ local function phoneWindow(w, close, wide)
 		-- крестик под палец: на экране не меньше 44 на телефоне и планшете
 		local s = w:FindFirstChildOfClass("UIScale")
 		local side = phone and math.ceil(44 / math.max(s and s.Scale or 1, 0.1)) or nil
-		close.Size = side and UDim2.fromOffset(side, side) or UDim2.fromOffset(34, 28)
-		close.Position = side and UDim2.new(1, -side - 6, 0, 6) or UDim2.new(1, -44, 0, 8)
+		close.Size = side and UDim2.fromOffset(side, side) or CLOSE
+		close.Position = side and UDim2.new(1, -side - 6, 0, 6) or CLOSE_AT
 	end)
 end
 -- место элемента: как на компьютере (сейчас) и на телефоне
@@ -263,7 +264,7 @@ local editor = corner(make("Frame", {
 }, gui))
 OneWindow.add(editor, "Visible")
 label(editor, "Жители и замок", UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
-local editorClose = button(editor, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
+local editorClose = button(editor, "X", CLOSE, CLOSE_AT, Color3.fromRGB(110, 60, 60), function()
 	editor.Visible = false
 end)
 
@@ -271,7 +272,7 @@ local editorRaceNote = label(editor, "Выберите расу замка:", UD
 local raceButtons = {}
 for i, id in ipairs(Races.Order) do
 	local info = Races.List[id]
-	local b = button(editor, info.name, UDim2.fromOffset(104, 40), UDim2.fromOffset(14 + (i - 1) * 109, 64),
+	local b = button(editor, info.name, UDim2.fromOffset(104, 46), UDim2.fromOffset(14 + (i - 1) * 109, 63),
 		Color3.fromRGB(60, 64, 80), function()
 			if state and state.ownedRaces and not state.ownedRaces[id] then
 				showNote("Эту базу продаёт гоблин в лавке на площади")
@@ -285,13 +286,15 @@ for i, id in ipairs(Races.Order) do
 	raceButtons[id] = b
 end
 
--- Купленная база пишется названием, закрытая — с пометкой «в лавке»
-local function showOwned(buttons)
+-- Закрытая база бледнее, что с ней делать, говорит строка над кнопками: слова «в лавке» на самой кнопке не помещались
+local function showOwned(buttons, noteLabel, usual)
+	local any = false
 	for id, b in pairs(buttons) do
 		local closed = state and state.ownedRaces and not state.ownedRaces[id]
-		b.Text = Races.List[id].name .. (closed and "\nв лавке" or "")
+		any = any or closed
 		b.TextTransparency = closed and 0.35 or 0
 	end
+	noteLabel.Text = any and "Раса замка. Бледные продаёт гоблин" or usual
 end
 
 local countLabel = label(editor, "", UDim2.new(1, -28, 0, 36), UDim2.fromOffset(14, 112), 14)
@@ -386,7 +389,7 @@ refreshEditor = function()
 	end
 	countLabel.Text = string.format("Жителей во дворе: %d из %d. На слабом компьютере лучше не больше 6.",
 		total, Rules.MAX_RESIDENTS)
-	showOwned(raceButtons)
+	showOwned(raceButtons, editorRaceNote, "Выберите расу замка:")
 	for id, b in pairs(raceButtons) do
 		b.BackgroundColor3 = (id == race) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
 	end
@@ -469,7 +472,7 @@ local function window(title, height)
 	}, gui))
 	OneWindow.add(w, "Visible")
 	label(w, title, UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
-	local close = button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
+	local close = button(w, "X", CLOSE, CLOSE_AT, Color3.fromRGB(110, 60, 60), function()
 		w.Visible = false
 	end)
 	close.Name = "Close"
@@ -580,7 +583,7 @@ local function refreshPicker()
 		return
 	end
 	pickRace = pickRace or state.myRace
-	showOwned(pickButtons)
+	showOwned(pickButtons, pickNote, "Какой замок поставить:")
 	for rid, pb in pairs(pickButtons) do
 		pb.BackgroundColor3 = (rid == pickRace) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
 	end

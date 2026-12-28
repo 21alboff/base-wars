@@ -387,10 +387,14 @@ end
 -- Счётчик «+N в казну» (GameFX): на телефоне справа от плашки с числами (headerW — её ширина сейчас), иначе над
 -- панелью армии. Возвращает левый край, середину по высоте и ширину без отступа Roblox; места нет — nil.
 UiFit.armyH = 70 -- высота панели армии (DraftUI)
+-- Левый край панели армии: на планшете правее покоящегося джойстика Roblox (его круг занимает x 44–220)
+function UiFit.armyLeft()
+	return UiFit.isTouch() and 232 or 10
+end
 function UiFit.depositPlace(gui, headerW)
 	local a = areaOf(gui)
 	if not UiFit.compact(gui) then
-		return 14, a.Y - 10 - UiFit.armyH - 18, 150
+		return UiFit.armyLeft() + 4, a.Y - 10 - UiFit.armyH - 18, 150
 	end
 	local top = UiFit.phoneTop(gui)
 	local x = top.header.x + headerW + 6

@@ -314,6 +314,7 @@ end
 
 -- Земля под точкой (Ground.floor не видит ботов, бойцов, существ и сами алтари)
 local groundY = require(script.Parent:WaitForChild("Ground")).floor
+local ViewBlock = require(script.Parent:WaitForChild("Visuals"):WaitForChild("ViewBlock"))
 
 -- HD-модель вместо старой из деталей (алтарь расы, казна с монетами): старые детали остаются невидимыми,
 -- на них держатся столкновения, PrimaryPart, подписи и места, к которым привязаны другие скрипты.
@@ -421,6 +422,8 @@ local function buildAltar(side)
 			pillar.CFrame = CFrame.new(x - f * top[3], y + 2, z)
 		end
 	end
+	-- камера может оказаться и за алтарём (её поворот игрок выбирает сам): тогда он прозрачен, как постройки у лагерей
+	ViewBlock.mark(model, CFrame.new(x, y, z))
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
 	Heroes.buildGoblin(side)
@@ -1127,11 +1130,14 @@ function Heroes.teleport(player, cf, stillValid)
 	end
 end
 
--- slot — место героя на стороне (атрибут MatchSlot): в «2 на 2» напарник встаёт на 6 стадов в стороне
+-- Герой встаёт впереди и сбоку от алтаря: камера в 12 стадах за спиной, и прямо перед алтарём он закрывал героя.
+-- slot — место героя на стороне (атрибут MatchSlot): в «2 на 2» напарник встаёт по другую сторону
+-- и чуть дальше: там у алтаря стоит знамя игрока (Cosmetics.matchBanners)
 local function altarSpawn(side, slot)
 	local x, z = altarPosition(side)
 	local f = facingOf(side)
-	local px, pz = x + f * 5, z + ((slot == 2) and 6 or 0)
+	local second = slot == 2
+	local px, pz = x + f * (second and 14 or 10), z + (second and 7 or -7)
 	local p = Vector3.new(px, groundY(px, pz) + 3.5, pz)
 	return CFrame.lookAt(p, p + Vector3.new(f, 0, 0))
 end
@@ -2037,7 +2043,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if side and hum and root then
 			local st = stateOf(p)
 			bankGold(p, st, side, home, step)
-			if home and p:GetAttribute("Stash") then
+			if home and p:GetAttribute("Stash") and not workspace:GetAttribute("MatchOver") then
 				takeStash(p)
 			end
 		elseif p:GetAttribute("Depositing") then
