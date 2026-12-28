@@ -146,6 +146,12 @@ end
 -- Настройки режима графики: другой шаг — другие клетки, поэтому всё расставляется заново
 local function setup()
 	clear()
+	for _, k in ipairs(kinds) do -- в лёгкой графике пучков втрое меньше: старый запас не держим
+		for _, part in ipairs(k.free) do
+			part:Destroy()
+		end
+		k.free = {}
+	end
 	tiers = {}
 	cfg = LiteMode.get("Grass") or { Enabled = false }
 	if not cfg.Enabled then
@@ -199,11 +205,39 @@ local function castAt(x, z)
 	return hit.Position, hit.Normal
 end
 
+-- Замок строится и доезжает к игроку по частям, а к новому матчу меняется вместе с расой. Когда детали перестали
+-- меняться, землю под ним узнаём заново (recheck): иначе трава стояла бы внутри зданий и на мостовой
+local SETTLE = 1
+local settleIn = nil -- через сколько секунд перепроверять
+local function touched()
+	settleIn = SETTLE
+end
+local function watchCastle(child)
+	if string.match(child.Name, "^Castle%d$") then
+		touched()
+		child.DescendantAdded:Connect(touched)
+	end
+end
+local function watchCastles(world)
+	world.ChildAdded:Connect(watchCastle)
+	world.ChildRemoved:Connect(function(child)
+		if string.match(child.Name, "^Castle%d$") then
+			touched()
+		end
+	end)
+	for _, child in ipairs(world:GetChildren()) do
+		watchCastle(child)
+	end
+end
+
 -- Земля под пучком: CFrame, верх которого смотрит по склону, или false / nil, как у castAt; второе — сколько лучей ушло.
 -- Широкий дальний пучок проверяется и по краям: иначе он заходил бы на дорогу и висел над изгибом склона.
 local function groundAt(x, z, half)
 	local world, homes = workspace:FindFirstChild("World"), workspace:FindFirstChild("HomeBases")
 	if world ~= rayWorld or homes ~= rayHomes or not rayWorld then
+		if world and world ~= rayWorld then
+			watchCastles(world)
+		end
 		rayWorld, rayHomes = world, homes
 		local list = { workspace.Terrain }
 		table.insert(list, world)
@@ -472,6 +506,46 @@ local function ahead(center, dt)
 	return center + lead.Unit * math.min(lead.Magnitude, LEAD)
 end
 
+local doubts = {} -- { ярус, номер клетки, пучок }: пучки у замка, землю под которыми надо узнать заново
+local function recheck(dt)
+	if settleIn then
+		settleIn -= dt
+		if settleIn <= 0 then
+			settleIn = nil
+			doubts = {}
+			for _, tier in ipairs(home and {} or tiers) do
+				for id in pairs(tier.ground) do
+					local i = math.floor((id + 2048) / 4096) -- обратно к key
+					local x, z = (i + 0.5) * tier.step, (id - i * 4096 + 0.5) * tier.step
+					if Geo.inCastle(x, z, tier.step * 2) then
+						if tier.tufts[id] then
+							table.insert(doubts, { tier, id, tier.tufts[id] })
+						else
+							tier.ground[id] = nil
+						end
+					end
+				end
+				tier.cursor = 1
+			end
+		end
+	end
+	local rays = 0
+	while #doubts > 0 and rays < cfg.Rays do
+		local tier, id, t = table.unpack(table.remove(doubts))
+		if tier.tufts[id] == t then
+			local base, spent = groundAt(t.x, t.z, tier.far and tier.size * 1.7 or nil)
+			rays += spent
+			if base then
+				tier.ground[id], t.base, t.y = base, base, base.Y
+				live[t] = id
+			elseif base == false then
+				tier.ground[id] = false
+				release(id, t)
+			end
+		end
+	end
+end
+
 local function arrange(center, dt)
 	local rays, most = 0, cfg.Rays * math.clamp(dt * 60, 1, 3) -- при редких кадрах поле заполняется не дольше
 	placed = true
@@ -553,7 +627,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local center = heroAt()
 	if not center then
 		if placed then
-			clear()
+			forget() -- пока игрока нет, на поле могут построить замок другой расы
 		end
 		return
 	end
@@ -571,6 +645,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	renew(dt)
+	recheck(dt)
 	arrange(ahead(center, dt), dt)
 	walkerTimer -= dt
 	if walkerTimer <= 0 then
