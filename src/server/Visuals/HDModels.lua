@@ -418,7 +418,7 @@ end
 -- Цвет и материал стен залов главных башен на своей базе
 local HALL_WALLS = {
 	Midnight_Citadel = { Color3.fromRGB(172, 162, 190), Kit.Mat.Stone },
-	Temple_Citadel = { Color3.fromRGB(226, 202, 158), Kit.Mat.Plaster },
+	Temple_Citadel = { Color3.fromRGB(206, 160, 104), Kit.Mat.Planks }, -- штукатурка и кремовая выходила серой и гладкой
 }
 
 local Interior = {
