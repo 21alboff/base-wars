@@ -11,6 +11,7 @@
 --   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
 --   death — имя клипа гибели, если не Death
 --   feet — ступни, которые держит на песке BossFeet: { [кость] = с какой доли клипа walk стоит }
+--   show — весь выход по долям темы (BossPuppet); torch(доля, номер) → сила огня и цвет факела в показе; gone() — босса больше нет
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
@@ -18,6 +19,8 @@ local Grave = require(script.Parent:WaitForChild("GravediggerFx"))
 
 local City = require(script.Parent:WaitForChild("CityFx"))
 local Circus = require(script.Parent:WaitForChild("CircusFx"))
+
+local Paladin = require(script.Parent:WaitForChild("PaladinFx"))
 
 local rgb = Color3.fromRGB
 
@@ -114,6 +117,21 @@ return {
 		popAt = 1.6,
 		colors = { rgb(122, 140, 58), rgb(60, 96, 170), rgb(236, 226, 206) },
 		choose = Circus.choose, also = Circus.also,
+	},
+	paladin = { -- приём — один клип целиком, какой и с какой секунды, говорит PaladinFx.choose
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Verdict", sleep = "Pray",
+		pace = 7, runPace = 7, shout = 1.2, quick = 2,
+		moves = {},
+		steps = {
+			Walk = { { 0.03, 1.4, 2.5, 0.4 }, { 0.53, -1.4, 2.5, 0.4 } },
+			WalkHoly = { { 0.03, 1.4, 2.5, 0.3 }, { 0.53, -1.4, 2.5, 0.3 } },
+			WalkDark = { { 0.03, 1.4, 2.5, 0.6 }, { 0.53, -1.4, 2.5, 0.6 } },
+			Death = { { 0.19, 0, 1, 0.8 } },
+		},
+		popAt = 2.9, dieRate = 2.15,
+		colors = { rgb(226, 218, 204), rgb(150, 120, 96), rgb(158, 70, 255) },
+		show = Paladin.show, choose = Paladin.choose, also = Paladin.also, after = Paladin.after, leave = Paladin.leave,
+		gone = Paladin.gone, torch = Paladin.torch,
 	},
 	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",

@@ -30,6 +30,7 @@ local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
 local Gravedigger = require(script.Parent:WaitForChild("Gravedigger"))
 local Circus = require(script.Parent:WaitForChild("Circus"))
 local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")),
+	paladin = require(script.Parent:WaitForChild("Paladin")),
 	gravedigger = Gravedigger, bones = Gravedigger.Bones,
 	fakir = Circus.Fakir, juggler = Circus.Juggler, drummer = Circus.Drummer } -- боссы, которые думают сами: свой модуль на облик
 
@@ -287,6 +288,7 @@ local FRAMES = {
 	fakir = { legs = 3.6, torso = Vector3.new(2.8, 2.8, 2.4), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 4, -0.2), color = Color3.fromRGB(150, 44, 40) },
 	juggler = { legs = 1.8, torso = Vector3.new(2.8, 2.4, 2.4), head = Vector3.new(2, 1.8, 1.8), neck = Vector3.new(0, 2, -0.2), color = Color3.fromRGB(122, 140, 58) },
 	drummer = { legs = 2.6, torso = Vector3.new(2.2, 2.8, 2.2), head = Vector3.new(1.4, 1.5, 1.5), neck = Vector3.new(0, 1.9, -0.6), color = Color3.fromRGB(122, 140, 58) },
+	paladin = { legs = 5.4, torso = Vector3.new(4.4, 5.2, 3.2), head = Vector3.new(2, 2.4, 2.2), neck = Vector3.new(0, 6, -0.6), color = Color3.fromRGB(214, 206, 196) },
 	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
 }
 local function buildClipBoss(spec, position, asleep)

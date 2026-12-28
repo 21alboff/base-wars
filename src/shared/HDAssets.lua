@@ -778,4 +778,6 @@ return {
 	["Boss_Juggler"] = { id = 114141647957261 },
 	["Circus_Bomb"] = { id = 103976548153009 },
 	["Circus_Hoop"] = { id = 73192293734017 },
+	["Boss_Paladin"] = { id = 127381991587831 },
+	["Paladin_Light"] = { id = 81031640075748 },
 }

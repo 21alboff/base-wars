@@ -185,7 +185,9 @@ local function themePlace(entry)
 	if began and (not at or began - at < entry.fight - 0.6) then -- показ пропустили или его не было: бой вступает с его начала
 		t = entry.fight + workspace:GetServerTimeNow() - began
 	end
-	if t < 0 then
+	if t < 0 and entry.lead then -- у темы своё вступление
+		return math.max(0, entry.from + math.max(t, -entry.lead))
+	elseif t < 0 then
 		return math.max(entry.loop.Min, entry.loop.Max + t)
 	end
 	t += entry.from

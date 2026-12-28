@@ -100,6 +100,7 @@ src/client/BeastPose.lua          — движения волка, вожака 
 src/client/GiantPose.lua          — то же для голема и тролля: тяжелый шаг, топот, рев с ударом о землю
 src/client/ForestPose.lua         — движения голема лагерей: складывает клипы ForestClips.lua из Blender (tools/hdcloud/golem_motion.py), колени и стопы ставит на землю; босса Арены по-прежнему ведёт GiantPose. Проверка: creeps.py --poses Creep_ForestGolem
 src/client/BossClips.lua          — движения боссов клипами из Blender: слои (тело, лицо), перетекание поз; клипы — BossClipData, какой клип на какой приём — BossStyles.lua, в бою ведёт BossLife.client.lua, на выходе из ворот — BossPuppet.lua. Выгрузка: tools/hdcloud/boss_clips.py (проверка: python3 tests/bossclips.py)
+src/shared/PaladinRules.lua       — бой с паладином тьмы: выбор приёма, времена и зоны; поведение — src/server/Trials/Paladin.lua, свет — src/client/PaladinFx.lua
 src/shared/MinotaurRules.lua      — бой с минотавром: выбор приёма, зоны ударов, трещины-лабиринт; поведение — src/server/Trials/Minotaur.lua (проверяют tests/minotaur.luau и tests/minotaurfight.py)
 src/shared/RobotRules.lua         — бой с медным роботом: выбор приёма, зоны пилы, пара, волны и луж; поведение — src/server/Trials/Robot.lua, лицо, пар и волна у игрока — src/client/RobotFx.lua (проверяет tests/robotfight.py)
 src/shared/GravediggerRules.lua   — бой с могильщиком: выбор приёма, полоса лопаты, веер земли, яма, скелеты; поведение — src/server/Trials/Gravedigger.lua

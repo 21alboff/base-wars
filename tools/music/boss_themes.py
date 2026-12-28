@@ -7,7 +7,7 @@
 import os
 import sys
 
-from band import CLAP, CRASH, CRASH2, HH, KICK, OPEN, PED, RIDE, SHAKER, SIDE, SNARE, TAMB, TOMS, Song, key, sw
+from band import CLAP, CRASH, CRASH2, HH, KICK, OPEN, PED, RIDE, SHAKER, SIDE, SNARE, SR, TAMB, TOMS, Song, key, sw
 
 
 def accent(d, b, vel=122, low=True):
@@ -1172,7 +1172,100 @@ def city():
     return s
 
 
-THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot, "maze": maze, "city": city, "grave": grave}
+# --- Паладин тьмы: гимн света ломается в похоронный орган. 100 ударов ------------------------------------------------
+def fallen():
+    s = Song(100, 28, 64, hall=2.6, wet=1.5, seed=19)
+    org = s.part("organ", 19, level=0.95, room=0.6)
+    ped = s.part("pedal", 19, level=0.7, room=0.45)
+    ch = s.part("choir", 52, level=0.8, room=0.6)
+    st = s.part("strings", 48, level=0.55, pan=48, room=0.5)
+    hrn = s.part("horns", 60, level=0.7, pan=76, room=0.5)
+    br = s.part("brass", 57, level=0.7, pan=80, room=0.4)
+    bell = s.part("bells", 14, level=0.7, room=0.6)
+    harp = s.part("harp", 46, level=0.55, pan=84, room=0.5)
+    tim = s.part("timpani", 47, level=0.8, room=0.4)
+    d = s.part("drums", 0, drums=True, level=0.55, room=0.25)
+
+    # свет: шаги по две доли, гимн в ре мажоре
+    ch.line(0, "D4+F#4+A4:2 E4+A4+C#5:2 F#4+B4+D5:2 G4+B4+D5:1 A4+C#5+E5:1", 84)
+    st.line(0, "D3+A3+D4:2 A2+E3+C#4:2 B2+F#3+D4:2 G2+D3+B3:1 A2+E3+C#4:1", 74)
+    hrn.line(0, "F#4:1.5 A4:.5 E4:1 A4:1 D5:1.5 C#5:.5 B4:1 C#5:1", 86)
+    for b in range(0, 8, 2):
+        tim.note(b, "D2" if b % 4 == 0 else "A2", 1, 78)
+        for i, n in enumerate(("D5", "F#5", "A5", "D6")):
+            harp.note(b + i * 0.25, n, 1, 66)
+    # молот к небу: всё тянется вверх
+    ch.line(8, "F#4+A4+D5+F#5:4", 104)
+    st.line(8, "D3+A3+D4+F#4:3.95", 92)
+    hrn.line(8, "D5:1 F#5:2.95~", 100)
+    br.line(8, "D4+F#4+A4:3.95", 90)
+    bell.note(8, "D5", 3, 104, exact=True); bell.note(10, "A5", 2, 84)
+    d.roll(10, 2, CRASH, 0.25, 20, 70)
+    tim.line(10, "D2:.25 D2:.25 D2:.25 D2:.25 D2:.25 D2:.25 D2:.25 D2:.25", 88)
+    # 12: солнце гаснет, хор обрывается, остаётся низкий орган
+    accent(d, 12, 124); tim.note(12, "D2", 2, 126, exact=True)
+    org.hit(12, [38, 39, 45, 50, 51], 3.2, 112, exact=True); ped.note(12, "D1", 5, 120, exact=True)
+    for i, n in enumerate(("A6", "F6", "Eb6", "C#6", "A5", "F5", "Eb5", "C#5", "A4", "F4", "Eb4", "D4")):
+        harp.note(12.15 + i * 0.14, n, 0.8, 92 - i * 3)
+    ch.line(13.5, "D3+Eb3:2.4?", 70)
+    for b, v in ((14, 80), (14.4, 58), (15, 88), (15.4, 62), (16, 96), (16.4, 70)):
+        tim.note(b, "D2", 0.5, v)
+    # 17: поднял голову
+    org.hit(17, [38, 45, 50, 53, 57], 0.6, 116, exact=True); ped.note(17, "D1", 0.6, 118, exact=True); bell.note(17, "D4", 4, 112, exact=True)
+    # имя: тема органа, буква на треть доли; на 20–23 тяжёлые шаги
+    org.line(17.67, "D5:.33 E5:.33 F5:.67 E5:.33 D5:.33 A4:.34 Bb4:.67 A4:.33 G4:.33 F4:.34 E4:.33 F4:.33 A4:1.67~ C#5:1", 104)
+    ch.line(17.67, "D3+A3+D4+F4:2.33 Bb2+F3+Bb3+D4:1 G2+D3+G3+Bb3:1 A2+E3+A3+C#4:2", 92)
+    ped.line(17.67, "D2:2.33 Bb1:1 G1:1 A1:2", 104)
+    for b in range(20, 24):
+        tim.note(b, "D2" if b < 23 else "A2", 1, 118); d.note(b, KICK, 0.1, 112); d.note(b, TOMS[3], 0.1, 104)
+    # 24–26: замах, 26 — удар
+    st.line(24, "A3+C#4:.5 Bb3+D4:.5 C#4+E4:.5 D4+F4:.47", 100)
+    d.roll(24, 2, SNARE, 0.125, 24, 112); tim.line(24, "A2:.25 A2:.25 A2:.25 A2:.25 A2:.25 A2:.25 A2:.25 A2:.25", 96)
+    accent(d, 26); tim.note(26, "D2", 2, 127, exact=True); bell.note(26, "D4", 3, 118, exact=True)
+    org.hit(26, [38, 45, 50, 53, 57, 62], 1.5, 122, exact=True); ped.note(26, "D1", 1.8, 122, exact=True); ch.line(26, "D4+F4+A4+D5:1.6", 108)
+    d.beatbox(27.5, 1, 0.125, SNARE="ooxx")
+
+    # бой: органная токката, хор отвечает, медь ведёт вторую половину
+    def fight(o):
+        prog = ["Dm", "Bb", "Gm", "A"] * 2 + ["Bb", "C", "Dm", "Dm", "Gm", "Dm", "A", "A"]
+        low = {"Dm": "D2", "Bb": "Bb1", "Gm": "G1", "A": "A1", "C": "C2"}
+        run = {"Dm": "D5 A4 F4 A4 E5 A4 F5 A4", "Bb": "D5 Bb4 F4 Bb4 F5 Bb4 D5 Bb4", "Gm": "D5 Bb4 G4 Bb4 Eb5 Bb4 D5 Bb4",
+               "A": "C#5 A4 E4 A4 E5 A4 G5 A4", "C": "E5 C5 G4 C5 G5 C5 E5 C5"}
+        chant = {"Dm": "D4+F4+A4", "Bb": "D4+F4+Bb4", "Gm": "D4+G4+Bb4", "A": "C#4+E4+A4", "C": "E4+G4+C5"}
+        for i, c in enumerate(prog):
+            b, big = o + i * 4, i >= 8
+            org.line(b, " ".join(n + ":.25" for n in run[c].split() * 2), 88 if big else 98)
+            for x, l in ((0, 0.9), (1.5, 0.4), (2, 0.9), (3.5, 0.4)):
+                ped.note(b + x, low[c], l, 108)
+            ch.line(b, chant[c] + (":3.8" if big else ":.75 -:.75 " + chant[c] + ":.4 -:.1 " + chant[c] + ":1.6"), 92)
+            st.line(b, " ".join([chant[c] + ":.5."] * 8), 70)
+            tim.note(b, low[c], 1, 108); tim.note(b + 2.5, low[c], 0.5, 84)
+            d.beatbox(b, 1, 0.25, KICK="x.....x.x..o....", SNARE="....x.......x..o", HH="o-o-o-o-o-o-o-o-")
+            if i % 4 == 0:
+                d.note(b, CRASH, 0.1, 104); bell.note(b, "D4" if c == "Dm" else "Bb4", 3, 96)
+        tune = "D5:1.5 E5:.5 F5:1 D5:1 E5:1.5 F5:.5 G5:1 E5:1 F5:1.5 E5:.5 D5:1 A4:1 D5:3~ -:1 Bb4:1.5 A4:.5 G4:1 Bb4:1 A4:2 F4:2 E4:1 G4:1 A4:1 C#5:1 E5:3~ -:1"
+        br.line(o + 32, tune, 100); hrn.line(o + 32, tune, 88, -12)
+        hrn.line(o + 14, "A3:.5 C#4:.5 E4:1>", 100); hrn.line(o + 30, "A3:.5 C#4:.5 E4:1>", 104)
+        d.roll(o + 30, 2, SNARE, 0.25, 40, 104); d.roll(o + 62, 2, SNARE, 0.25, 40, 112)
+
+    s.fight(fight)
+    # рассвет: ворота ещё закрыты, хор уже звучит. 31/3 доли = 6,2 с, столько игра показывает до выхода (TrialBosses.START)
+    lead = 31 / 3
+    for p in s.parts.values():
+        p.ev = [(b + lead if b > 0 or m.type.startswith("note") else b, i, m) for b, i, m in p.ev]
+    s.loop += lead; s.beats += lead; s.samples = int(s.beats * s.beat * SR)
+    a = lead - 10
+    ch.line(a, "D4+A4:4 D4+G4+B4:2 E4+A4+C#5:3.9", 66)
+    st.line(a, "D3+A3:4 G3+B3:2 A2+E3+A3:3.9", 56)
+    hrn.line(a + 6, "A3:1 C#4:1 E4:1.9", 78)
+    bell.note(a, "D5", 3, 78); bell.note(a + 4, "B4", 3, 74)
+    for i in range(16):
+        harp.note(a + 6 + i * 0.25, ("A4", "C#5", "E5", "A5")[i % 4], 0.8, 50 + i * 2)
+    tim.line(a + 8, " ".join(["A2:.25"] * 8), 62); d.roll(a + 8, 2, CRASH, 0.25, 14, 62)
+    return s
+
+
+THEMES = {"fallen": fallen, "wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot, "maze": maze, "city": city, "grave": grave}
 
 if __name__ == "__main__":
     out = sys.argv[1]

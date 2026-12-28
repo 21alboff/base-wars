@@ -279,7 +279,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, ogre = { 2, -2.9, 0 }, gravedigger = { 3, -1.4, 0 }, city = { 7, -2.5, 0 }, fakir = { 3.7, -0.7, 0 }, juggler = { 1.4, -0.9, 0 }, drummer = { 2, -1.2, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, ogre = { 2, -2.9, 0 }, gravedigger = { 3, -1.4, 0 }, paladin = { 5.6, -1.4, 0 }, city = { 7, -2.5, 0 }, fakir = { 3.7, -0.7, 0 }, juggler = { 1.4, -0.9, 0 }, drummer = { 2, -1.2, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -521,17 +521,24 @@ local function torchesOf(model)
 	for _, p in ipairs(model:GetChildren()) do
 		if p.Name == "Torch" then
 			local light = p:FindFirstChildOfClass("PointLight")
-			table.insert(list, { part = p, color = p.Color, size = p.Size, cf = p.CFrame, light = light, shine = light and light.Brightness })
+			table.insert(list, { part = p, color = p.Color, size = p.Size, cf = p.CFrame, light = light, shine = light and light.Brightness, shade = light and light.Color })
 		end
 	end
 	return list
 end
-local function lightTorches(list, glow, dark) -- dark: вместе с огнём гаснет и его свет на песке
-	for _, t in ipairs(list) do
+local function lightTorches(list, all, dark, own) -- dark: вместе с огнём гаснет и его свет на песке; own(номер) → сила и цвет своего факела
+	for i, t in ipairs(list) do
+		local glow, tint = all, nil
+		if own then
+			glow, tint = own((i - 1) % 10)
+		end
+		if t.light then
+			t.light.Color = tint or t.shade
+		end
 		if t.light then
 			t.light.Brightness = t.shine * (dark and math.min(1, glow) or 1)
 		end
-		t.part.Color = Color3.fromRGB(60, 34, 22):Lerp(t.color, math.min(1, glow))
+		t.part.Color = Color3.fromRGB(60, 34, 22):Lerp(tint or t.color, math.min(1, glow))
 		local grow = math.max(0, glow - 1)
 		t.part.Size = t.size * (1 + grow)
 		t.part.CFrame = t.cf + Vector3.new(0, t.size.Y * grow / 2, 0)
@@ -882,7 +889,7 @@ local function filmCamera(s, t)
 		eye, look, fov, wide = CircusShow.camera(t - T.walk[1], s.calm)
 		eye, look = s.circus.stage * eye, s.circus.stage * look
 		fov = widen(fov, wide)
-	elseif boss and s.stage and s.act and s.act.entry and t < T.act[1] then
+	elseif boss and s.stage and s.act and s.act.entry and t < (s.act.film and T.length + 1 or T.act[1]) then -- film (паладин): до самого боя
 		-- 3а. могильщик: свои планы от ворот до сценки
 		local wide
 		local pup = puppets[s.model]
@@ -1192,7 +1199,8 @@ local function stepShow(s, dt)
 			end
 			posePuppet(pup, a, { roar = roar > 0 and not solo and roar or nil, lift = lift > 0 and lift or nil, step = side,
 				roarAge = solo and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW,
-				{ a = a, speed = speed, role = actAt and role, t = actAt, shout = t - shout, left = T.length - t, now = workspace:GetServerTimeNow() % 1000, dt = dt })
+				{ a = a, speed = speed, role = actAt and role, t = actAt, shout = t - shout, left = T.length - t, now = workspace:GetServerTimeNow() % 1000, dt = dt,
+					beat = T.beat and (t - T.walk[1]) / T.beat, unit = T.beat })
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1209,7 +1217,7 @@ local function stepShow(s, dt)
 		end
 		local at = t - T.act[1]
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
-		Sign.step(s.sign, s.signed and at or -1, s.calm)
+		Sign.step(s.sign, s.signed and at or -99, s.calm)
 	end
 	if t >= T.walk[1] and not s.once.rocks then
 		s.once.rocks = true
@@ -1247,7 +1255,7 @@ local function stepShow(s, dt)
 	local pup = puppets[s.model]
 	local act = pup and pup.rig and not solo and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
 		return pup.rig.ground
-	end, hit = giant and (pup.home * CFrame.new(0, 0, -5)).Position or nil, mouth = function()
+	end, hit = giant and pup.home * (s.act and s.act.hit and Vector3.new(table.unpack(s.act.hit)) or Vector3.new(0, 0, -5)) or nil, mouth = function()
 		return mouthOf(pup.rig)
 	end }
 	once(s, "gather", t, shout - 0.42, function()
@@ -1290,7 +1298,10 @@ local function stepShow(s, dt)
 		if s.circus then -- до выдоха факира темно, потом арена при обычном свете
 			glow = CircusShow.dark(t - T.walk[1]) and 0.12 or math.max(1, glow)
 		end
-		lightTorches(s.torches, glow, s.night or s.circus ~= nil)
+		local style = s.film and T.beat and s.model and Styles[s.model:GetAttribute("Look")]
+		lightTorches(s.torches, glow, s.night or s.circus ~= nil, style and style.torch and function(i)
+			return style.torch((t - T.walk[1]) / T.beat, i)
+		end)
 	end
 
 	if s.film then

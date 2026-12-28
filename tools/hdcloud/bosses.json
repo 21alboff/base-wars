@@ -5,6 +5,8 @@
   {"name": "Boss_Robot"},
   {"name": "Boss_Gravedigger"},
   {"name": "Boss_City"},
+  {"name": "Boss_Paladin"},
+  {"name": "Paladin_Light"},
   {"name": "City_Windows"},
   {"name": "City_Drone"},
   {"name": "City_Rocket"},

@@ -24,9 +24,12 @@ src += ["__M.RobotRules = function()\n%s\nend" % read("src/shared/RobotRules.lua
 grave = read("src/client/GravediggerFx.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")
 src += ["__M.GravediggerRules = function()\n%s\nend" % read("src/shared/GravediggerRules.lua"),
         "__M.GravediggerFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', grave))]
+paladin = read("src/client/PaladinFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
 city = read("src/client/CityFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
 src += ["__M.CityRules = function()\n%s\nend" % read("src/shared/CityRules.lua"),
         "__M.CityFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', city)),
+        "__M.PaladinRules = function()\n%s\nend" % read("src/shared/PaladinRules.lua"),
+        "__M.PaladinFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', paladin)),
         "local DUSK = 0", "__M.LightDirector = function() return { dusk = function(k) DUSK = k end } end"]
 circus = read("src/client/CircusFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
 src += ["__M.CircusRules = function()\n%s\nend" % read("src/shared/CircusRules.lua"), "__M.ArenaMap = function()\n%s\nend" % read("src/shared/ArenaMap.lua"),

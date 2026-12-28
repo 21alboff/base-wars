@@ -34,6 +34,8 @@ for name, shape in pairs(require(Shared:WaitForChild("BirdShapes"))) do
 	Shapes[name] = shape
 end
 
+Shapes.Paladin_Light = { size = { 2, 2, 0.5 }, center = { 0, 0, 0.25 } } -- карточка с золотой раскраской паладина: её берёт PaladinFx
+
 local out = Instance.new("Folder")
 out.Name = "WeaponModels"
 out.Parent = ReplicatedStorage
