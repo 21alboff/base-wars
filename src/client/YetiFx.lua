@@ -280,7 +280,12 @@ local function stage(st, kit, at, places)
 	if t <= 0 then
 		if not st.asked then -- звук выхода должен начаться вовремя
 			st.asked = true
-			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { Bank.assetId(Bank.Sfx.YetiShow) })
+			local list = {} -- объектами Sound, а не строками: строку PreloadAsync просит как картинку и пишет «Asset type does not match» (Studio, 28.12.2026)
+			for i, name in ipairs({ "YetiShow", "YetiBite", "YetiBreak" }) do
+				list[i] = Instance.new("Sound")
+				list[i].SoundId = Bank.assetId(Bank.Sfx[name])
+			end
+			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, list)
 		end
 		return
 	end
