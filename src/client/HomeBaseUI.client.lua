@@ -419,6 +419,9 @@ end
 local FRIEND_RETRY = 30 -- через сколько секунд переспрашивать, если ответ был «нет» или Roblox не ответил
 local friendCache = {} -- userId -> true / false (друзья в Roblox)
 local friendAsked = {} -- userId -> когда спрашивали: подружиться могут и посреди игры
+Players.PlayerRemoving:Connect(function(other) -- вышедших не помним: списки не растут на долгом сервере
+	friendCache[other.UserId], friendAsked[other.UserId] = nil, nil
+end)
 local onFriendKnown = nil -- перерисовать открытый список, когда ответ пришёл
 local function friendOf(userId)
 	if not friendCache[userId] and os.clock() - (friendAsked[userId] or -math.huge) >= FRIEND_RETRY then
