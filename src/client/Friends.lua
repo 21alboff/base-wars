@@ -65,6 +65,9 @@ local W, ROW = 380, 48
 -- Дружба в Roblox: спрашиваем один раз на игрока (запрос ждёт ответа сервиса, поэтому в фоне). Сам Roblox
 -- ответ тоже запоминает, поэтому о новой дружбе узнаём из его событий, а не повторным вопросом (отчёт dot 214)
 local friendCache = {}
+Players.PlayerRemoving:Connect(function(other) -- вышедших не помним: список не растёт на долгом сервере
+	friendCache[other.UserId] = nil
+end)
 local ASK_AGAIN = 10 -- сервис не ответил: через столько секунд можно спросить снова
 local function watchFriends(onChange)
 	for name, friends in pairs({ PlayerFriendedEvent = true, PlayerUnfriendedEvent = false }) do

@@ -10,10 +10,12 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
+local HomeQuest = require(Shared:WaitForChild("HomeQuest"))
 local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local Client = script.Parent
@@ -426,6 +428,18 @@ local function open()
 			table.insert(hiddenGuis, g)
 		end
 	end
+	-- список игроков и чат Roblox лежат поверх любых окон: на ПК список закрывал крестик
+	for _, name in ipairs({ "PlayerList", "Chat" }) do
+		pcall(function()
+			local core = Enum.CoreGuiType[name]
+			if StarterGui:GetCoreGuiEnabled(core) then
+				StarterGui:SetCoreGuiEnabled(core, false)
+				table.insert(cleanup, function()
+					pcall(StarterGui.SetCoreGuiEnabled, StarterGui, core, true)
+				end)
+			end
+		end)
+	end
 	local anchored, kind, fov, cf = root.Anchored, camera.CameraType, camera.FieldOfView, camera.CFrame
 	root.Anchored = true
 	ProximityPromptService.Enabled = false
@@ -592,6 +606,65 @@ UserInputService.InputBegan:Connect(function(input, taken)
 end)
 
 gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------
+-- Указатель над столом: виден хозяину сквозь стены от самой пристани, иначе редактор не найти (отзыв ilias, 28.12.2026)
+------------------------------------------------------------------
+local mark = make("BillboardGui", { Name = "ArchitectMark", ResetOnSpawn = false, Size = UDim2.fromOffset(176, 72), StudsOffset = Vector3.new(0, 3.4, 0),
+	AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 600, Enabled = false }, player.PlayerGui)
+Theme.picture(mark, "Icon", "castle", 34, nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0) })
+for i, line in ipairs({ "Облики домов", "Стол архитектора" }) do
+	local l = text(mark, "Line" .. i, i == 1 and 17 or 13, i == 1 and Glass.GOLD or Glass.TEXT)
+	l.Position, l.Size = UDim2.fromOffset(0, i == 1 and 34 or 54), UDim2.new(1, 0, 0, i == 1 and 20 or 16)
+	l.Text, l.TextXAlignment, l.TextStrokeTransparency = line, Enum.TextXAlignment.Center, 0.2
+end
+local MARK_NEAR = 9 -- ближе у стола уже видна его кнопка
+-- вторым приходит кнопка стола управляющего: он стоит рядом в том же зале
+local function deskHandle()
+	local origin, bases = player:GetAttribute("HomeOrigin"), workspace:FindFirstChild("HomeBases")
+	local base = origin and bases and bases:FindFirstChild("HomeBase_" .. player.UserId)
+	local at = base and base:GetAttribute("Origin")
+	if not at or (at.Position - origin.Position).Magnitude >= 1 then
+		return nil -- в гостях: чужие дома не меняют
+	end
+	local desk, steward = base:FindFirstChild("ArchitectDesk", true), base:FindFirstChild("QuestDesk")
+	return desk and desk:FindFirstChild("Handle"), steward and steward:FindFirstChild("DeskHandle")
+end
+local handle, stewardHandle = nil, nil
+-- Столы в зале близко, и Roblox показывал кнопку дальнего. Работает кнопка только того, к которому герой ближе
+local function pickPrompt(at)
+	local mine = handle and handle:FindFirstChild("ArchitectPrompt")
+	local other = stewardHandle and stewardHandle:FindFirstChild("WorkPrompt")
+	if mine and other then
+		local near = (handle.Position - at).Magnitude < (stewardHandle.Position - at).Magnitude
+		mine.Enabled, other.Enabled = near, not near
+	end
+end
+local function updateMark()
+	local data, root = ProfileClient.profile, player.Character and player.Character.PrimaryPart
+	local home = data and root and player:GetAttribute("InHomeBase") and player:GetAttribute("HomeRace")
+	if home and (not handle or not handle:IsDescendantOf(workspace) or mark:GetAttribute("Race") ~= home) then
+		handle, stewardHandle = deskHandle()
+		mark:SetAttribute("Race", home)
+	end
+	if home then
+		pickPrompt(root.Position)
+	end
+	local step = home and HomeQuest.step(data, home)
+	-- пока идёт квест базы, к цели ведёт его пунктир, второй указатель только мешает
+	if on or not home or step and step ~= "talk" then
+		mark.Enabled = false
+		return
+	end
+	mark.Adornee = handle
+	mark.Enabled = handle ~= nil and (handle.Position - root.Position).Magnitude > MARK_NEAR
+end
+task.spawn(function()
+	while true do
+		updateMark()
+		task.wait(0.2)
+	end
+end)
 UiFit.onResize(gui, function()
 	layout()
 	if on then

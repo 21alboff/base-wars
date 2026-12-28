@@ -72,7 +72,7 @@ local function deal(player, exchange, id, key, requestId, price)
 				return false, Economy.EXCHANGE_LOCKED .. "."
 			end
 			local got = Economy.exchange(data, os.time(), nil, price)
-			return got > 0, got > 0 and string.format("%d печатей за монеты", got) or "Менять пока нечего."
+			return got > 0, got > 0 and string.format("Печати за монеты: +%d", got) or "Менять пока нечего."
 		end
 		return Economy.buy(data, id, key, player:GetAttribute("Race") or data.lastRace, os.time(), price)
 	end)

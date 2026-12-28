@@ -9524,7 +9524,7 @@ if SCENARIO == "ui" then
 				bases:Destroy()
 			end
 			-- в замке: склад полон и на здание хватает: сначала собрать доход, после сбора строить
-			for _, c in ipairs({ { 100000, "Склад полон: соберите 100000 монет" }, { 0, "монет хватает, постройте" } }) do
+			for _, c in ipairs({ { 100000, "Склад полон, соберите монеты: 100000" }, { 0, "монет хватает, постройте" } }) do
 				quest("done", 2, nil, 5000)
 				fakeProfile.base.castles.Kingdom.bank, fakeProfile.base.castles.Kingdom.since = c[1], math.huge
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
