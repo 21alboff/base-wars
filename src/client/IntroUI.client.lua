@@ -52,6 +52,7 @@ local back = make("ScreenGui", { Name = "IntroBack", ResetOnSpawn = false, Displ
 back.ScreenInsets = Enum.ScreenInsets.None -- после IgnoreGuiInset: тот меняет и это свойство, а порядок в make случайный
 local front = make("ScreenGui", { Name = "IntroUI", ResetOnSpawn = false, DisplayOrder = 61, Enabled = false,
 	IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets }, playerGui)
+require(script.Parent:WaitForChild("CoreCorner")).follow(front) -- список игроков Roblox не лежит поверх
 
 local cover = make("TextButton", { -- кнопка, а не рамка: касания не проходят к игре под слайдом
 	Name = "Cover", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 18, 30), BorderSizePixel = 0,

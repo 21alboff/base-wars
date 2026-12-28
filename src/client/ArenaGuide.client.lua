@@ -53,6 +53,7 @@ local goalText = make("TextLabel", { Name = "Text", BackgroundTransparency = 1, 
 local INTRO_W, INTRO_H = 430, 218
 local card = make("Frame", { Name = "Intro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
 	Size = UDim2.new(0, INTRO_W, 0, INTRO_H), Visible = false }, gui)
+require(script.Parent:WaitForChild("CoreCorner")).follow(card) -- список игроков Roblox не лежит поверх
 Glass.panel(card, 18, 0) -- глухая: под ней панель оружия
 make("TextLabel", { Name = "Title", BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 10), Size = UDim2.new(1, -28, 0, 24),
 	Font = Enum.Font.GothamBlack, TextSize = 19, TextColor3 = Glass.TEXT, Text = "Арена гладиаторов" }, card)

@@ -36,6 +36,7 @@ local MINT = Color3.fromRGB(124, 245, 196) -- выбранное и заполн
 local MUTED = Color3.fromRGB(190, 196, 210)
 
 local gui = make("ScreenGui", { Name = "MatchReward", ResetOnSpawn = false, DisplayOrder = 6, Enabled = false }, player:WaitForChild("PlayerGui"))
+require(script.Parent:WaitForChild("CoreCorner")).follow(gui) -- список игроков Roblox не лежит поверх
 local card = make("Frame", {
 	Name = "Card",
 	Size = UDim2.fromOffset(W, 200),
