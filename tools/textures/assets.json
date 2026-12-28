@@ -299,6 +299,86 @@
   "id": 133076376895890,
   "sha": "cc9c882390d3a87c"
  },
+ "LookFloorKingdom": {
+  "id": 138531148483319,
+  "sha": "a3644b697ca38b76"
+ },
+ "LookRugKingdom_Barracks": {
+  "id": 80001238824354,
+  "sha": "372bde49c51b95d2"
+ },
+ "LookRugKingdom_Chapel": {
+  "id": 86015889066393,
+  "sha": "e8ac96bf546ab744"
+ },
+ "LookRugKingdom_Tavern": {
+  "id": 112588210109469,
+  "sha": "48a0bf03b887c631"
+ },
+ "LookRugMidnight_Barracks": {
+  "id": 119788924029742,
+  "sha": "02ef65da53413793"
+ },
+ "LookRugMidnight_Citadel": {
+  "id": 102966074878915,
+  "sha": "ca1fc2ab4746e16d"
+ },
+ "LookRugMidnight_Lab": {
+  "id": 105433102354795,
+  "sha": "27aa86bef97c55cf"
+ },
+ "LookRugPirates_Barracks": {
+  "id": 127293680895337,
+  "sha": "c461397c5f7e39ed"
+ },
+ "LookRugPirates_Citadel": {
+  "id": 114366718827477,
+  "sha": "9426e4a8f05b48c1"
+ },
+ "LookRugPirates_Tavern": {
+  "id": 128068200754153,
+  "sha": "e1f1520d87099c92"
+ },
+ "LookRugPirates_Treasury": {
+  "id": 107134606217085,
+  "sha": "577b98f07dcfcfa5"
+ },
+ "LookRugTemple_Barracks": {
+  "id": 127922832001502,
+  "sha": "4e58abea23dfdffb"
+ },
+ "LookRugTemple_Citadel": {
+  "id": 72314146255448,
+  "sha": "1006649d11ae2bfb"
+ },
+ "LookRugTemple_TeaHouse": {
+  "id": 108518855653590,
+  "sha": "bcea018f93d0d58b"
+ },
+ "LookTileKingdom": {
+  "id": 95898885131661,
+  "sha": "b1934fc98614feda"
+ },
+ "LookWindowHunter": {
+  "id": 78144868096933,
+  "sha": "336935ef56be1f92"
+ },
+ "LookWindowKingdom": {
+  "id": 99590770516947,
+  "sha": "348c69ee701cf35a"
+ },
+ "LookWindowMidnight": {
+  "id": 79581132377778,
+  "sha": "83a1cc0f00461dda"
+ },
+ "LookWindowPirates": {
+  "id": 87479617238091,
+  "sha": "9edc6123d301299d"
+ },
+ "LookWindowTemple": {
+  "id": 101017095226789,
+  "sha": "7f37c39923d86eef"
+ },
  "LotusFrost_color": {
   "id": 102173913778457,
   "sha": "291d981a6ab4fdc8"

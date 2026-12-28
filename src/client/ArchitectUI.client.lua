@@ -5,7 +5,6 @@
 -- Герой стоит у стола, остальные окна спрятаны. Что куплено и что стоит, решает сервер (HomeBase.Architect, LobbyShopServer).
 
 local CollectionService = game:GetService("CollectionService")
-local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -20,6 +19,7 @@ local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local Client = script.Parent
 local Glass = require(Client:WaitForChild("Glass"))
+local ItemStage = require(Client:WaitForChild("ItemStage"))
 local LookDraw = require(Client:WaitForChild("LookDraw"))
 local ProfileClient = require(Client:WaitForChild("ProfileClient"))
 local SealPrice = require(Client:WaitForChild("SealPrice"))
@@ -32,6 +32,7 @@ local ShopEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChil
 local player = Players.LocalPlayer
 local FOV = 45 -- у фасада; у комнаты шире
 local ROOM_FOV = 68
+local CITADEL_FOV = 60
 local FLY = 0.55 -- секунд камера летит к следующему зданию
 
 ------------------------------------------------------------------
@@ -83,16 +84,10 @@ Glass.panel(panel, 16, 0.12)
 
 local function card(name)
 	local c = button(panel, name, "plain")
-	local chips = make("Frame", { Name = "Chips", BackgroundTransparency = 1 }, c)
-	return { frame = c, chips = chips, name = text(c, "Label", 16), state = text(c, "State", 13, Glass.MUTED, Enum.Font.GothamMedium) }
+	local shelf = make("Frame", { Name = "Shelf", BackgroundTransparency = 1 }, c) -- здесь стоит 3D-модель варианта
+	return { frame = c, shelf = shelf, name = text(c, "Label", 16), state = text(c, "State", 13, Glass.MUTED, Enum.Font.GothamMedium) }
 end
 local plain, extra = card("Plain"), card("Extra")
-local PLAIN_CHIPS = { -- цвета обычных домов и комнат: крыша, стены, украшения
-	Kingdom = { facade = { { 168, 84, 66 }, { 206, 196, 176 }, { 84, 54, 40 } }, interior = { { 190, 170, 136 }, { 110, 70, 44 }, { 150, 146, 136 } } },
-	Midnight = { facade = { { 98, 62, 150 }, { 92, 104, 138 }, { 150, 230, 130 } }, interior = { { 98, 100, 124 }, { 84, 54, 110 }, { 140, 255, 120 } } },
-	Temple = { facade = { { 46, 128, 108 }, { 226, 210, 176 }, { 178, 52, 44 } }, interior = { { 206, 190, 140 }, { 60, 140, 110 }, { 196, 158, 70 } } },
-	Pirates = { facade = { { 176, 76, 54 }, { 146, 100, 62 }, { 60, 140, 160 } }, interior = { { 140, 96, 60 }, { 40, 116, 120 }, { 204, 158, 76 } } },
-}
 for _, c in ipairs({ plain, extra }) do -- длинное название мельчает, а не обрезается
 	c.name.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }, c.name)
@@ -165,8 +160,8 @@ local function layout()
 	local y = p
 	for _, c in ipairs({ plain, extra }) do
 		c.frame.Position, c.frame.Size = UDim2.fromOffset(p, y), UDim2.new(1, -2 * p, 0, ch)
-		local side = math.min(ch - 14, compact and 52 or 96)
-		c.chips.Position, c.chips.Size = UDim2.fromOffset(8, (ch - side) / 2), UDim2.fromOffset(side, side)
+		local side = math.min(ch - 8, compact and 60 or 138)
+		c.shelf.Position, c.shelf.Size = UDim2.fromOffset(6, (ch - side) / 2), UDim2.fromOffset(side, side)
 		c.name.Position, c.name.Size = UDim2.fromOffset(side + 18, ch / 2 - 20), UDim2.new(1, -side - 24, 0, 20)
 		c.state.Position, c.state.Size = UDim2.fromOffset(side + 18, ch / 2 + 1), UDim2.new(1, -side - 24, 0, 18)
 		y += ch + 6
@@ -180,16 +175,19 @@ local function layout()
 	panelShare = (w + m) / math.max(area.X, 1)
 end
 
-local function chipsOf(c, colors)
-	for _, o in ipairs(c.chips:GetChildren()) do
-		o:Destroy()
+-- 3D-модель варианта в карточке: дом целиком или главный предмет комнаты. Меняется вместе со зданием и экраном
+local function stageOf(c, model, look)
+	local key = part .. "_" .. tostring(model:GetAttribute("Look")) .. (look and "" or "_plain")
+	if c.stageKey == key then
+		return
+	elseif c.stage then
+		c.stage.destroy()
 	end
-	for i, rgb in ipairs(colors) do -- три полосы: крыша, стены, украшения
-		local f = make("Frame", { BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(rgb[1], rgb[2], rgb[3]),
-			Position = UDim2.fromScale(0, (i - 1) / 3), Size = UDim2.new(1, 0, 1 / 3, -3) }, c.chips)
-		f:SetAttribute("NoTheme", true)
-		make("UICorner", { CornerRadius = UDim.new(0, 5) }, f)
-	end
+	local shown = part
+	c.stageKey = key
+	c.stage = ItemStage.new(c.shelf, key, "castle", { Size = UDim2.fromScale(1, 1) }, function()
+		return LookDraw.sample(model, shown, look)
+	end)
 end
 
 local function refresh()
@@ -208,20 +206,20 @@ local function refresh()
 	sealCount.set(tostring(data and data.currencies.seals or 0))
 	left.Visible, right.Visible = part == "facade" and #houses > 1, part == "facade" and #houses > 1
 
-	chipsOf(plain, (PLAIN_CHIPS[race] or PLAIN_CHIPS.Kingdom)[part])
+	stageOf(plain, h.model, nil)
 	plain.name.Text = "Обычный"
 	plain.state.Text = not now and "Стоит сейчас" or (pick and "Можно вернуть" or "Примерка")
 	Glass.button(plain.frame, pick and "plain" or "on")
 	extra.frame.Visible = more ~= nil
 	if more then
-		chipsOf(extra, more.chips)
+		stageOf(extra, h.model, h.model:GetAttribute("Look"))
 		extra.name.Text = more.name
-		extra.state.Text = now and "Стоит сейчас" or (pick and "Примерка" or (owned and "Куплен" or "Нажмите, чтобы примерить"))
+		extra.state.Text = now and "Стоит сейчас" or (pick and "Примерка" or (owned and "Куплен" or "Нажмите для примерки"))
 		Glass.button(extra.frame, pick and "on" or "plain")
 	end
 
 	local canBuy = more ~= nil and pick and not owned and s ~= nil
-	local robux = canBuy and (Products[id] or 0) ~= 0
+	local robux = canBuy
 	put.Visible = more ~= nil and not canBuy and pick ~= now
 	put.Text = "Поставить"
 	buySeals.Visible, buyRobux.Visible = canBuy, robux
@@ -291,37 +289,82 @@ local function hideHero()
 	end
 end
 
--- Двор тесный: соседние дома, стены и деревья между камерой и зданием прячем, пока камера стоит здесь
-local function clearView(model, eye, frame, size)
-	unhide()
+-- Точки на переднем боку здания: до каждой из них камера должна видеть
+local function facePoints(frame, size)
 	local ends = {}
 	for _, x in ipairs({ -0.42, 0, 0.42 }) do
 		for _, y in ipairs({ 0.12, 0.5, 0.9 }) do
 			table.insert(ends, (frame * CFrame.new(x * size.X, y * size.Y, size.Z / 2 + 0.5)).Position)
 		end
 	end
+	return ends
+end
+
+local function baseOf(model)
 	local base = model
 	while base.Parent and base.Parent.Name ~= "HomeBases" and base.Parent ~= workspace do
 		base = base.Parent
 	end
-	local whole = {} -- дом, у которого загородила хоть одна деталь, прячем целиком
+	return base
+end
+
+-- Что прячется целиком вместе с деталью: другой дом двора или мелкая вещь вроде жаровни. nil — стена замка, скала
+local function groupOf(p, base)
+	local m, small = p:FindFirstAncestorWhichIsA("Model"), nil
+	while m and m ~= base do
+		if m:GetAttribute("Look") then
+			return m
+		elseif not small and m:GetExtentsSize().Magnitude < 24 then
+			small = m
+		end
+		m = m:FindFirstAncestorWhichIsA("Model")
+	end
+	return small
+end
+
+-- Крупные стены вокруг здания: сквозь них камера не смотрит, иначе в кадре вырезанный кусок (отзыв ilias, 28.12.2026)
+local walls = {} -- дом -> список, пока редактор открыт
+local function wallsOf(model)
+	if not walls[model] then
+		local base, at, list = baseOf(model), model:GetAttribute("LookFrame").Position, {}
+		for _, p in ipairs(base:GetDescendants()) do
+			if p:IsA("BasePart") and p.Transparency < 1 and p.Size.Magnitude > 6 and (p.Position - at).Magnitude < 150
+				and not p:IsDescendantOf(model) and not groupOf(p, base) then
+				table.insert(list, p)
+			end
+		end
+		walls[model] = list
+	end
+	return walls[model]
+end
+
+local function clear(model, eye, ends)
+	for _, p in ipairs(wallsOf(model)) do
+		for _, to in ipairs(ends) do
+			if crosses(p, eye, to) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Двор тесный: соседние дома, жаровни и деревья между камерой и зданием прячем, пока камера стоит здесь
+local function clearView(model, eye, frame, size)
+	unhide()
+	local ends, base = facePoints(frame, size), baseOf(model)
+	local whole = {}
 	for _, p in ipairs(base:GetDescendants()) do
 		if p:IsA("BasePart") and p.Transparency < 1 and not p:IsDescendantOf(model) then
-			local owner = p:FindFirstAncestorWhichIsA("Model")
-			while owner and owner ~= base and not owner:GetAttribute("Look") do
-				owner = owner:FindFirstAncestorWhichIsA("Model")
-			end
-			local group = owner and owner ~= base and owner or nil
-			if not (group and whole[group]) then
-				for _, to in ipairs(ends) do
-					if crosses(p, eye, to) then
-						if group then
-							whole[group] = true
-						else
-							hiddenParts[p] = true
-						end
-						break
+			for _, to in ipairs(ends) do
+				if crosses(p, eye, to) then
+					local group = groupOf(p, base)
+					if group then
+						whole[group] = true
+					else
+						hiddenParts[p] = true
 					end
+					break
 				end
 			end
 		end
@@ -345,17 +388,32 @@ local function facadeView(model, aspect)
 	if extra then -- другой дом бывает выше и шире: камера одна на оба, при примерке не прыгает
 		size = size:Max(Vector3.new(extra.size[1], extra.size[2], extra.size[3]))
 	end
+	local function place(eye, target, fov)
+		local cf = CFrame.lookAt(eye.Position, target.Position)
+		local tan = math.tan(math.rad(fov) / 2)
+		return cf * CFrame.new((eye.Position - target.Position).Magnitude * tan * aspect * panelShare, 0, 0), fov
+	end
 	if string.find(tostring(model:GetAttribute("Look")), "_Citadel$") then
-		size = size:Max(model:GetAttribute("LookSize") + Vector3.new(0, 9, 0)) -- на крыше башни навес, стол и флаги
+		-- Цитадель выше всех, а двор до ворот около 66 стадов: камера стоит во дворе почти у земли и смотрит снизу вверх
+		local fov = math.max(CITADEL_FOV, math.deg(2 * math.atan(24 / 60 / (aspect * (1 - panelShare)))))
+		return place(frame * CFrame.Angles(0, math.rad(-13), 0) * CFrame.new(0, 13, 59), frame * CFrame.new(0, 27, 0), fov)
 	end
 	local tan = math.tan(math.rad(FOV) / 2)
-	local freeX = 1 - panelShare
 	local wide = size.X * 0.86 + size.Z * 0.5 -- дом виден под углом 30 градусов
-	local dist = math.max(size.Y * 1.3 / (2 * tan), wide * 1.12 / (2 * tan * aspect * freeX)) + size.Z * 0.35
+	local dist = math.max(size.Y * 1.3 / (2 * tan), wide * 1.12 / (2 * tan * aspect * (1 - panelShare))) + size.Z * 0.35
 	local target = frame * CFrame.new(0, size.Y * 0.5, 0)
-	local eye = frame * CFrame.Angles(0, math.rad(-30), 0) * CFrame.new(0, size.Y * 0.62, dist)
-	local cf = CFrame.lookAt(eye.Position, target.Position)
-	return cf * CFrame.new(dist * tan * aspect * panelShare, 0, 0), FOV
+	local ends = facePoints(frame, model:GetAttribute("LookSize"))
+	local first = nil
+	for _, near in ipairs({ 1, 0.8, 0.66 }) do -- если отовсюду мешает стена, подходим ближе с более широким углом
+		for _, turn in ipairs({ -30, 30, -14, 14 }) do
+			local eye = frame * CFrame.Angles(0, math.rad(turn), 0) * CFrame.new(0, size.Y * 0.62, dist * near)
+			first = first or eye
+			if clear(model, eye.Position, ends) then
+				return place(eye, target, math.deg(2 * math.atan(tan / near)))
+			end
+		end
+	end
+	return place(first, target, FOV)
 end
 
 -- Из угла у двери на всю комнату
@@ -376,6 +434,7 @@ local function point(jump)
 	end
 	showing = m
 	m:SetAttribute("LookEditing", part)
+	LookDraw.prepare(m)
 	local area = UiFit.area(gui)
 	local to, fov
 	if part == "interior" then
@@ -412,6 +471,13 @@ local function close()
 		LookDraw.set(h.model, "interior", nil)
 	end
 	showing = nil
+	walls = {}
+	for _, c in ipairs({ plain, extra }) do
+		if c.stage then
+			c.stage.destroy()
+			c.stage, c.stageKey = nil, nil
+		end
+	end
 	for i = #cleanup, 1, -1 do
 		cleanup[i]()
 	end
@@ -477,19 +543,6 @@ local function open()
 	camera.CameraType = Enum.CameraType.Scriptable
 	gui.Enabled = true
 	player:SetAttribute("LookEditor", true) -- HomeQuestUI убирает пунктир и отметки: они попадали в кадр
-	-- картинки вторых домов и комнат заранее: при первой примерке дом несколько секунд стоял белый
-	local stock, opened = ReplicatedStorage:FindFirstChild("LookModels"), race
-	task.spawn(function()
-		local list = {}
-		for _, prefix in ipairs({ "Look_House_" .. opened, "Look_" }) do
-			for _, m in ipairs(stock and stock:GetChildren() or {}) do
-				if string.sub(m.Name, 1, #prefix) == prefix and not table.find(list, m) then
-					table.insert(list, m)
-				end
-			end
-		end
-		pcall(ContentProvider.PreloadAsync, ContentProvider, list)
-	end)
 	table.insert(cleanup, function()
 		gui.Enabled = false
 		player:SetAttribute("LookEditor", nil)
@@ -507,6 +560,11 @@ local function open()
 		end)
 	end
 	link(RunService.RenderStepped:Connect(function(dt)
+		for _, c in ipairs({ plain, extra }) do
+			if c.stage and c.frame.Visible then
+				c.stage.step(os.clock())
+			end
+		end
 		if fly then
 			fly.t = math.min(1, fly.t + math.min(dt, 0.1) / FLY)
 			local a = fly.t * fly.t * (3 - 2 * fly.t)
@@ -612,7 +670,10 @@ buySeals.Activated:Connect(function()
 end)
 buyRobux.Activated:Connect(function()
 	local product = on and Products[lookId()] or 0
-	if product ~= 0 then
+	if on and product == 0 then -- товар в кабинете Roblox создаёт владелец при публикации
+		message = "Покупка за Robux откроется с выходом игры."
+		refresh()
+	elseif product ~= 0 then
 		paidFor = lookId()
 		MarketplaceService:PromptProductPurchase(player, product)
 	end

@@ -10,6 +10,8 @@ local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Server = script.Parent and script.Parent.Parent
 local Profiles = require(Server:WaitForChild("Profiles"))
 local Heroes = require(Server:WaitForChild("Heroes"))
+local HDModels = require(Server:WaitForChild("Visuals"):WaitForChild("HDModels"))
+local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
 local LookStock = require(Server:WaitForChild("HomeBase"):WaitForChild("LookStock"))
 
 local Architect = {}
@@ -40,11 +42,23 @@ function Architect.build(b, api)
 		end
 	end
 	Architect.refresh(b)
+	-- облик купили в лавке или в редакторе, который уже закрыли: дом меняется сразу и для гостей (LobbyShopServer)
+	local bought = b.owner:GetAttributeChangedSignal("LookBought"):Connect(function()
+		Architect.refresh(b)
+	end)
+	b.model.Destroying:Connect(function()
+		bought:Disconnect()
+	end)
 	local handle = desk and desk:FindFirstChild("Handle")
 	if not handle then
 		return -- главная башня из простых деталей, без зала: стола нет
 	end
 	b.architect = handle
+	task.spawn(function() -- стол из простых деталей сменит модель, когда она загрузится
+		if HDModels.fetch("Desk_Architect") and desk:IsDescendantOf(workspace) then
+			LobbyHD.apply(desk)
+		end
+	end)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "ArchitectPrompt"
 	prompt.ActionText = "Открыть чертежи"

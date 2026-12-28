@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Looks = require(Shared:WaitForChild("BuildingLooks"))
 local Rooms = require(Shared:WaitForChild("LookRooms"))
+local Pictures = require(Shared:WaitForChild("LookPictures"))
 
 local LookDraw = {}
 
@@ -21,7 +22,7 @@ local M = Enum.Material
 local function rgb(r, g, b)
 	return Color3.fromRGB(r, g, b)
 end
-local GOLD, WOOD, DARK = rgb(200, 150, 60), rgb(74, 48, 32), rgb(38, 26, 18)
+local WOOD, DARK = rgb(74, 48, 32), rgb(38, 26, 18)
 local FLOOR, WALL = Rooms.FLOOR, Rooms.WALL
 local FLAME = "rbxassetid://121580757891592" -- кадры огня 8 на 8, tools/textures/assets.json, HearthFlame
 local SMOKE = "rbxassetid://111961683959825" -- клубы дыма 4 на 4, там же, ChimneySmoke
@@ -48,6 +49,10 @@ local function brush(folder, frame)
 	function b.box(x, y, z, sx, sy, sz, color, material)
 		return put(Vector3.new(sx, sy, sz), CFrame.new(x, y, z), color, material)
 	end
+	-- плоский кружок на полу
+	function b.disc(x, y, z, d, color, material)
+		return put(Vector3.new(0.04, d, d), CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.pi / 2), color, material, Enum.PartType.Cylinder)
+	end
 	-- круглое бревно вдоль x (along) или вдоль z
 	function b.log(x, y, z, length, d, along, color)
 		return put(Vector3.new(length, d, d), CFrame.new(x, y, z) * CFrame.Angles(0, along and 0 or math.pi / 2, 0), color, M.Wood, Enum.PartType.Cylinder)
@@ -62,6 +67,36 @@ local function brush(folder, frame)
 	function b.point(x, y, z)
 		local p = put(Vector3.new(0.2, 0.2, 0.2), CFrame.new(x, y, z), Color3.new(1, 1, 1))
 		p.Transparency = 1
+		return p
+	end
+	-- плоская вещь на полу с картинкой сверху: верх картинки к задней стене
+	function b.mat(x, y, z, w, d, picture, edge)
+		local p = put(Vector3.new(w, 0.08, d), CFrame.new(x, y, z) * CFrame.Angles(0, math.pi, 0), edge, M.Fabric)
+		local decal = Instance.new("Decal")
+		decal.Face, decal.Texture = Enum.NormalId.Top, Pictures[picture]
+		decal.Parent = p
+		return p
+	end
+	-- плитка сверху коробки: рисунок повторяется каждые studs
+	function b.tiled(x, y, z, sx, sy, sz, color, picture, studs)
+		local p = put(Vector3.new(sx, sy, sz), CFrame.new(x, y, z), color, M.Marble)
+		local t = Instance.new("Texture")
+		t.Face, t.Texture, t.StudsPerTileU, t.StudsPerTileV = Enum.NormalId.Top, Pictures[picture], studs, studs
+		t.Parent = p
+		return p
+	end
+	-- расписное окно: at — середина на стене, out — куда смотрит. Стекло светится само и ночью
+	function b.window(at, out, w, h, picture, sill)
+		local cf = CFrame.lookAt(at, at + out)
+		local p = put(Vector3.new(w, h, 0.16), cf, DARK, M.Wood)
+		local g = Instance.new("SurfaceGui")
+		g.Face, g.SizingMode, g.PixelsPerStud = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 90
+		g.LightInfluence, g.Brightness, g.MaxDistance = 0.3, 1.25, 90
+		local i = Instance.new("ImageLabel")
+		i.BackgroundTransparency, i.BorderSizePixel, i.Size, i.Image = 1, 0, UDim2.fromScale(1, 1), Pictures[picture]
+		i.Parent = g
+		g.Parent = p
+		put(Vector3.new(w + 0.3, 0.2, 0.45), cf * CFrame.new(0, -h / 2 - 0.05, -0.12), sill, M.Wood) -- подоконник
 		return p
 	end
 	b.frame, b.folder = frame, folder
@@ -139,6 +174,14 @@ function HOUSES.Kingdom_Tavern(b)
 end
 
 function HOUSES.Kingdom_Citadel(b)
+	local roses = stock("Look_House_Kingdom_Citadel_Roses"):Clone() -- вьющиеся розы на стенах отдельной моделью
+	roses:PivotTo(b.frame * CFrame.new(0.37, -0.86, -0.48))
+	roses.Parent = b.folder
+	for _, x in ipairs({ -13.4, 13.4 }) do
+		for _, z in ipairs({ -13.4, 13.4 }) do
+			b.body(CFrame.new(x, 35, z), Vector3.new(3, 12, 3)) -- угловые башенки над площадкой крыши
+		end
+	end
 	b.body(CFrame.new(-16.6, 5.6, 0), Vector3.new(4.6, 11.2, 11)) -- теплица
 end
 
@@ -191,8 +234,7 @@ local INTERIORS = {}
 
 local LOGS = { rgb(132, 88, 56), rgb(120, 78, 48), rgb(143, 97, 62) }
 -- Охотничий дом: стены из брёвен, свои окна (настоящие стоят посередине стен и закрыты брёвнами), балки под потолком
-function INTERIORS.Kingdom_Tavern(b, W, H, D, paint)
-	paint("Rug", nil, nil, 1)
+function INTERIORS.Kingdom_Tavern(b, W, H, D)
 	local x1, z1 = W / 2 - WALL, D / 2 - WALL
 	local R, STEP, LOW, HIGH = 0.84, 0.79, 3.0, 6.0
 	local n = 0
@@ -223,18 +265,11 @@ function INTERIORS.Kingdom_Tavern(b, W, H, D, paint)
 				from = c[2]
 			end
 		end
+		local ax, az = place(0, 0)
+		local bx, bz = place(0, 1)
 		for _, u in ipairs(windows) do
-			local function board(du, y, off, su, sy, sd, color, material)
-				local x, z = place(u + du, off)
-				b.box(x, y, z, along and su or sd, sy, along and sd or su, color, material)
-			end
-			board(0, 4.55, 0.02, 2, 2.75, 0.04, rgb(255, 226, 160), M.Neon)
-			board(0, 4.55, 0.08, 0.13, 2.75, 0.1, DARK, M.Wood)
-			board(0, 4.55, 0.08, 2, 0.13, 0.1, DARK, M.Wood)
-			for _, e in ipairs({ -1, 1 }) do
-				board(e, 4.55, 0.1, 0.18, 3, 0.2, WOOD, M.Wood)
-				board(0, 4.55 + e * 1.42, 0.1, 2.2, 0.2, 0.24, WOOD, M.Wood)
-			end
+			local x, z = place(u, 0.14)
+			b.window(Vector3.new(x, 4.55, z), Vector3.new(bx - ax, 0, bz - az), 2.3, 3.05, "LookWindowHunter", WOOD)
 		end
 	end
 	wall(2 * x1, { -3.85, 3.85 }, nil, true, function(u, off)
@@ -252,29 +287,32 @@ function INTERIORS.Kingdom_Tavern(b, W, H, D, paint)
 	for _, z in ipairs({ -4, -1.4, 1.2, 3.8 }) do
 		b.log(0, H - 0.35, z, 2 * x1, 0.7, true, LOGS[2])
 	end
-	b.box(0, FLOOR + 0.05, -3.4, 3.2, 0.06, 4, GOLD, M.Fabric)
-	b.box(0, FLOOR + 0.07, -3.4, 2.8, 0.06, 3.6, rgb(112, 72, 48), M.Fabric)
 end
 
-local GRASS = rgb(86, 128, 58)
--- Королевский сад: газон между каменными дорожками
-function INTERIORS.Kingdom_Citadel(b, W, H, D, paint)
-	paint("Rug", nil, nil, 1)
+local MARBLE, STONE = rgb(240, 233, 216), rgb(214, 204, 182)
+-- Королевский сад: мраморная плитка, перед троном мозаика с розой, каменные клумбы. Обычные полотнища на стене прячем
+function INTERIORS.Kingdom_Citadel(b, W, H, D, hideWhere)
 	local x1, z1 = W / 2 - WALL, D / 2 - WALL
-	local PATH = 1.9
+	hideWhere(function(p)
+		return p.Name ~= "Wall" and math.min(p.Size.X, p.Size.Z) < 0.25 and p.Size.Y > 5 -- полотнище
+			or p.Material == M.Metal and p.Size.Y < 0.3 and math.max(p.Size.X, p.Size.Z) > 2.4 -- его палка
+	end)
+	b.tiled(0, FLOOR + 0.04, 0, 2 * x1, 0.08, 2 * z1, MARBLE, "LookTileKingdom", 7)
+	b.mat(0, FLOOR + 0.07, -2.9, 12.4, 12.4, "LookFloorKingdom", rgb(196, 152, 84))
+	-- помост трона и две ступени перед ним: та же плитка поверх серого камня
+	b.tiled(0, FLOOR + 0.31, z1 - 2.52, 10.1, 0.62, 5.06, MARBLE, "LookTileKingdom", 7)
+	b.tiled(0, FLOOR + 0.61, z1 - 2.05, 7.3, 1.24, 4.12, MARBLE, "LookTileKingdom", 7)
+	for h = 0.3, 0.9, 0.3 do
+		b.tiled(0, FLOOR + h / 2 + 0.01, z1 - 4.05 - (1.2 - h) * 3 + 0.45, 7.24, h, 0.92, MARBLE, "LookTileKingdom", 7)
+	end
 	for _, e in ipairs({ -1, 1 }) do
-		local wide = x1 - PATH
-		b.box(e * (PATH + wide / 2), FLOOR + 0.04, (-z1 - 2.3) / 2, wide, 0.08, z1 - 2.3, GRASS, M.Grass) -- у входа
-		local x0 = 5.4
-		b.box(e * (x0 + x1) / 2, FLOOR + 0.04, (1.3 + z1) / 2, x1 - x0, 0.08, z1 - 1.3, GRASS, M.Grass) -- по бокам от трона
-		b.box(e * (PATH + x0) / 2, FLOOR + 0.04, 1.75, x0 - PATH, 0.08, 0.9, GRASS, M.Grass)
-		b.box(e * PATH, FLOOR + 0.07, (-z1 - 2.3) / 2, 0.3, 0.14, z1 - 2.3, rgb(196, 188, 168), M.Limestone) -- бордюр
+		b.box(e * 10.55, FLOOR + 0.55, 4.6, 1.6, 1.1, 4.2, STONE, M.Limestone) -- клумба
+		b.box(e * 10.55, FLOOR + 1.08, 4.6, 1.8, 0.16, 4.4, MARBLE, M.Marble)
 	end
 end
 
--- Турнирный лагерь: полосатый навес под потолком, песочная дорожка
-function INTERIORS.Kingdom_Barracks(b, W, H, D, paint)
-	paint("Rug", nil, nil, 1)
+-- Турнирный лагерь: полосатый навес под потолком
+function INTERIORS.Kingdom_Barracks(b, W, H, D)
 	local x1, z1 = W / 2 - WALL, D / 2 - WALL
 	local n = 12
 	local w = 2 * x1 / n
@@ -286,15 +324,6 @@ function INTERIORS.Kingdom_Barracks(b, W, H, D, paint)
 			b.box(x, H - 1.25, e * (z1 - 0.08), w, 0.9, 0.08, color, M.Fabric)
 		end
 	end
-	b.box(0, FLOOR + 0.05, -2, 5.4, 0.06, 10.4, GOLD, M.Fabric)
-	b.box(0, FLOOR + 0.07, -2, 5, 0.06, 10, rgb(188, 160, 112), M.Fabric)
-end
-
--- Монастырская библиотека: синий ковёр с золотой каймой
-function INTERIORS.Kingdom_Chapel(b, W, H, D, paint)
-	paint("Rug", nil, nil, 1)
-	b.box(0, FLOOR + 0.05, -2.3, 2.3, 0.06, 13, GOLD, M.Fabric)
-	b.box(0, FLOOR + 0.07, -2.3, 1.9, 0.06, 12.6, rgb(44, 82, 142), M.Fabric)
 end
 
 ------------------------------------------------------------------
@@ -334,10 +363,55 @@ local function modelsOf(part, look)
 	return list
 end
 
--- Картинки моделей тоже должны загрузиться, иначе предмет пару секунд стоит серым. Дольше PATIENCE не ждём
-local PATIENCE = 6
-local pictures = {} -- "facade_Раса_Дом" -> true, когда загружены; число — когда начали
-local function ready(part, look)
+-- Адреса картинок комнаты: ковёр, окна, пол
+local function picturesOf(part, look)
+	local out = {}
+	if part == "interior" then
+		local race = string.match(look, "^%a+")
+		local names = { "LookRug" .. look, look == "Kingdom_Tavern" and "LookWindowHunter" or "LookWindow" .. race }
+		if look == "Kingdom_Citadel" then
+			names = { names[2], "LookFloorKingdom", "LookTileKingdom" }
+		end
+		for _, n in ipairs(names) do
+			table.insert(out, Pictures[n])
+		end
+	end
+	return out
+end
+
+-- Сетки и картинки должны не только скачаться, но и попасть на видеокарту, иначе комната пару секунд стоит белой:
+-- PreloadAsync возвращается раньше. Поэтому сначала почти прозрачные копии WARM секунд стоят на том же месте,
+-- и только потом старое меняется на новое. Дольше PATIENCE не ждём
+local PATIENCE, WARM = 8, 1.6
+local pictures = {} -- "facade_Раса_Дом" -> true, когда готовы; число — когда начали
+local function warm(list, images, at)
+	local folder = Instance.new("Folder")
+	folder.Name = "LookWarm"
+	for _, m in ipairs(list) do
+		local copy = m:Clone()
+		for _, d in ipairs(copy:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.CastShadow = true, false, false, false, false
+				d.Transparency = 0.98
+			end
+		end
+		copy:PivotTo(at)
+		copy.Parent = folder
+	end
+	for i, id in ipairs(images) do
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Size, p.Transparency, p.CFrame = Vector3.new(1, 0.05, 1), 1, at * CFrame.new(i, 0.1, 0)
+		local d = Instance.new("Decal")
+		d.Face, d.Texture, d.Transparency = Enum.NormalId.Top, id, 0.98
+		d.Parent = p
+		p.Parent = folder
+	end
+	folder.Parent = workspace
+	return folder
+end
+
+local function ready(part, look, house)
 	local key = part .. "_" .. look
 	if pictures[key] == true then
 		return modelsOf(part, look) ~= nil
@@ -348,8 +422,17 @@ local function ready(part, look)
 	end
 	if not pictures[key] then
 		pictures[key] = os.clock()
+		local at = house:GetAttribute(part == "facade" and "LookFrame" or "InteriorFrame")
 		task.spawn(function()
-			pcall(ContentProvider.PreloadAsync, ContentProvider, list)
+			local images = picturesOf(part, look)
+			local all = table.clone(list)
+			table.move(images, 1, #images, #all + 1, all)
+			pcall(ContentProvider.PreloadAsync, ContentProvider, all)
+			if typeof(at) == "CFrame" then
+				local folder = warm(list, images, at)
+				task.wait(WARM)
+				folder:Destroy()
+			end
 			pictures[key] = true
 		end)
 	end
@@ -360,10 +443,14 @@ end
 local function hide(p, undo)
 	if p:IsA("BasePart") then
 		local t, c = p.Transparency, p.CanCollide
+		if p:GetAttribute("LookWas") == nil then
+			p:SetAttribute("LookWas", t) -- копии для карточки редактора (LookDraw.sample)
+		end
 		p.Transparency, p.CanCollide = 1, false
 		table.insert(undo, function()
 			if p.Parent then
 				p.Transparency, p.CanCollide = t, c
+				p:SetAttribute("LookWas", nil)
 			end
 		end)
 	elseif p:IsA("Light") or p:IsA("ParticleEmitter") then
@@ -392,32 +479,42 @@ local function isRug(p)
 	return p.Name ~= "Wall" and p.Material == M.Fabric and p.Size.Y < 0.12
 end
 
-local function painter(house, undo)
-	local room = house:FindFirstChild("Interior")
-	return function(what, color, material, transparency)
-		for _, p in ipairs(room and room:GetDescendants() or {}) do
-			if p:IsA("BasePart") and (p.Name == what or (what == "Rug" and isRug(p))) then
-				local c, m, t = p.Color, p.Material, p.Transparency
-				p.Color, p.Material = color or c, material or m
-				p.Transparency = transparency or t
-				table.insert(undo, function()
-					if p.Parent then
-						p.Color, p.Material, p.Transparency = c, m, t
-					end
-				end)
+-- Спрятать детали комнаты, для которых test даёт true: её ковёр, полотнища
+local function hider(house, undo)
+	return function(test)
+		for _, p in ipairs(house.Interior:GetDescendants()) do
+			if p:IsA("BasePart") and p.Transparency < 1 and test(p) then
+				hide(p, undo)
 			end
 		end
 	end
 end
 
-local function furnish(b, room, size)
+-- Расписные окна: в стенах комнаты сквозные проёмы, в каждом невидимая твёрдая деталь Glass
+local SILL = { Kingdom = rgb(196, 180, 152), Midnight = rgb(58, 54, 70), Temple = rgb(126, 34, 28), Pirates = rgb(84, 56, 34) }
+local function windows(b, house, race)
+	for _, g in ipairs(house.Interior:GetDescendants()) do
+		if g:IsA("BasePart") and g.Name == "Glass" then
+			local at = b.frame:ToObjectSpace(g.CFrame)
+			local s = g.Size
+			local along = math.abs(at.RightVector.X) > 0.7 -- оси детали совпадают с осями комнаты или повёрнуты на 90
+			local sx, sz = along and s.X or s.Z, along and s.Z or s.X
+			local back = sx > sz
+			local out = back and Vector3.new(0, 0, at.Z > 0 and -1 or 1) or Vector3.new(at.X > 0 and -1 or 1, 0, 0)
+			b.window(at.Position + out * (WALL / 2 + 0.06), out, math.max(sx, sz) + 0.5, s.Y + 0.6, "LookWindow" .. race, SILL[race])
+		end
+	end
+end
+
+local function furnish(b, look, size)
+	local room = Rooms.List[look]
 	for _, it in ipairs(room.items) do
 		local name, s = it[1], it[5]
 		local dims = Rooms.Size[name]
 		local cf = CFrame.new(it[2], it[7] or FLOOR, it[3]) * CFrame.Angles(0, math.rad(it[4]), 0)
 		local m = stock(name):Clone()
-		if name == "Look_Kingdom_IvyColumn" then
-			s = math.min(1, (size.Y - 0.7) / dims[2]) -- до потолка, но не выше
+		if name == "Look_Kingdom_RoseColumn" then
+			s = math.min(1, (size.Y - 0.9) / dims[2]) -- до потолка, но не выше
 		end
 		m:ScaleTo(s)
 		m:PivotTo(b.frame * cf)
@@ -426,8 +523,14 @@ local function furnish(b, room, size)
 			b.body(cf * CFrame.new(0, dims[2] * s / 2, 0), Vector3.new(dims[1] * 0.9, dims[2], dims[3] * 0.9) * s)
 		end
 	end
-	for _, d in ipairs(room.decor or {}) do
-		b.box(d[1], d[2], d[3], d[4], d[5], d[6], rgb(d[7][1], d[7][2], d[7][3]), M[d[8]])
+	for _, r in ipairs(room.rugs or {}) do
+		b.mat(r[1], FLOOR + 0.05, r[2], r[3], r[4], "LookRug" .. look, rgb(60, 44, 34))
+	end
+	for _, c in ipairs(room.scatter or {}) do
+		for i = 1, c[5] do -- лепестки и монеты по спирали
+			local a, r = i * 2.4, math.sqrt((i - 0.3) / c[5])
+			b.disc(c[1] + math.cos(a) * r * c[3] / 2, FLOOR + 0.12 + (i % 3) * 0.015, c[2] + math.sin(a) * r * c[4] / 2, c[6], rgb(c[7][1], c[7][2], c[7][3]), M[c[8]])
+		end
 	end
 	for _, l in ipairs(room.lights or {}) do
 		lamp(b, l)
@@ -496,14 +599,15 @@ local function draw(house, part, look)
 				hideAll(d, undo)
 			end
 		end
-		local b = brush(folder, frame)
+		local b, hidden = brush(folder, frame), hider(house, undo)
+		hidden(isRug)
 		if INTERIORS[look] then
-			INTERIORS[look](b, size.X, size.Y, size.Z, painter(house, undo))
+			INTERIORS[look](b, size.X, size.Y, size.Z, hidden)
 		end
-		if Rooms.List[look].decor then
-			painter(house, undo)("Rug", nil, nil, 1)
+		if look ~= "Kingdom_Tavern" then -- там брёвна закрыли стены, окна у них свои
+			windows(b, house, string.match(look, "^%a+"))
 		end
-		furnish(b, Rooms.List[look], size)
+		furnish(b, look, size)
 	end
 	folder.Parent = house
 	drawn[house] = drawn[house] or {}
@@ -522,7 +626,7 @@ function LookDraw.set(house, part, look)
 	if not look then
 		return
 	end
-	if ready(part, look) then
+	if ready(part, look, house) then
 		draw(house, part, look)
 		return
 	end
@@ -533,7 +637,7 @@ function LookDraw.set(house, part, look)
 			if not wanted[house] or wanted[house][part] ~= look then
 				return
 			end
-			if ready(part, look) then
+			if ready(part, look, house) then
 				want(house, part, nil)
 				draw(house, part, look)
 				return
@@ -543,6 +647,94 @@ function LookDraw.set(house, part, look)
 			want(house, part, nil) -- не приехали: в следующий раз попросят снова
 		end
 	end)
+end
+
+-- Прогреть варианты здания заранее, пока на него смотрят: тогда примерка появляется сразу
+function LookDraw.prepare(house)
+	local race, building = string.match(tostring(house:GetAttribute("Look")), "^(%a+)_(%a+)$")
+	for _, part in ipairs(Looks.PARTS) do
+		if race and Looks.Extra[Looks.id(part, race, building)] then
+			ready(part, race .. "_" .. building, house)
+		end
+	end
+end
+
+-- Копия для карточки редактора: дом целиком или главный предмет комнаты. look — вариант, nil — обычный вид.
+-- Подошва в нуле, лицом в -Z, атрибут Box. nil — модель ещё не приехала
+local NOT_SHOWN = { "Light", "ParticleEmitter", "Decal", "SurfaceGui", "BillboardGui", "ProximityPrompt", "LuaSourceContainer" }
+function LookDraw.sample(house, part, look)
+	local names, out = {}, Instance.new("Model")
+	local function take(from, base) -- видимые детали from в рамке base
+		for _, d in ipairs(from:GetDescendants()) do
+			local t = d:IsA("BasePart") and (d:GetAttribute("LookWas") or d.Transparency)
+			if t and t < 0.95 then
+				local p = d:Clone()
+				for _, c in ipairs(p:GetDescendants()) do
+					for _, class in ipairs(NOT_SHOWN) do
+						if c:IsA(class) then
+							c:Destroy()
+							break
+						end
+					end
+				end
+				p.Transparency, p.LocalTransparencyModifier, p.Anchored = t, 0, true
+				p.CFrame = base:ToObjectSpace(d.CFrame)
+				p.Parent = out
+			end
+		end
+	end
+	if look then
+		if not modelsOf(part, look) then
+			return nil
+		end
+		names[1] = part == "facade" and houseName(look) or Rooms.showpiece(part, string.match(look, "^(%a+)_(%a+)$"))
+		take(stock(names[1]), stock(names[1]):GetPivot())
+		if part == "facade" then
+			local extra = extraOf(look)
+			local shift = extra.shift or { 0, 0 }
+			for name, size in pairs(extra.parts or {}) do
+				local m, at = stock(name), size.at
+				take(m, m:GetPivot() * CFrame.new(at[1] - shift[1], at[2] - size[2] / 2, at[3] - shift[2]):Inverse())
+			end
+		end
+	elseif part == "facade" then
+		local hd, frame = house:FindFirstChild("HD"), house:GetAttribute("LookFrame")
+		if not hd or typeof(frame) ~= "CFrame" then
+			return nil
+		end
+		take(hd, frame * CFrame.Angles(0, math.pi, 0))
+	else -- самый большой предмет обычной комнаты
+		local best, volume = nil, 0
+		for _, d in ipairs(house.Interior:GetDescendants()) do
+			if d:IsA("Model") and d:GetAttribute("Furn") then
+				local s = d:GetExtentsSize()
+				if s.X * s.Y * s.Z > volume then
+					best, volume = d, s.X * s.Y * s.Z
+				end
+			end
+		end
+		if not best then
+			return nil
+		end
+		take(best, best:GetPivot())
+	end
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, p in ipairs(out:GetChildren()) do
+		local c, s = p.CFrame, p.Size / 2
+		local r = Vector3.new(math.abs(c.XVector.X) * s.X + math.abs(c.YVector.X) * s.Y + math.abs(c.ZVector.X) * s.Z,
+			math.abs(c.XVector.Y) * s.X + math.abs(c.YVector.Y) * s.Y + math.abs(c.ZVector.Y) * s.Z,
+			math.abs(c.XVector.Z) * s.X + math.abs(c.YVector.Z) * s.Y + math.abs(c.ZVector.Z) * s.Z)
+		lo, hi = lo:Min(c.Position - r), hi:Max(c.Position + r)
+	end
+	if hi.X < lo.X then
+		return nil
+	end
+	local foot = Vector3.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2)
+	for _, p in ipairs(out:GetChildren()) do
+		p.CFrame -= foot
+	end
+	out:SetAttribute("Box", hi - lo)
+	return out
 end
 
 -- Дом убрали или он выгрузился: запись о нём больше не нужна

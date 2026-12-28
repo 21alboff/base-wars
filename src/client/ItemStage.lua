@@ -106,7 +106,9 @@ local function double()
 	end
 end
 
-function ItemStage.new(parent, key, icon, props)
+-- source() — если модели нет в CollectionModels: возвращает новую копию (подошва в нуле, перед в -Z, атрибут Box) или nil,
+-- пока она не доехала
+function ItemStage.new(parent, key, icon, props, source)
 	local shot = shotOf(key)
 	local emote = EmotePoses[key]
 	local view = Instance.new("ViewportFrame")
@@ -154,14 +156,18 @@ function ItemStage.new(parent, key, icon, props)
 				place(t < emote.duration and emote.pose(t, emote.duration) or {})
 			end
 		else
-			local t = template()
-			if not t then
+			if source then
+				model = source()
+			else
+				local t = template()
+				model = t and t:Clone()
+			end
+			if not model then
 				return
 			end
-			model = t:Clone()
 			local box = model:GetAttribute("Box")
 			if box then
-				shot = { w = math.max(box.X, box.Z), h = box.Y * 1.1, y = box.Y / 2, tilt = 12 } -- постройка: виден и двор перед ней
+				shot = { w = math.max(box.X, box.Z), h = box.Y * 1.1, y = box.Y / 2, tilt = 12, turn = source and -24 or nil, swing = source and 22 or nil } -- постройка: виден и двор перед ней
 			end
 			if key == "Parade" then
 				local st, args = { model = model, root = model.PrimaryPart }, {}

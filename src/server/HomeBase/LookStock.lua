@@ -35,7 +35,16 @@ function LookStock.list(race)
 end
 
 local function publish(folder, name, height)
-	if folder:FindFirstChild(name) or not HDModels.fetch(name) then
+	if folder:FindFirstChild(name) then
+		return
+	end
+	for _, pause in ipairs({ 0, 30, 60, 120, 240 }) do -- сбой загрузки: без повтора облик не появился бы до конца сервера
+		task.wait(pause)
+		if HDModels.fetch(name) then
+			break
+		end
+	end
+	if folder:FindFirstChild(name) then
 		return
 	end
 	local m = HDModels.actor(name, CFrame.new(), { height = height })
