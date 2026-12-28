@@ -166,7 +166,7 @@ local cues = {
 		play("MageClones", at, ult(c))
 	end,
 	["mage.R.A.end"] = function(at, c)
-		play("MageCloneEnd", at, { gap = 0.3, who = c.who })
+		play("MageCloneEnd", at, { gap = 0.3, important = true, who = c.who })
 	end,
 	["mage.R.B"] = function(at, c)
 		if c.late then
