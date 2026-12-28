@@ -31,7 +31,7 @@ def main():
     code = attackfilm.script("Creep_Wolf", "skillfilm.luau")
     demos = open(os.path.join(attackfilm.ROOT, "tools/skillfilm/SkillDemos.lua"), encoding="utf8").read()
     cut = code.index('local LOOK = "')
-    code = code[:cut] + '__MODULES["SkillDemos"] = function()\n%s\nend\nlocal ONLY, ASPECT, FPS = "%s", %f, %d\n' % (demos, only, w / h, int(fps)) + code[cut:]
+    code = code[:cut] + '__MODULES["SkillDemos"] = function()\n%s\nend\nlocal ONLY, ASPECT, FILM_FPS = "%s", %f, %d\n' % (demos, only, w / h, int(fps)) + code[cut:]
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8") as f:
         f.write(code)
     r = subprocess.run([attackfilm.LUAU, f.name], capture_output=True, text=True)
