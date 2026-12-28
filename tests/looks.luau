@@ -27,6 +27,9 @@ for id in pairs(Looks.Extra) do
 	check(Products[id] ~= nil, "нет строки в ShopProducts: " .. id)
 	local show = Rooms.showpiece(part, race, building)
 	check(show ~= nil and Assets[show] ~= nil, "на карточке лавки нечего показать: " .. id)
+	for name, size in pairs(Looks.Extra[id].parts or {}) do
+		check(Assets[name] ~= nil and #size == 3 and size.at and #size.at == 3, "у подвижной части нет модели, размера или места: " .. name)
+	end
 end
 -- Обстановка: у каждого интерьера есть комната, предметы внутри, не стоят друг в друге, вход свободен и от двери
 -- можно дойти до любого места, где хватает места стоять
