@@ -8,6 +8,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Looks = require(Shared:WaitForChild("BuildingLooks"))
@@ -117,6 +118,13 @@ end
 ------------------------------------------------------------------
 -- Другие дома: огонь, дым и твёрдые детали, которых нет у обычного дома. Рамка: перед в -Z, середина стен в нуле
 ------------------------------------------------------------------
+local function stock(name)
+	local folder = ReplicatedStorage:FindFirstChild("LookModels")
+	local m = folder and folder:FindFirstChild(name)
+	local pieces = m and m:GetAttribute("Pieces")
+	return pieces and #m:GetDescendants() >= pieces and m or nil
+end
+
 local HOUSES = {}
 function HOUSES.Kingdom_Tavern(b)
 	smoke(b, -8.9, 25, 0.6)
@@ -126,6 +134,52 @@ function HOUSES.Kingdom_Tavern(b)
 		b.body(CFrame.new(e * 4.3, 6, -9.2), Vector3.new(1, 12, 1)) -- столбы балкона
 	end
 	b.body(CFrame.new(-7.3, 1.2, -11.6), Vector3.new(2.4, 2.4, 2.4)) -- котёл
+end
+
+function HOUSES.Kingdom_Citadel(b)
+	b.body(CFrame.new(-16.6, 5.6, 0), Vector3.new(4.6, 11.2, 11)) -- теплица
+end
+
+function HOUSES.Kingdom_Barracks(b)
+	smoke(b, -8.6, 18.6, 5.6)
+	for _, e in ipairs({ -1, 1 }) do
+		b.body(CFrame.new(e * 4.9, 5, -10.7), Vector3.new(1, 10, 1)) -- столбы навеса у входа
+	end
+end
+
+function HOUSES.Kingdom_Chapel(b)
+	smoke(b, -4.3, 27.4, 5.2)
+	b.body(CFrame.new(7.6, 11, -8.4) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(22, 6.8, 6.8)).Shape = Enum.PartType.Cylinder -- круглая башня
+end
+
+function HOUSES.Kingdom_Stable(b)
+	b.body(CFrame.new(8, 0.8, -8), Vector3.new(4, 1.6, 1.6)) -- поилка
+	b.body(CFrame.new(-7.6, 1.4, -7.8), Vector3.new(3.1, 2.8, 1.7)) -- тюки соломы
+end
+
+local TURN = math.rad(24) -- крылья мельницы, в секунду
+function HOUSES.Kingdom_SiegeWorkshop(b)
+	smoke(b, 7.4, 17.2, 5)
+	for _, x in ipairs({ -8.7, 8.6 }) do
+		b.body(CFrame.new(x, 1.1, -8.65), Vector3.new(1.8, 2.2, 1.8)) -- бочки
+	end
+	local sails = stock("Look_House_Kingdom_SiegeWorkshop_Sails"):Clone()
+	local axis, half = b.frame * CFrame.new(0, 21.2, -7.5), CFrame.new(0, -9.4, 0) -- точка опоры модели внизу, ось в середине
+	sails:PivotTo(axis * half)
+	sails.Parent = b.folder
+	local angle = 0
+	local spin
+	spin = RunService.Heartbeat:Connect(function(dt)
+		if not sails:IsDescendantOf(workspace) then -- облик сняли или дом выгрузился
+			spin:Disconnect()
+			return
+		end
+		angle = (angle + TURN * dt) % (2 * math.pi)
+		local camera = workspace.CurrentCamera
+		if camera and (camera.CFrame.Position - axis.Position).Magnitude < 180 then
+			sails:PivotTo(axis * CFrame.Angles(0, 0, angle) * half)
+		end
+	end)
 end
 
 ------------------------------------------------------------------
@@ -247,19 +301,21 @@ end
 local drawn = {} -- дом -> { facade = { look, undo }, interior = { ... } }
 local wanted = {} -- дом -> { facade = look }: просили, но модели ещё не приехали
 
-local function stock(name)
-	local folder = ReplicatedStorage:FindFirstChild("LookModels")
-	local m = folder and folder:FindFirstChild(name)
-	local pieces = m and m:GetAttribute("Pieces")
-	return pieces and #m:GetDescendants() >= pieces and m or nil
-end
-
 local function houseName(look)
 	return "Look_House_" .. look
 end
 
+local function extraOf(look)
+	return Looks.Extra[Looks.id("facade", string.match(look, "^(%a+)_(%a+)$"))]
+end
+
 local function ready(part, look)
 	if part == "facade" then
+		for name in pairs(extraOf(look).parts or {}) do
+			if not stock(name) then
+				return false
+			end
+		end
 		return stock(houseName(look)) ~= nil
 	end
 	for _, it in ipairs(Rooms.List[look].items) do
@@ -386,7 +442,7 @@ local function draw(house, part, look)
 		end
 		hideAll(hd, undo)
 		local m = stock(houseName(look)):Clone()
-		local shift = Looks.Extra[Looks.id("facade", string.match(look, "^(%a+)_(%a+)$"))].shift or { 0, 0 }
+		local shift = extraOf(look).shift or { 0, 0 }
 		local front = frame * CFrame.Angles(0, math.pi, 0) -- перед модели в -Z, а у LookFrame наружу +Z
 		m:PivotTo(front * CFrame.new(shift[1], 0, shift[2]))
 		m.Parent = folder

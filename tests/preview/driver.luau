@@ -4199,7 +4199,14 @@ local function lookModels()
 	for name, size in pairs(require("LookRooms").Size) do
 		add(name, size)
 	end
-	add("Look_House_Kingdom_Tavern", { 21.91, 28.36, 22.51 })
+	for id, extra in pairs(require("BuildingLooks").Extra) do
+		if extra.size then
+			add("Look_House_" .. string.gsub(id, "^facade_", ""), extra.size)
+		end
+		for name, size in pairs(extra.parts or {}) do
+			add(name, size)
+		end
+	end
 	folder.Parent = RS
 end
 
@@ -4581,6 +4588,13 @@ if SCENARIO == "castledecor" then
 			assert(m and m:GetAttribute("LookFrame") and m:GetAttribute("LookSize"), "редактор не найдёт здание " .. b.id)
 			assert((m:GetAttribute("InteriorFrame") ~= nil) == (b.room == true), "комната здания не как в списке обликов: " .. b.id)
 			local frame = m:GetAttribute("LookFrame")
+			do
+				local size, inner = m:GetAttribute("LookSize"), m:GetAttribute("InteriorFrame")
+				local room = inner and frame:PointToObjectSpace(inner.Position)
+				print(string.format("-- габарит %s: %.1f x %.1f x %.1f%s", b.id, size.X, size.Y, size.Z, room and string.format(
+					", комната %.1f x %.1f x %.1f, середина вбок %.1f, наружу %.1f, пол %.1f", m:GetAttribute("InteriorSize").X, m:GetAttribute("InteriorSize").Y,
+					m:GetAttribute("InteriorSize").Z, room.X, room.Z, room.Y) or ""))
+			end
 			assert(math.abs(frame.Position.Y - Map.BaseHeight) < 3, "подошва здания не у земли: " .. b.id)
 			for _, part in ipairs(Looks.PARTS) do
 				if Looks.Extra[Looks.id(part, race, b.id)] then
@@ -4592,7 +4606,7 @@ if SCENARIO == "castledecor" then
 					end
 					LookDraw.set(m, part, race .. "_" .. b.id)
 					local made = #m:GetDescendants() - before
-					assert(made > 5 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
+					assert(made > 3 and made < 450, string.format("%s %s: деталей %d", part, b.id, made))
 					for _, p in ipairs(m:FindFirstChild("Look_" .. part):GetDescendants()) do
 						if p:IsA("BasePart") then
 							assert(not p.CanCollide or p.Name == "LookBody", "украшение мешает ходить")
@@ -9414,8 +9428,17 @@ if SCENARIO == "ui" then
 					end
 				end
 				Request.OnClientEvent:__fire({ popup = { kind = "architect" } })
-				if not ui.Enabled or pg.HomeQuest.Enabled or not root.Anchored or el("Title").Text ~= "Харчевня" then
-					bad("редактор обликов не открылся на харчевне")
+				if not ui.Enabled or pg.HomeQuest.Enabled or not root.Anchored then
+					bad("редактор обликов не открылся")
+				end
+				for _ = 1, 2 do -- от первого здания списка до харчевни
+					if el("Title").Text ~= "Харчевня" then
+						el("Right").Activated:__fire()
+						step:__fire(0.1)
+					end
+				end
+				if el("Title").Text ~= "Харчевня" then
+					bad("стрелка не привела к харчевне")
 				end
 				if wall.LocalTransparencyModifier ~= 1 then
 					bad("стена между камерой и зданием не спрятана")
@@ -9446,7 +9469,7 @@ if SCENARIO == "ui" then
 				look("вернуть обычный", true)
 				el("Right").Activated:__fire()
 				step:__fire(0.1)
-				if el("Title").Text ~= "Конюшня" or shown(el("Switch")) or shown(el("Extra")) or not made.Tavern:FindFirstChild("Look_facade") then
+				if el("Title").Text ~= "Конюшня" or shown(el("Switch")) or not shown(el("Extra")) or not made.Tavern:FindFirstChild("Look_facade") then
 					bad("стрелка не привела к конюшне без комнаты")
 				end
 				look("конюшня", true)

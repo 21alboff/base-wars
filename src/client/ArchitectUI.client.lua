@@ -312,6 +312,10 @@ end
 -- Где стоять камере, чтобы здание целиком поместилось в свободной части экрана слева от панели
 local function facadeView(model, aspect)
 	local frame, size = model:GetAttribute("LookFrame"), model:GetAttribute("LookSize")
+	local extra = Looks.Extra["facade_" .. tostring(model:GetAttribute("Look"))]
+	if extra then -- другой дом бывает выше и шире: камера одна на оба, при примерке не прыгает
+		size = size:Max(Vector3.new(extra.size[1], extra.size[2], extra.size[3]))
+	end
 	local tan = math.tan(math.rad(FOV) / 2)
 	local freeX = 1 - panelShare
 	local wide = size.X * 0.86 + size.Z * 0.5 -- дом виден под углом 30 градусов
