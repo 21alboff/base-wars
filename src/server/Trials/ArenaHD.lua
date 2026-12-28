@@ -544,7 +544,7 @@ local function city(root, at)
 			end
 		end
 	end
-	local RW, N = 122, 12
+	local RW, N = Map.CITY, 12
 	local span = 2 * RW * math.tan(math.pi / N)
 	for i = 0, N - 1 do
 		far("Lobby_CastleWall", 30 * i + 15, RW, 0, { span, 200, span }, 0, root)

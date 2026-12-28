@@ -121,6 +121,12 @@ function Arena.build(origin, parent, name)
 	slab(-edge, edge, -edge, l.Z - half)
 	slab(-edge, l.X - half, l.Z - half, l.Z + half)
 	slab(l.X + half, edge, l.Z - half, l.Z + half)
+	-- под трибунами и до городской стены песок чуть ниже: когда клиент прячет ближнюю стену (ArenaWallView), там была пустота
+	local far, low = Map.CITY, -1.1
+	for _, q in ipairs({ { 0, (far + edge) / 2, far * 2, far - edge }, { 0, -(far + edge) / 2, far * 2, far - edge },
+		{ (far + edge) / 2, 0, far - edge, edge * 2 }, { -(far + edge) / 2, 0, far - edge, edge * 2 } }) do
+		trim(root, "Floor", v3(q[3], 2, q[4]), at * CFrame.new(q[1], low, q[2]), C.sand, M.Sand)
+	end
 	part(root, "Lift", v3(half * 2, 1, half * 2), at * CFrame.new(l.X, -0.5, l.Z), C.wood, M.WoodPlanks)
 	for _, s in ipairs({ -1, 1 }) do
 		trim(root, "LiftRim", v3(half * 2 + 1.6, 0.16, 0.8), at * CFrame.new(l.X, 0.08, l.Z + s * (half + 0.4)), C.iron, M.Metal)
