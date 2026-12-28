@@ -194,6 +194,17 @@ local function foesNear(center, radius)
 	end
 end
 
+-- То же по списку сервера "x,y,z;x,y,z": он знает точно, кого достала способность
+local function foesFrom(text)
+	local list = {}
+	for x, y, z in string.gmatch(text, "([^,;]+),([^,;]+),([^,;]+)") do
+		table.insert(list, Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
+	end
+	return function()
+		return list
+	end
+end
+
 -- Силуэт героя: крупные части тела цветом класса, тают на месте
 local GHOST = { "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg" }
 local GHOST_LITE = { "Head", "UpperTorso", "LowerTorso" }
@@ -855,7 +866,8 @@ local function onSkillPart(obj)
 		c.cf = flatFrame(a.root)
 	end
 	if tag == "necro.Q.B" then
-		c.foes, c.root = foesNear(c.center, c.r), obj:GetAttribute("FxTime")
+		local held = obj:GetAttribute("FxSpots")
+		c.foes, c.root = held and foesFrom(held) or foesNear(c.center, c.r), obj:GetAttribute("FxTime")
 	elseif tag == "necro.W.B" and a then
 		a.souls = (a.souls or 0) + 1
 		c.n = a.souls
