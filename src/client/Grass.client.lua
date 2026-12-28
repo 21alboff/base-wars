@@ -27,27 +27,32 @@ if not templates then
 	return -- старый файл места без шаблонов: играем без травы
 end
 
--- сервер меняет запасные шаблоны на кочки из облака (WeaponModels.server.lua); не дождались — берём запасные
+-- Сервер меняет запасные шаблоны на кочки из облака (WeaponModels.server.lua) и старые уничтожает. Недолго ждём,
+-- не дождались — берём запасные, а приехавшие потом подменят и шаблон, и стоящие пучки (renew).
+-- Картинка (Skin) приходит к игроку чуть позже самой кочки, без неё пучок — плоская одноцветная карточка
+local function cloudy(t)
+	return t ~= nil and t:GetAttribute("Cloud") == true and t:FindFirstChild("Skin") ~= nil
+end
 local deadline = os.clock() + 25
 for _, kind in ipairs(Rules.Kinds) do
-	while os.clock() < deadline do
-		local t = templates:FindFirstChild(kind.name)
-		if t and t:GetAttribute("Cloud") then
-			break
-		end
+	while os.clock() < deadline and not cloudy(templates:FindFirstChild(kind.name)) do
 		task.wait(0.5)
 	end
 end
 
-local kinds = {}
+local kinds = {} -- { template, x, z, height, free = { запас деталей }, cloud = кочка уже из облака }
+local function useTemplate(k, kind, t)
+	local s = t.Size
+	local scale = kind.width / ((s.X + s.Z) / 2)
+	k.template, k.x, k.z, k.cloud, k.free = t, s.X * scale, s.Z * scale, cloudy(t), {}
+end
 for i, kind in ipairs(Rules.Kinds) do
 	local t = templates:WaitForChild(kind.name, 30)
 	if not t then
 		return
 	end
-	local s = t.Size
-	local k = kind.width / ((s.X + s.Z) / 2)
-	kinds[i] = { template = t, x = s.X * k, z = s.Z * k, height = kind.height, free = {} }
+	kinds[i] = { height = kind.height }
+	useTemplate(kinds[i], kind, t)
 end
 
 local folder = Instance.new("Folder")
@@ -89,8 +94,13 @@ end
 local function release(id, t)
 	t.tier.tufts[id] = nil
 	live[t] = nil
+	local k = kinds[t.kind]
+	if t.template ~= k.template or t.cloud ~= k.cloud then
+		t.part:Destroy() -- пучок по старому шаблону в запас не нужен
+		return
+	end
 	t.part.CFrame = AWAY
-	table.insert(kinds[t.kind].free, t.part)
+	table.insert(k.free, t.part)
 end
 
 local function clear()
@@ -232,6 +242,52 @@ local function widthOf(t, height)
 	return Vector3.new(k.x * w, height, k.z * w)
 end
 
+local function newPart(kind)
+	local part = kinds[kind].template:Clone()
+	part.Name = Rules.Kinds[kind].name
+	part.CFrame = AWAY
+	part.Parent = folder
+	return part
+end
+
+-- Кочки из облака приехали после начала игры: новый шаблон, а стоящие пучки меняются на него понемногу за кадр
+local RENEW = 40
+local lookIn = 0
+local stale = {} -- { ярус, номер клетки, пучок } по старому шаблону
+local function renew(dt)
+	lookIn -= dt
+	if lookIn <= 0 then
+		lookIn = 1
+		for n, kind in ipairs(Rules.Kinds) do
+			local k = kinds[n]
+			local t = not k.cloud and templates:FindFirstChild(kind.name)
+			if t and cloudy(t) then
+				for _, part in ipairs(k.free) do
+					part:Destroy()
+				end
+				useTemplate(k, kind, t)
+				for i = #tiers, 1, -1 do -- список разбирается с конца: сначала трава вокруг героя
+					for id, tuft in pairs(tiers[i].tufts) do
+						if tuft.kind == n then
+							table.insert(stale, { tiers[i], id, tuft })
+						end
+					end
+				end
+			end
+		end
+	end
+	for _ = 1, math.min(RENEW, #stale) do
+		local tier, id, t = table.unpack(table.remove(stale))
+		if tier.tufts[id] == t then
+			local old, k = t.part, kinds[t.kind]
+			local part = newPart(t.kind)
+			part.Size, part.CFrame = widthOf(t, old.Size.Y), old.CFrame
+			t.part, t.template, t.cloud = part, k.template, k.cloud
+			old:Destroy()
+		end
+	end
+end
+
 -- Ставит пучок в клетку, возвращает число лучей
 local function place(tier, id, i, j, want)
 	local x, z, yaw, kind, tall = Rules.tuft(i, j, tier.step, camps, tier.pad)
@@ -250,15 +306,9 @@ local function place(tier, id, i, j, want)
 	end
 	if base then
 		local k = kinds[kind]
-		local part = table.remove(k.free)
-		if not part then
-			part = k.template:Clone()
-			part.Name = Rules.Kinds[kind].name
-			part.CFrame = AWAY
-			part.Parent = folder
-		end
+		local part = table.remove(k.free) or newPart(kind)
 		local t = {
-			tier = tier, part = part, kind = kind, i = i, j = j, base = base, x = base.X, y = base.Y, z = base.Z,
+			tier = tier, part = part, template = k.template, cloud = k.cloud, kind = kind, i = i, j = j, base = base, x = base.X, y = base.Y, z = base.Z,
 			turn = CFrame.Angles(0, yaw, 0), height = k.height * tall * tier.tall, seed = x * 0.13 + z * 0.09,
 			sink = tier.far and 0.35 or 0.22, grown = 0, want = want, squash = 1,
 			p = 0, gx = 0, gz = 0, hold = 0, goal = 0, hx = 0, hz = 0,
@@ -520,6 +570,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	renew(dt)
 	arrange(ahead(center, dt), dt)
 	walkerTimer -= dt
 	if walkerTimer <= 0 then
