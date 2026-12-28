@@ -67,6 +67,10 @@ check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil an
 	"у могильщика, труппы и йети рекордов ещё нет")
 moved = Schema.migrate({ version = 7, trials = { reached = 6, best = { ["2"] = 20, ["3"] = 30, ["4"] = 40, ["5"] = 50 } } }).trials
 check(moved.reached == 6 and moved.best["2"] == 20 and moved.best["3"] == nil and moved.best["4"] == nil and moved.best["5"] == 50, "рекорды волков стёрты, остальные целы")
+for _, bad in ipairs({ "x", 0, 99 }) do
+	moved = Schema.migrate({ version = 7, trials = { reached = bad, best = { ["3"] = 30, ["4"] = 40 } } }).trials
+	check(moved.reached == 5 and moved.best["4"] == nil, "испорченный номер арки восстановлен до стирания рекордов")
+end
 moved = Schema.migrate({ version = 5, trials = { reached = 3, best = { ["1"] = 10 } } }).trials
 check(moved.reached == 3 and Rules.canStart(moved, 2) and moved.best["3"] == nil, "кто прошёл дальше, может вернуться к могильщику")
 check(Schema.migrate({ version = 4, trials = { reached = 7, best = { ["6"] = 60 } } }).trials.reached == 7, "после тролля дальше идёт робот")
