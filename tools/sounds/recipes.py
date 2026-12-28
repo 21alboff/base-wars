@@ -194,9 +194,9 @@ def _(i):
     return room(mix(
         (0, 0.7, decay(tone([980 * k], 0.22, "sine", glide=[1.8, 0.8, 0.6], seed=i), 0.07)),
         (0, 0.5, whoosh(0.2, [1500, 3800, 2200], 0.5, 0.7, 71 + i)),
-        (0.12, 0.8, thump(240 * k, 95, 0.16, 0.025, 0.05)),
-        (0.12, 0.45, rec("k_impactGlass_medium_00%d" % i, k=1.2)),
-        (0.12, 0.3, runes(0.15, 73 + i)),
+        (0.16, 0.8, thump(240 * k, 95, 0.16, 0.025, 0.05)),
+        (0.16, 0.45, rec("k_impactGlass_medium_00%d" % i, k=1.2)),
+        (0.16, 0.3, runes(0.15, 73 + i)),
     ), 0.5, 0.2)
 
 
@@ -205,7 +205,7 @@ def _():
     lay = [(0, 0.9, thump(150, 45, 0.5, 0.05, 0.15)), (0, 0.6, whoosh(0.45, [600, 2600, 1200], 0.35, 0.9, 81)),
         (0.02, 0.5, rec(412558, 0.4, 1.0, 1.3, lo=150, out=0.3), "peak")]
     for i, f in enumerate((587.33, 698.46, 880)): # три копии — три голоса аккорда один за другим
-        at = 0.18 + i * 0.09
+        at = 0.2 + i * 0.07
         lay += [(at, 0.45, ring(f, 0.9, GLASS, 0.3, 82 + i)), (at, 0.4, whoosh(0.25, [800, 3000 + 600 * i, 1500], 0.3, 0.6, 85 + i)), (at, 0.5, thump(190 + 30 * i, 80, 0.2, 0.03, 0.06))]
     return room(mix(*lay, (0.3, 0.3, sparkle(0.8, D, 26, 88, 0.14, 1.4))), 1.4, 0.3)
 
@@ -683,7 +683,7 @@ def flame(kind, dur, seed):
 FLAMES = {
     "MageCast": ("mage", 0, 0.25, 8), "MageHit1": ("mage", 0, 0.45, 5), "MageHit2": ("mage", 0, 0.45, 5), "MageHit3": ("mage", 0, 0.9, 5), "MageBlink": ("mage", 0.18, 0.8, 5),
     "MageShieldBreak": ("mage", 0, 0.7, 8), "MageShield": ("mage", 0, 0.9, 7), "MageVortex": ("mage", 0.14, 1.7, 6), "MageArrow": ("mage", 0.05, 1.0, 5), "MageEclipse": ("mage", 0.33, 1.6, 7),
-    "MageOrb": ("mage", 0.12, 0.35, 6), "MageClones": ("mage", 0.1, 0.9, 6), "MageCloneEnd": ("mage", 0, 0.5, 4),
+    "MageOrb": ("mage", 0.16, 0.35, 6), "MageClones": ("mage", 0.1, 0.9, 6), "MageCloneEnd": ("mage", 0, 0.5, 4),
     "ArumagusGrow": ("mage", 0, 1.3, 7), "ArumagusLand": ("mage", 0, 0.9, 8), "ArumagusStep": ("mage", 0, 0.4, 9), "ArumagusBeam": ("mage", 0, 1.4, 7), "ArumagusNova": ("mage", 0, 1.2, 6), "ArumagusBoom": ("mage", 0.45, 2.0, 7),
     "RogueSwing": ("rogue", 0, 0.24, 7), "RogueHit1": ("rogue", 0, 0.35, 6), "RogueHit2": ("rogue", 0, 0.35, 6), "RogueHit3": ("rogue", 0, 0.8, 6), "RogueDash": ("rogue", 0.12, 0.8, 5),
     "RogueSmoke": ("rogue", 0.05, 2.0, 4), "RoguePoison": ("rogue", 0.3, 0.8, 6), "RogueSweep": ("rogue", 0.1, 0.8, 6), "RogueMark": ("rogue", 0.24, 1.2, 6),

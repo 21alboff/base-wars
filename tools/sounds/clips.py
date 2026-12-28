@@ -23,7 +23,7 @@ def blows(cls, at):
 
 
 C = {
-    "strike.mage": blows("Mage", BLOWS + tuple(t + 2.8 for t in BLOWS)), "strike.rogue": blows("Rogue", BLOWS + tuple(t + 2.8 for t in BLOWS)), "strike.necro": blows("Necro", BLOWS + tuple(t + 2.8 for t in BLOWS)),
+    "strike.mage": blows("Mage", BLOWS), "strike.rogue": blows("Rogue", BLOWS + tuple(t + 2.8 for t in BLOWS)), "strike.necro": blows("Necro", BLOWS + tuple(t + 2.8 for t in BLOWS)),
     "mage.Q.A": [(0.6, "MageBlink")],
     "mage.Q.B": [(0.4, "MageShield"), (3.10, "MageShieldBreak")],
     "mage.W.A": [(0.5, "MageVortex")],
@@ -52,10 +52,10 @@ C = {
 # где лежит показ: ролик, начало, длина (секунды)
 FILMS = {}
 for film, scenes in {
-    "sposobnosti-mag": (("strike.mage", 5.6), ("mage.Q.A", 3), ("mage.Q.B", 3.6), ("mage.W.A", 3.4), ("mage.W.B", 3), ("mage.W.C", 4.4), ("mage.R.A", 4.8)),
+    "mag-pechati": (("strike.mage", 2.8), ("mage.Q.A", 3), ("mage.Q.B", 3.6), ("mage.W.A", 3.4), ("mage.W.B", 3), ("mage.W.C", 4.4), ("mage.R.A", 4.8), ("arumagus", 9.9)),
     "sposobnosti-lihodey": (("strike.rogue", 5.6), ("rogue.Q.A", 3.4), ("rogue.Q.B", 4), ("rogue.W.A", 4), ("rogue.W.B", 3.2), ("rogue.W.C", 4)),
     "sposobnosti-povelitel-mertvyh": (("strike.necro", 5.6), ("necro.Q.A", 3.8), ("necro.Q.B", 3.4), ("necro.W.A", 4.2), ("necro.W.B", 3.8), ("necro.W.C", 4.6)),
-    "ultimeyty-mogilnoe-plamya": (("tanets-teney", 4.4), ("kostyanoy-ispolin", 10.9), ("arumagus", 9.9)),
+    "ultimeyty-mogilnoe-plamya": (("tanets-teney", 4.4), ("kostyanoy-ispolin", 10.9)),
 }.items():
     at = 0
     for tag, dur in scenes:
@@ -91,7 +91,7 @@ def make(tag):
 
 def whole(film):
     """целый ролик со звуком, картинка не перекодируется"""
-    cues = [(start + q[0], *q[1:]) for tag, (f, start, _) in FILMS.items() if f == film for q in C[tag]]
+    cues = [(start + q[0], *q[1:]) for tag, (f, start, _) in FILMS.items() if f == film for q in C[tag] if q[0] < FILMS[tag][2]]
     extra[film] = ["-c:v", "copy"]
     mux(["-i", os.path.join(films, film + ".mp4")], track(cues, sum(d for f, _, d in FILMS.values() if f == film)), film)
     return film
@@ -99,5 +99,5 @@ def whole(film):
 
 extra = {}
 with ThreadPoolExecutor(3) as p:
-    for r in p.map(whole, {f for f, _, _ in FILMS.values()}): print(r)
+    for r in p.map(whole, sorted({f for f, _, _ in FILMS.values()})): print(r)
     for r in p.map(make, C): print(r)
