@@ -302,7 +302,7 @@ HintTip.attach(armyPanel, function()
 		return nil
 	end
 	return "Армия, уровень " .. a.level, string.format("Золото в кармане: %d. Вернитесь на базу: золото само уйдёт в казну.\n%s", player:GetAttribute("Pocket") or 0,
-		a.nextPrice and string.format("В казне %d из %d. Нажмите, чтобы увидеть, что даст %d уровень.", a.treasury, a.nextPrice, a.level + 1) or "Это высший уровень армии.")
+		a.nextPrice and string.format("%s %d из %d. Нажмите, чтобы увидеть, что даст %d уровень.", state.allies and "В общей казне" or "В казне", a.treasury, a.nextPrice, a.level + 1) or "Это высший уровень армии.")
 end, { mouse = true })
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
@@ -396,7 +396,7 @@ refreshChoice = function()
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
-		choiceWindow.setClock(string.format("В казне %d из %d", a.treasury, a.nextPrice))
+		choiceWindow.setClock(string.format("%s %d из %d", state.allies and "В общей казне" or "В казне", a.treasury, a.nextPrice))
 	end
 	placeChoice()
 	choicePanel.Visible = true
