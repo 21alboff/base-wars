@@ -387,6 +387,7 @@ local function castFx(a)
 	local up = tag == "mage.W.C" and owner and Upgrades.totals(Upgrades.split(owner:GetAttribute("Upgrades"))) or {}
 	local shield = tag == "mage.Q.B" and owner or nil
 	local broken = shield and shield:GetAttribute("ShieldBroken") -- сервер прибавляет единицу, когда щит пробит
+	local side = owner and owner:GetAttribute("MatchSide")
 	Show.play(tag, {
 		who = a.holder, cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs, places = cfg.places,
 		frame = function()
@@ -398,6 +399,8 @@ local function castFx(a)
 		alive = function() -- герой погиб, ушёл или применил то же ещё раз: старый эффект гаснет
 			return a.root.Parent ~= nil and a.hum.Health > 0 and a.casts[tag] == serial
 				and (not shield or shield:GetAttribute("ShieldBroken") == broken)
+				-- матч решён или герой ушёл из него: шары затмения не кружат дальше (отчёт dot 423)
+				and (tag ~= "mage.W.C" or not side or owner:GetAttribute("MatchSide") == side and not workspace:GetAttribute("MatchOver"))
 		end,
 		gone = function() -- погас не потому, что пробит
 			return a.root.Parent == nil or a.hum.Health <= 0 or a.casts[tag] ~= serial
