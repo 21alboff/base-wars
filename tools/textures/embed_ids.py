@@ -4,7 +4,7 @@
 картинкам, что стоят в свойствах объектов места, а номера внутри скриптов не замечает: в Studio картинка есть,
 в опубликованной игре пусто. Поэтому каждый такой номер ставим ещё и в свойство объекта SurfaceAppearance
 в ServerStorage.ImagePermits. Папка остаётся на сервере, телефон её не получает.
-Свои звуки (HeroSounds) закрыты так же: их номера ставим в свойство объекта Sound.
+Свои звуки (HeroSounds, SoundBank) закрыты так же: их номера ставим в свойство объекта Sound.
 
 Запуск:  python3 tools/textures/embed_ids.py          записать assets/ImagePermits.model.json
          python3 tools/textures/embed_ids.py --check  только проверить, что в файле есть все номера
@@ -13,8 +13,8 @@ import json, os, re, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "ImagePermits.model.json")
-SKIP = {"HDAssets.lua", "SoundBank.lua"}  # модели (их грузит сервер) и звуки (общие, из библиотеки Roblox)
-SOUNDS = {"HeroSounds.lua"}  # свои звуки, загруженные с аккаунта
+SKIP = {"HDAssets.lua"}  # модели: их грузит сервер
+SOUNDS = {"HeroSounds.lua", "SoundBank.lua"}  # звуки: длинный номер у своих и новых, старые из библиотеки Roblox короче
 ID = re.compile(r"(?<!\d)\d{13,16}(?!\d)")  # у наших картинок 14–15 цифр, у библиотечных звуков 10
 
 

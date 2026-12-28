@@ -240,6 +240,13 @@
    }
   },
   {
+   "name": "SoundBank_108535041968432",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://108535041968432"
+   }
+  },
+  {
    "name": "Theme_109065559795112",
    "className": "SurfaceAppearance",
    "properties": {
@@ -377,6 +384,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://112206296864542"
+   }
+  },
+  {
+   "name": "SoundBank_112399021219412",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://112399021219412"
    }
   },
   {
@@ -552,6 +566,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://117606216980302"
+   }
+  },
+  {
+   "name": "SoundBank_117803469101180",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://117803469101180"
    }
   },
   {
@@ -905,6 +926,13 @@
    }
   },
   {
+   "name": "SoundBank_127645268874265",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://127645268874265"
+   }
+  },
+  {
    "name": "SkillFilms_127698132275442",
    "className": "SurfaceAppearance",
    "properties": {
@@ -923,6 +951,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://128042212749739"
+   }
+  },
+  {
+   "name": "SoundBank_128196798646089",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://128196798646089"
    }
   },
   {
@@ -951,6 +986,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://129788561869986"
+   }
+  },
+  {
+   "name": "SoundBank_129848147856970",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://129848147856970"
    }
   },
   {
@@ -1367,6 +1409,13 @@
    }
   },
   {
+   "name": "SoundBank_138762693029162",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://138762693029162"
+   }
+  },
+  {
    "name": "SkillFilms_139287721718305",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1476,6 +1525,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://70468956227796"
+   }
+  },
+  {
+   "name": "SoundBank_70708597158423",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://70708597158423"
    }
   },
   {
@@ -1651,6 +1707,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://75552359035907"
+   }
+  },
+  {
+   "name": "SoundBank_75598486712552",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://75598486712552"
    }
   },
   {
@@ -1847,6 +1910,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://80608299340125"
+   }
+  },
+  {
+   "name": "SoundBank_81254437672414",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://81254437672414"
    }
   },
   {
@@ -2389,6 +2459,13 @@
    }
   },
   {
+   "name": "SoundBank_95907464175039",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://95907464175039"
+   }
+  },
+  {
    "name": "Theme_96173963490541",
    "className": "SurfaceAppearance",
    "properties": {
@@ -2421,6 +2498,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://97129687885788"
+   }
+  },
+  {
+   "name": "SoundBank_97139696008330",
+   "className": "Sound",
+   "properties": {
+    "SoundId": "rbxassetid://97139696008330"
    }
   },
   {
