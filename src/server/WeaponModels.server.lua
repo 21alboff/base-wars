@@ -84,7 +84,7 @@ end
 
 -- Действующие лица выхода босса: показывает их только клиент
 local SITTER = "Creep_OgreSit"
-local PROPS = { Boss_Porter = 5, Boss_Throne = 8.09, [SITTER] = 0 }
+local PROPS = { Boss_Porter = 5, Boss_Throne = 8.09, [SITTER] = 0, Ult_BoneGiant = 0, Ult_Arumagus = 0 } -- исполин и Арумагус: тела ультимейтов (UltShow, FormShow)
 local props = Instance.new("Folder")
 props.Name = "BossProps"
 props.Parent = ReplicatedStorage
@@ -97,6 +97,11 @@ local function shareProp(name)
 		m = HDModels.fitExact(name, CFrame.new(0, 5, 0), require(Shared:WaitForChild("CreepShapes"))[name], 1)
 		if m then
 			m.PrimaryPart, m.WorldPivot = nil, CFrame.new()
+		end
+	elseif PROPS[name] == 0 then
+		m = HDModels.fitExact(name, CFrame.new(), require(Shared:WaitForChild("CreepShapes"))[name], 1)
+		if m then
+			m.PrimaryPart, m.WorldPivot = nil, CFrame.new() -- подошва в нуле, лицом в -Z
 		end
 	else
 		m = HDModels.actor(name, CFrame.new(), { height = PROPS[name] })

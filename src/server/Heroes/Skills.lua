@@ -1134,7 +1134,7 @@ local function danceTick(player, s, t)
 			local e = list[i]
 			if hitCreep(player, e.model, sk.hits, root.Position) > 0 then
 				dance.count[e.model] = (dance.count[e.model] or 0) + 1
-				if i == 1 then
+				if i == 1 and (e.at - dance.last).Magnitude > 0.5 then
 					-- тень несётся от прошлой жертвы к новой
 					tagFx(boltFx(dance.last, e.at, classColor(player), 0.3), "rogue.R.A.hit", player, { FxFrom = dance.last, FxCount = dance.n })
 					dance.last = e.at
@@ -1495,7 +1495,7 @@ function Skills.use(player, slot, aim)
 		end
 		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
-			if it.castHaste and not s.form then -- у облика своя скорость
+			if it.castHaste and not s.form and not s.dance then -- у облика и танца своя скорость
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
 				player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + it.castHaste.time)
 			end

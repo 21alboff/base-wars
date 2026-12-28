@@ -715,6 +715,9 @@ local function lightAttack()
 	if not alive() or now < busyUntil or now < stunUntil or choosing() or player:GetAttribute("Held") then
 		return
 	end
+	if (player:GetAttribute("DanceUntil") or 0) > workspace:GetServerTimeNow() then
+		return -- «Танец теней»: за героя бьют тени
+	end
 	attackQueued = false
 	local index = series.swing(now)
 	local lightTime = H.light.time * (player:GetAttribute("AttackSpeed") or 1) -- Ловкость бьёт серию быстрее

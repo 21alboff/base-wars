@@ -359,6 +359,9 @@ end
 local function strikeFx(a)
 	local skill, root = a.skill, a.root
 	if skill.strike then
+		if a.character:GetAttribute("FormHidden") then
+			return -- бьёт тень, а не он
+		end
 		if near(root.Position) then
 			Show.strike(classOf(a), a.strike, flatFrame(root))
 		end
@@ -408,13 +411,14 @@ end
 
 -- Удар серии. Способность важнее: пока она не дошла до своего удара, взмах её не перебивает.
 local strikes = {}
-local function startStrike(a, index, late)
+-- shade — «Танец теней»: героя не видно, но серию он бьёт, с него берут позы тени (UltShow)
+local function startStrike(a, index, late, shade)
 	local class = classOf(a) or "mage"
 	local base = Poses.strikeOf(class, index)
-	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") then
+	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") and not shade then
 		return -- «Арумагус»: тела нет, вместо взмаха луч (FormShow)
 	end
-	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
+	if not shade and a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
 		return
 	end
 	local skill = strikes[base]
@@ -861,6 +865,13 @@ local function onSkillPart(obj)
 	end
 	if a and tag == "mage.W.A" then
 		c.from = a.root.Position
+	end
+	c.n = obj:GetAttribute("FxCount") or c.n -- какой по счёту удар «Танца теней»
+	if a and tag == "rogue.R.A.hit" then
+		startStrike(a, (c.n - 1) % 3 + 1, 0.05, true)
+	elseif a and tag == "rogue.R.A.end" then
+		stopSkill(a)
+		startSkill(a, "R", "B") -- вышел из тени на колено
 	end
 	Show.play(tag, c)
 end

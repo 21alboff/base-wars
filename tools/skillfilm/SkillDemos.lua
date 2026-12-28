@@ -615,13 +615,14 @@ S["rogue.R.A"] = { time = 4.4, wide = 22.5, play = function(t, s)
 			local pose = Poses.strikeOf("rogue", (i - 1) % 3 + 1)
 			s.hero.pose, s.hero.blade = Poses.sample(pose, 0.05 + (t - at) * 0.85)
 		end
-		local ago = t - (at + 0.12)
-		if t >= at + DANCE.beat and ago < 0.95 then
-			table.insert(s.clones, { x = 0, z = 0, ago = ago, a = 1 - part(ago, 0.2, 0.95) })
+		local ago = t - (at + 0.22) -- тень бьёт вместе с невидимым героем, потом замирает и тает
+		if t >= at and ago < 0.55 then
+			table.insert(s.clones, { x = 0, z = 0, ago = math.max(0, ago), a = part(t, at, at + 0.06) * (1 - part(ago, 0.08, 0.55)) })
 		end
 	end
+	s.hero.alpha = t >= DANCE.time(1) and t < finish and 0 or 1 -- сам герой в тени
 	if t >= finish then
-		s.hero.x = 9.6
+		s.hero.x, s.hero.z = -1.2, 2
 		act(s, t, finish, Poses.get("rogue", "R", "B"))
 	end
 	for i, c in ipairs(DANCE.foes) do

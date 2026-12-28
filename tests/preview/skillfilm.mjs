@@ -31,7 +31,7 @@ const NEXT={LeftArm:'LeftForeArm',LeftForeArm:'LeftHand',RightArm:'RightForeArm'
 const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI),V=(...a)=>new T.Vector3(...a),down=V(0,-1,0);
 const canvasMat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,...o});
 const HEROES={},SHADE=0x7a2ad8; // тени Лиходея темнее копий мага
-function ghost(o,c=0x4a6cff){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(c);M.emissiveIntensity=.55;if(c==SHADE)M.color.set(0x1a1024);M.emissiveMap=null;o.castShadow=false}
+function ghost(o,c=0x4a6cff){o.material=o.material.clone();const M=o.material;M.transparent=true;M.opacity=.55;M.emissive=new T.Color(c);M.emissiveIntensity=c==SHADE?.2:.55;if(c==SHADE)M.color.set(0x2a1c3c);M.emissiveMap=null;o.castShadow=false}
 // mage1..3 — полупрозрачные копии мага (строки CL), rogue1..4 — тени Лиходея: стоят, где он был CL[4] кадров назад
 for(const key of ['mage','rogue','necro','mage1','mage2','mage3','rogue1','rogue2','rogue3','rogue4']){
  const c=key.replace(/[0-9]/,'');const g=(await load('/hero/'+c+'.glb')).scene;let m;g.updateMatrixWorld(true);g.traverse(o=>{if(o.isSkinnedMesh)m=o});
@@ -74,7 +74,7 @@ function hero(cls,b){arm(cls);past.push(b);if(past.length>60)past.shift();if(cls
  for(const c in HEROES){const i=+c.at(-1)||0,on=i?c.startsWith(cls)&&!!clones[i-1]&&+clones[i-1][3]>.03:c==cls&&!hidden;HEROES[c].m.visible=on;for(const g of HEROES[c].gear)g.o.visible=on;if(TOOLS[c])for(const o of TOOLS[c])o.visible=on}
  sword.visible=!hidden;orbGlow.visible=cls=='mage'&&!hidden;pose(cls,cls,b,sword,orbGlow);
  clones.forEach((w,i)=>{const key=cls+(i+1),d=[+w[1],0,+w[2]],old=past[Math.max(0,past.length-(w[4]?1+ +w[4]:2+i))],b2={};for(const n in old)b2[n]=old[n].map((x,j)=>j<3?x+d[j]:x);
-  for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=.55*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=.55*w[3]});pose(key,cls,b2,...TOOLS[key])})}
+  for(const o of [HEROES[key].m,...HEROES[key].gear.map(q=>q.o)])o.material.opacity=(cls=='rogue'?.92:.55)*w[3];TOOLS[key][0].traverse(o=>{if(o.isMesh)o.material.opacity=(cls=='rogue'?.92:.55)*w[3]});pose(key,cls,b2,...TOOLS[key])})}
 function pose(key,cls,b,sword,orbGlow){const h=HEROES[key];
  const rot={},pos={},half=mat3(b.LowerTorso).slerp(mat3(b.UpperTorso),.5);
  for(const n in PARTS){const r0=h.rest[n];if(!r0)continue;const q=n=='Spine'?half:mat3(b[PARTS[n]]);rot[n]={part:q,q:q.clone().multiply(turn).multiply(r0.c).multiply(r0.q)}}
@@ -97,8 +97,8 @@ for(const n in BN){const g=BN[n],G=[];g.updateMatrixWorld(true);const b=new T.Bo
 function stagePart(f){for(const p of f.parts){const L=BN[p.s];if(!L)continue;const c=p.m;const M=new T.Matrix4().set(c[3],c[4],c[5],c[0],c[6],c[7],c[8],c[1],c[9],c[10],c[11],c[2],0,0,0,1).scale(V(...p.z));for(const[g,m]of L){const o=keep(new T.Mesh(g,m));o.matrixAutoUpdate=false;o.matrix.copy(M);o.castShadow=o.receiveShadow=true}}}
 // Костяной исполин (строки GIANT: движение, секунда, вес, x, z): модель со скелетом и движениями из Blender
 let giants=[],GI=null;const LOOP=n=>/^(Walk|Idle|Run|Beam|Drain)$/.test(n);
-if(GIANT){const g=await load('/giant.glb');GI={g:g.scene,mix:new T.AnimationMixer(g.scene),a:{}};const ARU=g.animations.some(a=>a.name=='Form');GI.aru=ARU;GI.s=ARU?11/12:13/12;GI.ring=g.scene.getObjectByName('Ring');g.scene.scale.setScalar(GI.s);g.scene.rotation.y=Math.PI/2;
- g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const M=o.material;if(ARU){if(M.name=='Gold'||M.name=='Bronze'){M.metalness=.35;M.emissive.copy(M.color);M.emissiveIntensity=.18;return}if(M.name=='Rune'||M.name=='Eyes'||M.name=='Core'){M.emissiveIntensity=M.name=='Core'?1.2:2.2;return}M.metalness=0;M.roughness=.42;M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat au=smoothstep(.0,.12,diffuseColor.r-diffuseColor.b);totalEmissiveRadiance+=(1.-au)*(diffuseColor.rgb*(.4+1.5*smoothstep(.12,.6,diffuseColor.r))+vec3(.015,.005,.03));')};return}M.metalness=0;M.roughness=.8;M.side=T.DoubleSide;M.color.set(0xeef3ff);
+if(GIANT){const g=await load('/giant.glb');GI={g:g.scene,mix:new T.AnimationMixer(g.scene),a:{}};const ARU=g.animations.some(a=>a.name=='Form');GI.aru=ARU;GI.s=ARU?.8:1;GI.ring=g.scene.getObjectByName('Ring');g.scene.scale.setScalar(GI.s);g.scene.rotation.y=Math.PI/2;
+ g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const M=o.material;if(ARU){M.metalness=0;M.roughness=.5;if(M.name=='Palette'){M.emissive=new T.Color(0xffffff);M.emissiveMap=M.map;M.emissiveIntensity=.45}return}M.metalness=0;M.roughness=.8;M.side=T.DoubleSide;M.color.set(0xeef3ff);
   M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat vi=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))*4.,0.,1.)*step(.3,diffuseColor.g);totalEmissiveRadiance+=diffuseColor.rgb*vi*.8;')}});
  for(const c of g.animations){const a=GI.mix.clipAction(c);a.setLoop(LOOP(c.name)?T.LoopRepeat:T.LoopOnce);a.clampWhenFinished=true;a.play();a.setEffectiveWeight(0);GI.a[c.name]=a}
  GI.l=new T.PointLight(0x30ff90,0,16,1.6);S.add(g.scene,GI.l)}

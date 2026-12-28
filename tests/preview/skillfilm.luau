@@ -4,7 +4,7 @@
 local Beast, Creep = require("BeastPose"), require("CreepShow")
 local Demos = require("SkillDemos").use(P)
 local Blaze = require("BlazeFx")
-local OUT = FPS -- кадров в секунду в готовом показе; считаем вдвое чаще
+local OUT = FILM_FPS -- кадров в секунду в готовом показе; считаем вдвое чаще
 local SK, STAND = Beast.skeleton(false), 2.2
 local UP3 = V3(0, 3, 0)
 
@@ -184,24 +184,24 @@ local CUES = {
 	end } },
 	["necro.E.C"] = {},
 }
-do -- Танец теней: тень летит от прошлого места к новому
+do -- Танец теней: тень летит от прошлой жертвы к новой
 	local D = Demos.DANCE
-	local cues = { cast(D.go + 0.2, "rogue.R.A", { center = G(D.start), r = 7, dur = 1.2 }) }
+	local time = D.time(#D.order) + D.beat - D.go
+	local cues = { cast(D.go + 0.1, "rogue.R.A", { center = G(D.start), r = 11, dur = time }) }
 	local last = V3(D.start, 3, 0)
 	for i = 1, #D.order do
-		local x, z, f = D.at(i)
-		local from, to = last, V3(x, 3, z)
+		local _, _, f = D.at(i)
+		local from, to = last, V3(f[1], 2.4, f[2])
 		last = to
 		table.insert(cues, { D.time(i), function()
-			Show.play("rogue.R.A.hit", { from = from, to = to, at = V3(f[1], 2.2, f[2]), n = i })
+			Show.play("rogue.R.A.hit", { from = from, to = to, n = i })
 		end })
 	end
 	table.insert(cues, { D.time(#D.order) + D.beat, function()
-		local points = {}
-		for i, f in ipairs(D.foes) do
-			points[i] = V3(f[1], 2.2, f[2])
+		Show.play("rogue.R.A.end", { center = G(-1.2, 2) })
+		for _, f in ipairs(D.foes) do
+			Show.play("rogue.R.A.burst", { center = G(f[1], f[2]) })
 		end
-		Show.play("rogue.R.A.end", { center = G(9.6), points = points })
 	end })
 	CUES["rogue.R.A"] = cues
 end
@@ -221,9 +221,9 @@ do -- Костяной исполин
 		{ D.rise + 2.02, function()
 			Show.play("necro.R.A.roar", { at = V3(D.x + 0.6, 8.4, z) })
 		end }, { D.slam + 0.88, function()
-			Show.play("necro.R.A.slam", { center = G(stand + 5.6, z), r = 7 })
+			Show.play("necro.R.A.slam", { center = G(stand + 5.6, z), r = 8 })
 		end }, { D.sweep + 0.70, function()
-			Show.play("necro.R.A.sweep", { cf = CFrame.lookAt(V3(stand, 4, z), V3(stand + 5, 4, z)), r = 8.4 })
+			Show.play("necro.R.A.sweep", { cf = CFrame.lookAt(V3(stand, 4, z), V3(stand + 5, 4, z)), r = 10.5 })
 		end }, { D.sink + 0.7, function()
 			Show.play("necro.R.A.end", { center = G(stand, z), r = 6 })
 		end }, crack(D.sink + 1.15, stand + 1.5, z, 4, 10), crack(D.sink + 1.6, stand, z, 3.4, 8) }
@@ -257,33 +257,26 @@ do -- Арумагус
 	local D = Demos.ARUMAGUS
 	local x = D.stand
 	local function body() -- середина груди исполина
-		return V3(D.at(clock), 6.9, 0)
+		return V3(D.at(clock), 5.5, 0)
 	end
 	local function alive()
 		return clock < D.blast
 	end
-	local cues = { { 0.3, function()
-		Show.play("mage.R.B.gather", { center = G(D.x), at = V3(D.x, 5, 0), dur = 0.6 })
-	end }, { D.form, function()
+	local cues = { { D.form - 0.1, function()
 		Show.play("mage.R.B", { body = true, dur = D.blast - D.form, alive = alive, follow = function()
 			return V3(D.at(clock), 3, 0)
 		end, energy = function()
 			return math.clamp((clock - D.beam) / 4, 0, 1)
 		end })
-	end }, { D.form + 0.36, function()
-		Show.play("mage.R.B.grow", { at = V3(D.x, 7.4, 0) })
-	end }, { D.form + 0.95, function()
-		Show.play("mage.R.B.land", { center = G(D.x), r = 6 })
 	end }, { D.beam + 0.2, function()
-		Show.play("mage.R.B.beam", { dur = 1.4, size = 1.7, from = function()
-			return body() + V3(1.1, -0.6, 0)
+		Show.play("mage.R.B.beam", { dur = 1.4, size = 1.4, from = function()
+			return body() + V3(1.4, 0, 0)
 		end, to = function()
 			return V3(15, 1.6, 0)
 		end, alive = function()
 			return clock < D.beam + 1.6
 		end })
 	end }, { D.nova + 0.4, function()
-		Show.play("mage.R.B.land", { center = G(x + 3.6), r = 5 })
 		Show.play("mage.R.B.nova", { center = G(x), r = 14 })
 	end }, { D.drain + 0.1, function()
 		Show.play("mage.R.B.field", { r = 13, dur = 1.7, follow = function()
