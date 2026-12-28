@@ -6,6 +6,7 @@
 --
 -- У модели две раскраски: в файле боя латы треснувшие, золотую на первую половину выхода берём с карточки Paladin_Light.
 
+local Players = game:GetService("Players")
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -173,12 +174,12 @@ function PaladinFx.torch(b, i)
 	end
 	return 1 + 0.9 * (1 - smooth(lit, lit + 2, b)), VIOLET
 end
-local torches = nil -- { деталь, её цвет, свет, его цвет }
-local function violet(folder)
-	if torches or not folder then
+local function violet(st, folder) -- st.torches: { деталь, её цвет, свет, его цвет }
+	if st.torches or not folder then
 		return
 	end
-	torches = {}
+	local torches = {}
+	st.torches = torches
 	for _, p in ipairs(folder:GetChildren()) do
 		if p.Name == "Torch" and p:IsA("BasePart") then
 			local l = p:FindFirstChildOfClass("PointLight")
@@ -190,14 +191,14 @@ local function violet(folder)
 		end
 	end
 end
-local function restore()
-	for _, t in ipairs(torches or {}) do
+local function restore(st)
+	for _, t in ipairs(st.torches or {}) do
 		t[1].Color = t[2]
 		if t[3] then
 			t[3].Color = t[4]
 		end
 	end
-	torches = nil
+	st.torches = nil
 end
 
 ------------------------------------------------------------------
@@ -413,7 +414,7 @@ function PaladinFx.after(st, srv, dt)
 	if dead then
 		move, t = nil, nil
 	end
-	violet(model.Parent)
+	violet(st, model.Parent)
 
 	-- один раз, когда секунда клипа пройдена
 	if move ~= st.actMove or t and t < (st.actWas or 0) then
@@ -542,8 +543,19 @@ function PaladinFx.after(st, srv, dt)
 			end
 		end
 	end
-	st.gloom = (st.gloom or dark) + (dark - (st.gloom or dark)) * math.min(1, (dt or 0.016) * 6)
-	Light.dusk(st.gloom)
+	-- небо одно на всех боссов: темнит только тот, с кем игрок бьётся сам. Погиб или вышел — светлеет, чужой бой неба не трогает
+	local arena = Players.LocalPlayer and Players.LocalPlayer:GetAttribute("ArenaFight")
+	local own = arena ~= nil and model.Parent ~= nil and model.Parent.Name == arena
+	if own or st.gloom then
+		dark = own and dark or 0
+		local gloom = st.gloom or dark
+		gloom += (dark - gloom) * math.min(1, (dt or 0.016) * 6)
+		if not own and gloom < 0.01 then
+			gloom = nil
+		end
+		st.gloom = gloom
+		Light.dusk(gloom or 0)
+	end
 	shine(st, srv, power, dead and 0 or 1, color)
 end
 
@@ -554,9 +566,12 @@ function PaladinFx.leave()
 end
 
 -- Босса больше нет: свет арены и факелы прежние
-function PaladinFx.gone()
-	restore()
-	Light.dusk(0)
+function PaladinFx.gone(st)
+	restore(st)
+	if st.gloom then
+		st.gloom = nil
+		Light.dusk(0)
+	end
 end
 
 return PaladinFx

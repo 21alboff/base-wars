@@ -44,6 +44,7 @@ __M.StrikeFx = function() return setmetatable({}, { __index = function(_, k) ret
 __NOW = 100
 local os = { clock = function() return __NOW end }
 rawset(workspace, "GetServerTimeNow", function() return __NOW end)
+rawset(game:GetService("LocalizationService"), "RobloxLocaleId", "ru-ru")
 __SIGNALS.PreSimulation = true
 __SIGNALS.AncestryChanged = true
 local SOUNDS = {}

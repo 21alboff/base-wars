@@ -6296,6 +6296,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("на половине здоровья встали скелеты: " .. n, n == 2 and #beasts() == 1)
 			deliver()
 			check("в бою ночь", require("LightDirector").current() == "ArenaNight")
+			check("свой бой известен: " .. tostring(A:GetAttribute("ArenaFight")), arena() and A:GetAttribute("ArenaFight") == arena().Name)
 			do -- герой в темноте подсвечен, в яме ещё и обведён
 				local body = A.Character
 				local function frames(n)
@@ -6333,7 +6334,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				deliver()
 				RunService.RenderStepped:__fire(1 / 30)
 			end
-			check("после боя светло: " .. require("LightDirector").current(), require("LightDirector").current() == "Hypogeum" and A:GetAttribute("ArenaDark") == nil)
+			check("после боя светло: " .. require("LightDirector").current(), require("LightDirector").current() == "Hypogeum" and A:GetAttribute("ArenaDark") == nil and A:GetAttribute("ArenaFight") == nil)
 			check("после боя подсветки героя нет", not A.Character.HumanoidRootPart:FindFirstChild("NightHero"))
 		end
 		do -- экран повернули: полоса встаёт заново, без нового показа

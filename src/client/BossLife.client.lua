@@ -146,7 +146,7 @@ local function step(dt)
 		if not model.Parent then
 			live[model] = nil
 			if st.style.gone then
-				st.style.gone()
+				st.style.gone(st)
 			end
 			continue
 		end
@@ -199,7 +199,7 @@ CollectionService:GetInstanceRemovedSignal(Bosses.TAG):Connect(function(model)
 	local st = live[model]
 	live[model] = nil
 	if st and st.style.gone then
-		st.style.gone()
+		st.style.gone(st)
 	end
 end)
 for _, m in ipairs(CollectionService:GetTagged(Bosses.TAG)) do

@@ -60,7 +60,7 @@ local function lane(parent, at)
 end
 
 -- Общее у труппы: чтобы два номера не приходились на один миг, и кто ещё на ногах
-local troupes = setmetatable({}, { __mode = "k" }) -- [список существ боя] = { strikes = { время удара } }
+local troupes = setmetatable({}, { __mode = "k" }) -- [список существ боя] = { strikes = { [артист] = { время удара, приём } } }
 local function troupe(m)
 	local t = troupes[m.pack]
 	if not t then
@@ -83,15 +83,15 @@ local function mate(m, kind)
 	return nil
 end
 
--- Свободен ли миг at для удара; занимает его
-local function book(m, at)
+-- Свободен ли миг at для удара приёмом move; занимает его
+local function book(m, at, move)
 	local list = troupe(m).strikes
-	for who, t in pairs(list) do
-		if who ~= m and math.abs(t - at) < R.GAP and up(who) then
+	for who, s in pairs(list) do
+		if who ~= m and R.clash(move, at, s.move, s.at) and up(who) then
 			return false
 		end
 	end
-	list[m] = at
+	list[m] = { at = at, move = move }
 	return true
 end
 
@@ -183,7 +183,7 @@ end
 -- Замах. hitIn — через сколько после него придёт удар (бомбе ещё лететь): к этому мигу зона замирает за LOCK секунд
 local function start(m, now, hero, move, tools, hitIn)
 	local windup = m.spec.windups[move] * (m.finale and R.FINALE_FAST or 1)
-	if not book(m, now + windup + (hitIn or 0)) then
+	if not book(m, now + windup + (hitIn or 0), move) then
 		return false
 	end
 	m.attacks += 1
@@ -337,12 +337,12 @@ local function bomb(m, now, api)
 	m.bombs = m.bombs or {}
 	table.insert(m.bombs, b)
 	if api.own then
-		api.own(model, m, function() -- отбил: 0 — улетела, nil — ещё высоко или уже отбита
+		api.own(model, m, function(who) -- who — чей удар. Отбил: 0 — улетела, nil — ещё высоко или уже отбита
 			local t = os.clock() - b.at
 			if b.back or b.gone or t < R.BOMB_HIT_FROM then
 				return nil
 			end
-			b.batted = true
+			b.batted, b.who = true, who
 			return 0
 		end)
 	end
@@ -384,7 +384,11 @@ local function blast(m, b, heroes, api, tools)
 	if b.back then
 		local o = b.prey
 		if up(o) then
-			o.hum:TakeDamage(math.floor(o.hum.MaxHealth * R.BOMB_HURT + 0.5))
+			local hurt = math.min(math.floor(o.hum.MaxHealth * R.BOMB_HURT + 0.5), o.hum.Health)
+			o.hum:TakeDamage(hurt)
+			if b.who and api.credit then -- урон бомбы — заслуга того, кто её отбил
+				api.credit(b.who, hurt)
+			end
 			tools.show(o, "HurtAt", srv)
 			tools.stopWindup(o)
 			tools.clear(o)

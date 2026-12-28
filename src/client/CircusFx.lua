@@ -14,6 +14,8 @@ local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
 local CircusFx = {}
 local V, rgb = Vector3.new, Color3.fromRGB
+local LANG = string.sub(game:GetService("LocalizationService").RobloxLocaleId, 1, 2)
+local HIT = (LANG == "ru" or LANG == "uk" or LANG == "be" or LANG == "kk") and "Ударьте бомбу!" or "Hit the bomb!" -- языки как у имени босса
 local FAR = 130 -- дальше этого от камеры мелочь не рисуем
 local HOT, FLAME, EMBER = rgb(255, 240, 170), rgb(255, 150, 46), rgb(214, 54, 22)
 local GLOW = rgb(255, 196, 138) -- свет огня на песке: бледнее самого огня, иначе вся арена жёлтая
@@ -78,6 +80,24 @@ local function halo(part, size)
 	image.BackgroundTransparency = 1
 	image.Image, image.ImageColor3, image.ImageTransparency = Fx.TEX.glow, FLAME, 0.4
 	image.Parent = gui
+	gui.Parent = part
+	return gui
+end
+
+-- Надпись над бомбой, пока её можно отбить (отчёт dot 435: «Отбил!» появляется уже после)
+local function hint(part)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "BombHint"
+	gui.Size, gui.StudsOffsetWorldSpace = UDim2.fromOffset(190, 30), V(0, 3.4, 0)
+	gui.AlwaysOnTop, gui.LightInfluence, gui.Enabled = true, 0, false
+	local label = Instance.new("TextLabel")
+	label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+	label.Font, label.TextSize, label.TextColor3, label.Text = Enum.Font.GothamBlack, 20, rgb(255, 244, 200), HIT
+	label:SetAttribute("NoTheme", true)
+	local line = Instance.new("UIStroke")
+	line.Color, line.Thickness = rgb(40, 14, 8), 2.5
+	line.Parent = label
+	label.Parent = gui
 	gui.Parent = part
 	return gui
 end
@@ -360,6 +380,7 @@ local function juggler(st, srv, dt, at, bone, attr, first, near)
 			local f = kit.flying[b]
 			if not f then
 				f = { fuse = flame(kit.folder, 0.6) }
+				f.hint = hint(f.fuse.core)
 				kit.flying[b] = f
 			end
 			f.mesh = f.mesh or prop("Circus_Bomb", kit.folder, FLY)
@@ -375,6 +396,7 @@ local function juggler(st, srv, dt, at, bone, attr, first, near)
 				end
 			end
 			local p = V(R.fly(a.X, a.Y, a.Z, z.X, z.Y, z.Z, k))
+			f.hint.Enabled = not back and srv - t0 >= R.BOMB_HIT_FROM
 			local spin = CFrame.Angles(-math.min(k, 1.15) * 7, 0, 0)
 			if k >= 1 and not back then -- лежит, фитиль догорает: вздувается всё чаще
 				local left = math.clamp((srv - t0 - R.BOMB_FLY) / R.BOMB_FUSE, 0, 1)
