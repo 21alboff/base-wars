@@ -4474,6 +4474,13 @@ if SCENARIO == "castledecor" then
 			assert(m and m:GetAttribute("LookFrame") and m:GetAttribute("LookSize"), "редактор не найдёт здание " .. b.id)
 			assert((m:GetAttribute("InteriorFrame") ~= nil) == (b.room == true), "комната здания не как в списке обликов: " .. b.id)
 			local frame = m:GetAttribute("LookFrame")
+			do
+				local size, inner = m:GetAttribute("LookSize"), m:GetAttribute("InteriorFrame")
+				local room = inner and frame:PointToObjectSpace(inner.Position)
+				print(string.format("-- габарит %s: %.1f x %.1f x %.1f%s", b.id, size.X, size.Y, size.Z, room and string.format(
+					", комната %.1f x %.1f x %.1f, середина вбок %.1f, наружу %.1f, пол %.1f", m:GetAttribute("InteriorSize").X, m:GetAttribute("InteriorSize").Y,
+					m:GetAttribute("InteriorSize").Z, room.X, room.Z, room.Y) or ""))
+			end
 			assert(math.abs(frame.Position.Y - Map.BaseHeight) < 3, "подошва здания не у земли: " .. b.id)
 			for _, part in ipairs(Looks.PARTS) do
 				if Looks.Extra[Looks.id(part, race, b.id)] then
