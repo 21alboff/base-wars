@@ -321,6 +321,7 @@ local choiceWindow = ArmyChoice.new(gui, {
 	end,
 })
 local choicePanel = choiceWindow.panel
+CoreCorner.follow(choicePanel) -- и сам выбор, и просмотр, когда золота ещё не хватает
 
 -- Полоска ожидания стоит строкой под плашкой хода; место и секунды обновляются каждый кадр
 local function placeWait()
@@ -529,7 +530,7 @@ local racePanel = make("Frame", {
 	BackgroundTransparency = 0.15,
 }, gui)
 CoreCorner.follow(racePanel)
-for _, attribute in ipairs({ "ArmyChoosing", "ShopOpen", "SkillWindow" }) do -- окна боя
+for _, attribute in ipairs({ "ShopOpen", "SkillWindow" }) do -- окна боя
 	CoreCorner.followAttribute(player, attribute)
 end
 corner(racePanel)

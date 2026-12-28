@@ -679,6 +679,7 @@ local ask = corner(make("Frame", {
 	BackgroundTransparency = 0.02,
 	Visible = false,
 }, askGui))
+require(script.Parent:WaitForChild("CoreCorner")).follow(ask) -- список игроков Roblox не лежит поверх
 -- бой на Арене и матч приглашение не закрывает: ждёт конца боя, пока живо
 local function placeAsk()
 	askGui.Enabled = player:GetAttribute("MatchSide") == nil and player:GetAttribute("TrialBusy") ~= "run"

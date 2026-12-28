@@ -10,15 +10,30 @@ local StarterGui = game:GetService("StarterGui")
 local CoreCorner = {}
 
 local holds = {} -- "PlayerList" -> { причина = true }
+local asking = {} -- "PlayerList" -> true, пока ждём повтора
+
+-- Roblox может отказать (интерфейс ещё грузится): повторяем раз в секунду, пока не примет то, что нужно сейчас
+local function apply(name)
+	if asking[name] then
+		return
+	end
+	local ok = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType[name], not CoreCorner.held(name))
+	if not ok then
+		asking[name] = true
+		task.delay(1, function()
+			asking[name] = nil
+			apply(name)
+		end)
+	end
+end
 
 function CoreCorner.hold(name, reason, on)
 	local set = holds[name] or {}
 	holds[name] = set
-	local was = next(set) ~= nil
+	local was = CoreCorner.held(name)
 	set[reason] = on and true or nil
-	local now = next(set) ~= nil
-	if was ~= now then
-		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType[name], not now)
+	if was ~= CoreCorner.held(name) then
+		apply(name)
 	end
 end
 

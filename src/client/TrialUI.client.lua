@@ -192,6 +192,7 @@ local resultFrame = make("Frame", {
 	Size = UDim2.new(0, 420, 0, 150),
 	Visible = false,
 }, gui)
+require(script.Parent:WaitForChild("CoreCorner")).follow(resultFrame) -- список игроков Roblox не лежит поверх
 local resultStroke = Glass.panel(resultFrame, 18, 0.2)
 resultStroke.Thickness, resultStroke.Transparency = 2, 0.1
 make("UISizeConstraint", { MaxSize = Vector2.new(420, 220) }, resultFrame)
