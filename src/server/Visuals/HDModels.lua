@@ -259,6 +259,9 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 	end
 
 	local k = Kit.new(model, origin, 1, nil)
+	if opts and opts.look then -- своя база: по этим атрибутам клиент рисует облики и ставит камеру редактора
+		HDModels.lookAt(model, opts.look, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi - lo)
+	end
 	if interior then
 		local ro = origin
 		if roof then
@@ -281,6 +284,16 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 	local w = size[1] * 0.22
 	teamFlag(k, side, lo.X - w * 0.3, lo.Z - w * 0.3, 0, math.max(size[2] * 1.1, (hi.Y - lo.Y) * 0.8), w, 0)
 	return true
+end
+
+-- Пометить здание для обликов: LookFrame — середина подошвы, +Z наружу от фасада, LookSize — габарит
+function HDModels.lookAt(model, id, frame, size)
+	model:SetAttribute("Look", id)
+	model:SetAttribute("LookFrame", frame * CFrame.Angles(0, math.pi, 0))
+	model:SetAttribute("LookSize", size)
+	pcall(function()
+		game:GetService("CollectionService"):AddTag(model, "LookHouse")
+	end)
 end
 
 -- Стена с проёмами. k — набор Kit в системе комнаты, стена стоит вдоль оси u (X или Z) на расстоянии c
@@ -1020,7 +1033,9 @@ function HDModels.loadAssets()
 		end
 	end
 	for name, entry in pairs(list) do
-		if BASE_ONLY[string.match(name, "^%a+_") or ""] then
+		if string.sub(name, 1, 5) == "Look_" then
+			continue -- другие облики зданий своего замка: грузит HomeBase.LookStock, когда замок построен
+		elseif BASE_ONLY[string.match(name, "^%a+_") or ""] then
 			later[name] = entry
 		else
 			start(name, entry)
@@ -1038,6 +1053,40 @@ function HDModels.loadAssets()
 		start(name, entry)
 	end
 	return loaded
+end
+
+-- Догрузить одну модель из списка HDAssets, если её ещё нет. Ждёт ответа Roblox. true — модель есть
+function HDModels.fetch(name)
+	local folder = enabled() and ServerStorage:FindFirstChild("HDModels")
+	if not folder then
+		return false
+	end
+	local entry = require(Shared:WaitForChild("HDAssets"))[name]
+	for _, wait in ipairs({ 0, 5, 15, 40 }) do
+		if folder:FindFirstChild(name) then
+			return true
+		elseif not entry then
+			return false
+		end
+		if wait > 0 then
+			task.wait(wait)
+		end
+		local ok, container = pcall(function()
+			return game:GetService("InsertService"):LoadAsset(entry.id)
+		end)
+		if ok and container and container:FindFirstChildWhichIsA("BasePart", true) and not folder:FindFirstChild(name) then
+			local kids = container:GetChildren()
+			local m = #kids == 1 and kids[1] or container
+			m.Name = name
+			if entry.yaw then
+				m:SetAttribute("Yaw", entry.yaw)
+			end
+			m.Parent = folder
+		elseif ok and container then
+			container:Destroy()
+		end
+	end
+	return folder:FindFirstChild(name) ~= nil
 end
 
 ------------------------------------------------------------------
@@ -1351,12 +1400,14 @@ function HDModels.decor(k, name, x, y, z, yaw, s, solid)
 		return nil
 	end
 	m.Parent = k.parent
+	m:SetAttribute("Furn", true) -- мебель: другой интерьер её прячет (LookDraw)
 	if solid and Solids.add(k.parent, name, at.origin, size[2] * at.scale) == 0 then
 		local body = Kit.solid(at.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
 		body.Transparency = 1
 		body.CastShadow = false
 		body.CanQuery = false -- невидимое не должно упирать в себя камеру
 		body.Name = "Body"
+		body:SetAttribute("Furn", true)
 	end
 	return m
 end
@@ -1445,6 +1496,8 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 	m.Parent = house
 	local lo, hi = bounds(parts, origin)
 	Solids.add(house, template.Name, origin * CFrame.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2), hi.Y - lo.Y)
+	-- середина стен, а не габарита: украшения фасада стоят относительно двери
+	HDModels.lookAt(house, race .. "_" .. what, origin * CFrame.new(-shift[1], lo.Y, -shift[2]), hi - lo)
 	local room = spec.room
 	if room then
 		m:SetAttribute("RoomRect", room.rect)

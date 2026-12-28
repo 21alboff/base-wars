@@ -366,6 +366,13 @@
    }
   },
   {
+   "name": "LookDraw_111961683959825",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://111961683959825"
+   }
+  },
+  {
    "name": "Theme_112047776687704",
    "className": "SurfaceAppearance",
    "properties": {
@@ -706,6 +713,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://121410213769664"
+   }
+  },
+  {
+   "name": "LookDraw_121580757891592",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://121580757891592"
    }
   },
   {

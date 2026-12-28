@@ -16,6 +16,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
 local MatchRewards = require(Shared:WaitForChild("MatchRewards"))
+local Looks = require(Shared:WaitForChild("BuildingLooks"))
+local LookRooms = require(Shared:WaitForChild("LookRooms"))
 local TrialRules = require(Shared:WaitForChild("TrialRules"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
@@ -248,7 +250,10 @@ for _, it in ipairs(Economy.Items) do
 		GOODS[it.id] = { stage = "Dummy", icon = "unit_spear", short = "Оружие качается в " .. mult .. (tonumber(mult) < 5 and " раза" or " раз") .. " быстрее", mark = "×" .. mult }
 		table.insert(GROUPS.weapon[2].items, it.id)
 	elseif it.kind == "facade" or it.kind == "interior" then -- облики зданий своей базы, меняют их у стола архитектора
-		GOODS[it.id] = { stage = it.stage, icon = "castle", short = it.kind == "facade" and "Новый вид снаружи" or "Новое убранство внутри" }
+		-- на карточке имя облика, а здание названо в пояснении: «Часовня: Монастырская библиотека» в строку не влезает
+		local house = Looks.building(it.race, it.building).name
+		GOODS[it.id] = { stage = LookRooms.showpiece(it.kind, it.race, it.building), icon = "castle", name = Looks.Extra[it.id].name,
+			short = house .. ": " .. (it.kind == "facade" and "вид снаружи" or "убранство внутри") }
 		table.insert(GROUPS.base[it.kind == "facade" and 3 or 4].items, it.id)
 	elseif it.race then
 		table.insert(GROUPS.base[2].items, it.id)
@@ -483,7 +488,8 @@ refresh = function()
 			dealSection = it.section
 		end
 		if it.section == section then
-			row.name.Text = string.match(v.name, "«(.-)»") or v.name
+			row.name.Text = row.good.name or string.match(v.name, "«(.-)»") or v.name
+			row.name.TextSize = utf8.len(row.name.Text) > 20 and 12 or 13 -- «Монастырская библиотека» в одну строку
 			row.note.Text = v.locked or row.good.short
 			row.deal.Visible = v.full ~= nil
 			local count = it.id == "stone" and profile.trials.stones or it.id == "elixir" and profile.trials.elixirs or nil
