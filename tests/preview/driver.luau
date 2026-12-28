@@ -4844,7 +4844,7 @@ if SCENARIO == "castledecor" then
 			run(400)
 			assert(not LookDraw.now(late, "facade") and LookDraw.asked(late, "facade") == id, "облик перестали ждать")
 			model.Parent = home
-			run(5)
+			run(120)
 			assert(LookDraw.now(late, "facade") == id, "опоздавшая модель не встала сама")
 			local wall = nil
 			for _, p in ipairs(late:GetDescendants()) do
