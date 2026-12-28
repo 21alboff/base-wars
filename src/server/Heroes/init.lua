@@ -179,7 +179,7 @@ local function weldToHand(grip, hand)
 end
 
 -- Посох мага (решение ilias: у мага дальняя атака, и это должно быть видно). Держится стоймя, навершие —
--- светящийся шар цвета класса: из него вылетает заряд. Модель зовётся так же, HeroSword, чтобы её
+-- светящийся фиолетовый шар: из него вылетает заряд. Модель зовётся так же, HeroSword, чтобы её
 -- находили перенос к алтарю, Испытания и лавка, но детали названы иначе: скины меча его не перекрашивают.
 local function staffC0(character, hand)
 	return CFrame.new(HandGrip.point(hand) + Vector3.new(0, HandGrip.staffLift(character, hand), 0))
@@ -189,7 +189,7 @@ local function buildStaff(character, hand)
 	local staff = Instance.new("Model")
 	staff.Name = "HeroSword"
 	staff:SetAttribute("Weapon", "staff")
-	local c = Config.HeroClasses.mage.color
+	local c = Config.HeroClasses.mage.weapon.gem
 	local glow = Color3.fromRGB(c[1], c[2], c[3])
 	-- Ось посоха — +Y: кулак в нуле, древко ниже и выше
 	local shaft = part("Shaft", Vector3.new(0.28, 5.6, 0.28), Color3.fromRGB(84, 56, 38), Enum.Material.Wood)

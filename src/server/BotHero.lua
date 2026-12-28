@@ -124,7 +124,7 @@ local function buildModel(side, brain)
 	local hand = model:FindFirstChild("RightHand") or model:FindFirstChild("Torso")
 	local cls = Config.HeroClasses[brain.class]
 	if hand and cls and cls.weapon and cls.weapon.ranged then
-		local c = cls.color
+		local c = cls.weapon.gem or cls.color
 		local shaft = Instance.new("Part")
 		shaft.Name = "Staff"
 		shaft.Size = Vector3.new(0.28, 5.6, 0.28)
