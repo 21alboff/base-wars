@@ -7755,7 +7755,42 @@ if SCENARIO == "ui" then
 	require("LiteMode")
 	require("DraftUI")
 	require("SkillsUI")
+	local skillFx = workspace:FindFirstChild("SkillFx") or Instance.new("Folder")
+	skillFx.Name, skillFx.Parent = "SkillFx", workspace
 	require("GameFX")
+	do -- граница зоны способности: кольцо цвета эффектов класса, без неона (на свету он выцветает в белый)
+		local pal, camera = require("SkillShow").PAL, workspace.CurrentCamera
+		workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 0), WorldToViewportPoint = function()
+			return Vector3.zero, true
+		end }
+		for tag, want in pairs({ ["rogue.Q.B"] = pal.rogue.main, ["necro.Q.B"] = pal.necro.main, ["mage.Q.A"] = pal.mage.main }) do
+			local old = {}
+			for _, d in ipairs(workspace:GetDescendants()) do
+				old[d] = true
+			end
+			local zone = Instance.new("Part")
+			zone.Shape, zone.Size, zone.Color = Enum.PartType.Cylinder, Vector3.new(0.3, 24, 24), Color3.fromRGB(150, 120, 255)
+			zone.CFrame = CFrame.new((workspace.CurrentCamera.CFrame * CFrame.new(0, 0, -20)).Position)
+			zone:SetAttribute("Fx", tag)
+			zone.Parent = skillFx
+			skillFx.ChildAdded:__fire(zone)
+			local edges = 0
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if not old[d] and d ~= zone and d:IsA("BasePart") then
+					edges += 1
+					if d.Color ~= want or d.Material ~= Enum.Material.SmoothPlastic or d.Transparency > 0.5 then
+						error("граница зоны " .. tag .. " не цвета класса или плохо видна")
+					end
+					d:Destroy()
+				end
+			end
+			if edges < 16 then
+				error("граница зоны " .. tag .. " не нарисована: отрезков " .. edges)
+			end
+			zone:Destroy()
+		end
+		workspace.CurrentCamera = camera
+	end
 	require("ShopUI")
 	require("LaneDefenseUI")
 	require("HornUI")
@@ -8023,6 +8058,42 @@ if SCENARIO == "ui" then
 				find("IntroUI", "Back").MouseButton1Click:__fire()
 			end
 			front.Enabled, back.Enabled = false, false
+		end
+
+		-- На Арене SkillsUI спрятан целиком (HomeBaseRules.LobbyGuis), а здоровье героя видно (Studio, b3c5d36)
+		do
+			local LP = localPlayer
+			local bar = find("SkillsUI", "Health")
+			local host = LP.PlayerGui:FindFirstChild("HeroHealth")
+			LP:SetAttribute("InTrials", true)
+			local away = require("HomeBaseRules").LobbyGuis
+			local alive = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid") ~= nil -- на первом экране герой ещё не появился
+			if bar.Parent ~= host or not host.Enabled or alive and not shown(bar) or table.find(away, host.Name) then
+				bad("Арена: здоровья героя не видно")
+			end
+			inside(bar, "здоровье на Арене")
+			if not require("UiFit").isTouch() then
+				local x, y, w, h = rect(bar)
+				if math.abs(x + (w + 46) / 2 - W / 2) > 1 or y + h > H - 90 then
+					bad(string.format("Арена: здоровье не по центру над подсказкой (%d,%d)", x, y))
+				end
+			end
+			for _, a in ipairs({ { "BossIntro", true }, { "TrialBusy", "pad" } }) do
+				LP:SetAttribute(a[1], a[2])
+				if host.Enabled then
+					bad("Арена: здоровье поверх, " .. a[1])
+				end
+				LP:SetAttribute(a[1], nil)
+			end
+			LP:SetAttribute("MatchSide", 1)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: в матче здоровье не вернулось на панель героя")
+			end
+			LP:SetAttribute("MatchSide", nil)
+			LP:SetAttribute("InTrials", nil)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: после выхода здоровье осталось")
+			end
 		end
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
