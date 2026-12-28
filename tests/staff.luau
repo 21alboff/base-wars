@@ -162,6 +162,40 @@ step(3)
 local beams, parts, live, puffs = Fx.count()
 check(beams == 0 and parts == 0 and live == 0 and puffs == 0, "посох не убрал за собой: " .. beams .. " " .. parts .. " " .. live .. " " .. puffs)
 
+-- Хватка мёртвых: руки там, где зверь остановился, а не где его схватили; за стеной рук нет
+do
+	local blaze = require({ __module = "BlazeFx" })
+	local real, mesh, hands = blaze.hand, Fx.mesh, {}
+	Fx.mesh = function() end -- сеток камней и рук под заглушкой нет
+	blaze.hand = function(_, to, _, hold)
+		table.insert(hands, { to = to, at = CLOCK, hold = hold })
+	end
+	local function grab(c)
+		table.clear(hands)
+		c.center, c.r, c.root, c.dur = V(0, 0, 0), 8, 1.8, 1.8
+		Show.play("necro.Q.B", c)
+		step(3)
+	end
+	step(0.1)
+	local start = CLOCK
+	local function boar() -- едет ещё 0,3 с по 18 стадов в секунду
+		return V(2 + 18 * math.min(0.3, CLOCK - start), 3, 0)
+	end
+	grab({ foes = function() return { V(2, 3, 0) } end, prey = function() return boar end })
+	check(#hands == 3, "рук под одним зверем: " .. #hands)
+	for _, h in ipairs(hands) do
+		check(math.abs(h.to.X - 7.4) < 0.1 and h.at - start < 0.6, "рука схватила пустое место: " .. h.to.X)
+	end
+	grab({ foes = function() return { V(2, 3, 0) } end, prey = function() return function() return nil end end })
+	check(#hands == 0, "руки под погибшим зверем")
+	grab({ foes = function() return {} end, clear = function(at) return at.X < 1 end })
+	check(#hands > 0, "пустая зона без рук")
+	for _, h in ipairs(hands) do
+		check(h.to.X < 1, "рука за стеной")
+	end
+	blaze.hand, Fx.mesh = real, mesh
+end
+
 -- картинки лучей держатся в кадре крошечными квадратиками и в запас лучей не входят
 do
 	require({ __module = "BlazeFx" }).preload()
