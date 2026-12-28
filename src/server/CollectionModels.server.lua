@@ -130,21 +130,33 @@ end
 
 -- Облики зданий своей базы на карточках лавки: дом целиком или главный предмет комнаты. Вместе с миром эти модели
 -- не грузятся (их берёт LookStock, когда построен замок расы), поэтому каждую просим отдельно
-local function lookPiece(name)
+local LOOK_HEIGHT = 8
+local function lookPiece(look)
+	local name = LookRooms.showpiece(look.part, look.race, look.building)
+	local extra = Looks.Extra[look.id]
 	if not HDModels.fetch(name) then
 		return
 	end
-	local model = HDModels.actor(name, CFrame.new(), { height = 8 })
-	if model then
-		model:SetAttribute("Box", model:GetExtentsSize())
-		publish(name, model)
+	local model = HDModels.actor(name, CFrame.new(), { height = LOOK_HEIGHT })
+	if not model then
+		return
 	end
+	model:SetAttribute("Box", model:GetExtentsSize())
+	for partName, size in pairs(extra.parts or {}) do -- крылья мельницы: на карточке стоят на своём месте, не крутятся
+		local k = LOOK_HEIGHT / extra.size[2]
+		local at = Vector3.new(size.at[1] - extra.shift[1], size.at[2] - size[2] / 2, size.at[3] - extra.shift[2])
+		local piece = HDModels.fetch(partName) and HDModels.actor(partName, CFrame.new(at * k), { height = size[2] * k })
+		if piece then
+			piece.Parent = model
+		end
+	end
+	publish(name, model)
 end
 
 -- Модели из облака подъезжают по одной уже после старта: пробуем снова, пока не соберём все
 if ServerStorage:WaitForChild("HDModels", 60) then
 	for _, l in ipairs(Looks.list(Races.Order)) do
-		task.spawn(lookPiece, LookRooms.showpiece(l.part, l.race, l.building))
+		task.spawn(lookPiece, l)
 	end
 	for _ = 1, 60 do
 		for name, make in pairs(MAKE) do
