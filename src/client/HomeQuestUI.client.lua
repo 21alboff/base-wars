@@ -690,7 +690,8 @@ local function update()
 	foldCard(card.Visible and (job.key or job.title) or nil) -- у сбора в разных замках заголовок один
 	local away = target and (Vector3.new(target.X, root.Position.Y, target.Z) - root.Position).Magnitude or 0
 	distance.Text = string.format("%d м", math.floor(away + 0.5))
-	if target and away > 9 then
+	local hidden = player:GetAttribute("LookEditor") == true -- открыт редактор обликов: отметки не должны попадать в кадр
+	if target and away > 9 and not hidden then
 		spot.CFrame = CFrame.new(target + Vector3.new(0, local_ and 5 or 0, 0))
 		spotText.Text = string.format("%s · %d м\n▼", local_ and job.mark or "Сюда", math.floor(away + 0.5))
 		spot.Parent = world
@@ -711,9 +712,9 @@ local function update()
 		ring.CFrame = base:GetAttribute("Origin") * CFrame.new(local_ - Vector3.new(0, 3.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		ring.Transparency = 0.6 + 0.2 * math.sin(os.clock() * 4)
 	end
-	ring.Parent = local_ and away < 200 and world or nil
+	ring.Parent = local_ and away < 200 and not hidden and world or nil
 	local lead = local_ and not (job.near and visited == job.near)
-	return lead and away > 9 and player:GetAttribute("HomeBusy") == nil and not HomeTour.isOn() and target or nil
+	return lead and away > 9 and not hidden and player:GetAttribute("HomeBusy") == nil and not HomeTour.isOn() and target or nil
 end
 
 ------------------------------------------------------------------
