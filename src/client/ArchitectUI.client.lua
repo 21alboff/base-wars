@@ -5,12 +5,12 @@
 -- Герой стоит у стола, остальные окна спрятаны. Что куплено и что стоит, решает сервер (HomeBase.Architect, LobbyShopServer).
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -24,6 +24,7 @@ local LookDraw = require(Client:WaitForChild("LookDraw"))
 local ProfileClient = require(Client:WaitForChild("ProfileClient"))
 local SealPrice = require(Client:WaitForChild("SealPrice"))
 local Theme = require(Client:WaitForChild("Theme"))
+local CoreCorner = require(Client:WaitForChild("CoreCorner"))
 local UiFit = require(Client:WaitForChild("UiFit"))
 local HomeEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 local ShopEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
@@ -86,7 +87,12 @@ local function card(name)
 	return { frame = c, chips = chips, name = text(c, "Label", 16), state = text(c, "State", 13, Glass.MUTED, Enum.Font.GothamMedium) }
 end
 local plain, extra = card("Plain"), card("Extra")
-local PLAIN_CHIPS = { facade = { { 168, 84, 66 }, { 206, 196, 176 }, { 84, 54, 40 } }, interior = { { 190, 170, 136 }, { 110, 70, 44 }, { 150, 146, 136 } } }
+local PLAIN_CHIPS = { -- цвета обычных домов и комнат: крыша, стены, украшения
+	Kingdom = { facade = { { 168, 84, 66 }, { 206, 196, 176 }, { 84, 54, 40 } }, interior = { { 190, 170, 136 }, { 110, 70, 44 }, { 150, 146, 136 } } },
+	Midnight = { facade = { { 98, 62, 150 }, { 92, 104, 138 }, { 150, 230, 130 } }, interior = { { 98, 100, 124 }, { 84, 54, 110 }, { 140, 255, 120 } } },
+	Temple = { facade = { { 46, 128, 108 }, { 226, 210, 176 }, { 178, 52, 44 } }, interior = { { 206, 190, 140 }, { 60, 140, 110 }, { 196, 158, 70 } } },
+	Pirates = { facade = { { 176, 76, 54 }, { 146, 100, 62 }, { 60, 140, 160 } }, interior = { { 140, 96, 60 }, { 40, 116, 120 }, { 204, 158, 76 } } },
+}
 local put = button(panel, "Put", "go", 17)
 local buySeals = button(panel, "BuySeals", "go", 17)
 local sealPrice = SealPrice.new(buySeals, { text = 18, icon = 24 })
@@ -198,7 +204,7 @@ local function refresh()
 	sealCount.set(tostring(data and data.currencies.seals or 0))
 	left.Visible, right.Visible = part == "facade" and #houses > 1, part == "facade" and #houses > 1
 
-	chipsOf(plain, PLAIN_CHIPS[part])
+	chipsOf(plain, (PLAIN_CHIPS[race] or PLAIN_CHIPS.Kingdom)[part])
 	plain.name.Text = "Обычный"
 	plain.state.Text = not now and "Стоит сейчас" or (pick and "Можно вернуть" or "Примерка")
 	Glass.button(plain.frame, pick and "plain" or "on")
@@ -318,6 +324,9 @@ local function facadeView(model, aspect)
 	if extra then -- другой дом бывает выше и шире: камера одна на оба, при примерке не прыгает
 		size = size:Max(Vector3.new(extra.size[1], extra.size[2], extra.size[3]))
 	end
+	if string.find(tostring(model:GetAttribute("Look")), "_Citadel$") then
+		size = size:Max(model:GetAttribute("LookSize") + Vector3.new(0, 9, 0)) -- на крыше башни навес, стол и флаги
+	end
 	local tan = math.tan(math.rad(FOV) / 2)
 	local freeX = 1 - panelShare
 	local wide = size.X * 0.86 + size.Z * 0.5 -- дом виден под углом 30 градусов
@@ -430,14 +439,9 @@ local function open()
 	end
 	-- список игроков и чат Roblox лежат поверх любых окон: на ПК список закрывал крестик
 	for _, name in ipairs({ "PlayerList", "Chat" }) do
-		pcall(function()
-			local core = Enum.CoreGuiType[name]
-			if StarterGui:GetCoreGuiEnabled(core) then
-				StarterGui:SetCoreGuiEnabled(core, false)
-				table.insert(cleanup, function()
-					pcall(StarterGui.SetCoreGuiEnabled, StarterGui, core, true)
-				end)
-			end
+		CoreCorner.hold(name, "architect", true)
+		table.insert(cleanup, function()
+			CoreCorner.hold(name, "architect", false)
 		end)
 	end
 	local anchored, kind, fov, cf = root.Anchored, camera.CameraType, camera.FieldOfView, camera.CFrame
@@ -445,8 +449,23 @@ local function open()
 	ProximityPromptService.Enabled = false
 	camera.CameraType = Enum.CameraType.Scriptable
 	gui.Enabled = true
+	player:SetAttribute("LookEditor", true) -- HomeQuestUI убирает пунктир и отметки: они попадали в кадр
+	-- картинки вторых домов и комнат заранее: при первой примерке дом несколько секунд стоял белый
+	local stock, opened = ReplicatedStorage:FindFirstChild("LookModels"), race
+	task.spawn(function()
+		local list = {}
+		for _, prefix in ipairs({ "Look_House_" .. opened, "Look_" }) do
+			for _, m in ipairs(stock and stock:GetChildren() or {}) do
+				if string.sub(m.Name, 1, #prefix) == prefix and not table.find(list, m) then
+					table.insert(list, m)
+				end
+			end
+		end
+		pcall(ContentProvider.PreloadAsync, ContentProvider, list)
+	end)
 	table.insert(cleanup, function()
 		gui.Enabled = false
+		player:SetAttribute("LookEditor", nil)
 		for _, g in ipairs(hiddenGuis) do
 			g.Enabled = true
 		end
@@ -600,7 +619,7 @@ UserInputService.InputBegan:Connect(function(input, taken)
 		step(-1)
 	elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.DPadRight then
 		step(1)
-	elseif input.KeyCode == Enum.KeyCode.ButtonB then
+	elseif input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.Backspace then
 		close()
 	end
 end)

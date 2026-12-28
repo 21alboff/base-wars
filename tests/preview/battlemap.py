@@ -34,6 +34,7 @@ def bundle(mode, side, big, seconds):
         read("tests/preview/battlemap_shim.luau"),
         "UiFitReal = (function()\n" + uifit + "\nend)()",
         "ThemeReal = (function()\n" + read("src/client/Theme.lua") + "\nend)()",
+        "CoreCornerReal = (function()\n" + read("src/client/CoreCorner.lua") + "\nend)()",
         "do\n" + client + "\nend",
         read("tests/preview/battlemap_driver.luau"),
     ])

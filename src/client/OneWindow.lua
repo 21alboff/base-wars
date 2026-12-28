@@ -3,12 +3,15 @@
 -- открылось одно, остальные закрываются. Окно добавляет себя само:
 --   OneWindow.add(frame, "Visible") или OneWindow.add(screenGui, "Enabled")
 
+local CoreCorner = require(script.Parent:WaitForChild("CoreCorner"))
+
 local OneWindow = {}
 
 local windows = {} -- { окно, свойство }
 
 function OneWindow.add(window, property)
 	table.insert(windows, { window, property })
+	CoreCorner.follow(window) -- список игроков Roblox не закрывает крестик
 	window:GetPropertyChangedSignal(property):Connect(function()
 		if window[property] then
 			for _, w in ipairs(windows) do

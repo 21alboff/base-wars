@@ -7,7 +7,7 @@ local Config = require("../../src/shared/Config")
 local ArmyPowerReal = require("../../src/shared/ArmyPower")
 local BattleSimReal = require("../../src/shared/BattleSim")
 local ArmyReal = require("../../src/shared/Army")
-local UiFitReal, ThemeReal, OneWindowReal = nil, nil, nil -- грузятся после того, как готов Instance
+local UiFitReal, ThemeReal, OneWindowReal, CoreCornerReal = nil, nil, nil, nil -- грузятся после того, как готов Instance
 
 ------------------------------------------------------------------
 -- Типы данных
@@ -340,6 +340,9 @@ MODULES[themeModule] = "Theme"
 local oneWindowModule = new("ModuleScript", "OneWindow")
 oneWindowModule.Parent = clientFolder
 MODULES[oneWindowModule] = "OneWindow"
+local coreCornerModule = new("ModuleScript", "CoreCorner")
+coreCornerModule.Parent = clientFolder
+MODULES[coreCornerModule] = "CoreCorner"
 local script = new("LocalScript", "BattleMap")
 script.Parent = clientFolder
 
@@ -388,6 +391,8 @@ local function require(x)
 		return UiFitReal
 	elseif name == "Theme" then
 		return ThemeReal
+	elseif name == "CoreCorner" then
+		return CoreCornerReal
 	elseif name == "OneWindow" then
 		return OneWindowReal
 	end

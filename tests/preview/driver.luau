@@ -7841,6 +7841,10 @@ if SCENARIO == "ui" then
 			bad(string.format("%s выходит за экран (%d,%d %d×%d)", label, x, y, w, h))
 		end
 	end
+	-- на компьютере справа вверху список игроков Roblox: он выше окон и забирает нажатия. Кнопка окна под ним живёт,
+	-- только если окно список спрятало (CoreCorner). Ширина (примерная) со столбцами «Печати» и «Победы», высота
+	-- на шестерых. Считаем закрытой кнопку, у которой под списком середина
+	local LIST_W, LIST_H = 330, 240
 	local touchScreen = false -- на сенсорном экране любая кнопка не меньше 44
 	local function finger(obj, label, minSide)
 		-- 640×264 и 544×280 ниже любого настоящего телефона: там окна сжаты, хватает прежнего предела
@@ -7848,7 +7852,10 @@ if SCENARIO == "ui" then
 		if not shown(obj) then
 			return
 		end
-		local _, _, w, h = rect(obj)
+		local x, y, w, h = rect(obj)
+		if not touchScreen and W >= 1000 and x + w / 2 > W - LIST_W and y < LIST_H and not require("CoreCorner").held("PlayerList") then
+			bad(label .. " закрыта списком игроков Roblox")
+		end
 		if math.min(w, h) < minSide - 0.5 then
 			bad(string.format("%s мала для пальца: %d×%d (нужно от %d)", label, w, h, minSide))
 		end
@@ -8077,6 +8084,32 @@ if SCENARIO == "ui" then
 	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
+	do -- список игроков Roblox: прячет первое открытое окно, возвращает последнее закрытое, выключенный экран не в счёт
+		local Corner = require("CoreCorner")
+		local layer, frames = Instance.new("ScreenGui"), {}
+		layer.Enabled = true
+		for i = 1, 2 do
+			frames[i] = Instance.new("Frame")
+			frames[i].Visible, frames[i].Parent = false, layer
+			Corner.follow(frames[i])
+		end
+		local function expect(want, when)
+			if Corner.held("PlayerList") ~= want then
+				bad("список игроков Roblox: " .. when)
+			end
+		end
+		expect(false, "спрятан, хотя окон нет")
+		frames[1].Visible, frames[2].Visible = true, true
+		expect(true, "не спрятан под окном")
+		frames[1].Visible = false
+		expect(true, "вернулся, хотя второе окно открыто")
+		layer.Enabled = false
+		expect(false, "не вернулся, когда экран выключен")
+		layer.Enabled = true
+		expect(true, "не спрятан, когда экран снова включён")
+		frames[2].Visible = false
+		expect(false, "не вернулся после закрытия окон")
+	end
 	require("ArchitectUI")
 	require("HomePlay")
 	require("HomeWorkers")

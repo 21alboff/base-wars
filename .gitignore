@@ -7,3 +7,4 @@ tests/preview/_bundle*.luau
 tests/preview/out/
 __pycache__/
 tools/hdcloud/out/
+tests/preview/_rewardcard_bundle_*.luau
