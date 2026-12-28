@@ -86,6 +86,54 @@ local MOMENTS = {
 }
 local LOOP = { Walk = true, Idle = true }
 
+-- Простое тело, пока настоящая модель не приехала: без него видны были бы только трещины и урон
+local PLAIN = { -- имя, размер, место над подошвой
+	{ "Head", Vector3.new(2, 2.2, 2), CFrame.new(0, 8.6, -0.8) },
+	{ "Chest", Vector3.new(4.4, 3.2, 2.6), CFrame.new(0, 6.2, 0) },
+	{ "Hips", Vector3.new(2.6, 1.4, 1.8), CFrame.new(0, 3.9, 0) },
+	{ "ArmR", Vector3.new(1.3, 5, 1.3), CFrame.new(3, 4.9, -0.4) },
+	{ "ArmL", Vector3.new(1.3, 5, 1.3), CFrame.new(-3, 4.9, -0.4) },
+	{ "LegR", Vector3.new(1.3, 3.4, 1.4), CFrame.new(1, 1.7, 0) },
+	{ "LegL", Vector3.new(1.3, 3.4, 1.4), CFrame.new(-1, 1.7, 0) },
+}
+local BONE = Color3.fromRGB(214, 206, 184)
+local Plain = {}
+Plain.__index = Plain
+function Plain.new()
+	local model = Instance.new("Model")
+	model.Name = "PlainGiant"
+	local parts = {}
+	for i, p in ipairs(PLAIN) do
+		local part = Instance.new("Part")
+		part.Name, part.Size, part.Color, part.Material = p[1], p[2], BONE, Enum.Material.Slate
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+		part.Parent = model
+		parts[i] = part
+	end
+	model.Parent = folder
+	return setmetatable({ model = model, parts = parts, plain = true, tryAt = os.clock() + 1 }, Plain)
+end
+function Plain:show(at, act, t)
+	local deep = act == "Rise" and 1 - math.clamp(t / GIANT.rise, 0, 1) or act == "Sink" and math.clamp(t / GIANT.sink, 0, 1) or 0
+	local move = act == "Slam" and GIANT.slam or act == "Sweep" and GIANT.sweep
+	local lift = move and (t < move.at and t / move.at or math.max(0, 1 - (t - move.at) / 0.15)) or 0
+	for i, p in ipairs(PLAIN) do
+		local cf = p[3]
+		if string.sub(p[1], 1, 3) == "Arm" then -- руки поднимаются от плеча и падают в миг удара
+			cf = CFrame.new(cf.X, 7.2, 0) * CFrame.Angles(lift * 2.6, 0, 0) * CFrame.new(0, -2.3, -0.4)
+		elseif act == "Walk" and string.sub(p[1], 1, 3) == "Leg" then
+			cf *= CFrame.new(0, 0, math.sin(t * 2 * math.pi) * (cf.X > 0 and 0.8 or -0.8))
+		end
+		self.parts[i].CFrame = at * CFrame.new(0, -10 * deep, 0) * cf
+	end
+end
+function Plain:length()
+	return math.huge
+end
+function Plain:destroy()
+	self.model:Destroy()
+end
+
 local function stepGiant(part, g, dt, now)
 	local act = part:GetAttribute("Act")
 	if not act then
@@ -98,10 +146,18 @@ local function stepGiant(part, g, dt, now)
 	end
 	local shown = not far(g.cf.Position)
 	if shown and not g.body then
-		g.body = UltBody.new("Ult_BoneGiant", "bonegiant", folder, 1)
+		g.body = UltBody.new("Ult_BoneGiant", "bonegiant", folder, 1) or Plain.new()
 	elseif not shown and g.body then
 		g.body:destroy()
 		g.body = nil
+	end
+	if g.body and g.body.plain and os.clock() >= g.body.tryAt then -- настоящая приехала: меняем
+		g.body.tryAt = os.clock() + 1
+		local real = UltBody.new("Ult_BoneGiant", "bonegiant", folder, 1)
+		if real then
+			g.body:destroy()
+			g.body = real
+		end
 	end
 	for _, m in ipairs(MOMENTS[act] or {}) do
 		local before, after = g.seen, t
@@ -301,4 +357,15 @@ for _, p in ipairs(Players:GetPlayers()) do
 	watch(p)
 end
 Players.PlayerAdded:Connect(watch)
+-- кто подошёл или чьё тело доехало посреди танца, тоже видит теней
+task.spawn(function()
+	while true do
+		task.wait(0.3)
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not dances[p] and left(p) > 0 then
+				beginDance(p)
+			end
+		end
+	end
+end)
 Players.PlayerRemoving:Connect(stopDance)

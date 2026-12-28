@@ -372,7 +372,11 @@ function LaneDefense.setup(m, parent, d)
 					p.RequiresLineOfSight = false
 					p:SetAttribute("Side", side)
 					p:SetAttribute("TowerId", id)
-					p.Parent = t.part
+					local at = Instance.new("Attachment")
+					at.Name = "FortifyAt"
+					at.Position = Vector3.new(0, LD().fortify.height - t.size[2] / 2, 0)
+					at.Parent = t.part
+					p.Parent = at
 				end
 			end
 		end

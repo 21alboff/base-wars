@@ -69,6 +69,9 @@ local function fight(seconds, how, health)
 	local hero = { player = { GetNetworkPing = function() return 0.03 end }, root = { Position = Vector3.new(0, 3, -8) } }
 	local log = { hits = {}, moves = {}, burns = 0, hot = 0, far = 0 }
 	local tools = {}
+	function tools.caught(h, inside)
+		return inside(h.root.Position)
+	end
 	function tools.show(_, name, value)
 		log[name] = value
 	end

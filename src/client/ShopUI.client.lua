@@ -344,12 +344,13 @@ local function refresh()
 		r.frame.BackgroundTransparency = (have or listed) and 0.86 or 0.94
 		if r.item.stack then
 			r.name.Text = string.format("%s · %d из %d", r.item.name, (player:GetAttribute("Potions") or 0) + stashed(r.item), r.item.stack)
+			r.frame.Note.Text = waits and not have and "Одно ждёт на базе, вернитесь за ним" or r.item.note
 		end
 		-- слово вместо цены, когда покупать нечего: кнопка тогда одна, во всю ширину
 		local word = have and (waits and "Ждёт на базе" or "Полно") or full and "Мест нет" or nil
 		r.buy.Visible = not have or r.item.stack ~= nil or waits
-		r.wish.Visible = word == nil
-		r.buy.Size = UDim2.fromOffset(word and BUY_W + LIST_W + 4 or BUY_W, 44)
+		r.wish.Visible = word == nil or listed -- отметку можно снять и при занятых местах, иначе вещь купится сама, как только место освободится
+		r.buy.Size = UDim2.fromOffset(r.wish.Visible and BUY_W or BUY_W + LIST_W + 4, 44)
 		r.buy.Text = word or (r.item.price < 10 and "    " or "      ") .. r.item.price
 		r.buy.TextSize = word and 13 or 18
 		r.buy.TextColor3 = (r.canBuy or word) and Color3.new(1, 1, 1) or Color3.fromRGB(150, 156, 166)

@@ -15,14 +15,16 @@ local HintTip = {}
 local HOLD = 0.35 -- столько держать кнопку
 local TAP = 0.35 -- касание дольше или со сдвигом — это уже джойстик или камера
 local SLIP = 14
-local STAY = 5 -- столько описание видно после касания
+local STAY, STAY_MAX, READ = 5, 10, 14 -- столько описание видно после касания: длинное дольше, по 14 букв в секунду
 local AFTER_HOLD = 1.5 -- и столько после того, как палец отпустил кнопку
 local PAD = 10
 
 local player = Players.LocalPlayer
 local gui, frame, title, body
 local lifted = setmetatable({}, { __mode = "k" }) -- элементы панели героя: описание встаёт над всей панелью, а не на здоровье
+local beside = setmetatable({}, { __mode = "k" }) -- маленькая часть целого (шкала армии): описание встаёт рядом со всем целым, а не с ней
 local owner, untilT = nil, nil -- чьё описание на экране и до какого времени (nil — пока наведена мышь или держат)
+local finger = nil -- касание, которое держит описание открытым
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -60,7 +62,7 @@ end
 
 function HintTip.hide(target)
 	if frame and (target == nil or owner == target) then
-		owner, untilT, frame.Visible = nil, nil, false
+		owner, untilT, finger, frame.Visible = nil, nil, nil, false
 	end
 end
 
@@ -87,7 +89,17 @@ function HintTip.show(target, head, text, seconds)
 	local h = PAD + th + 3 + bh + PAD
 	local p, s = target.AbsolutePosition, target.AbsoluteSize
 	local x, y
-	if touch then -- сбоку, чтобы палец и соседние кнопки не закрывали
+	local whole, below = nil, false
+	if beside[target] then
+		whole, below = beside[target]()
+	end
+	if whole and touch then
+		p = Vector2.new(whole.AbsolutePosition.X, p.Y)
+		s = Vector2.new(whole.AbsoluteSize.X, s.Y)
+	end
+	if whole and touch and below then
+		x, y = p.X + s.X / 2 - w / 2, p.Y + s.Y + 8
+	elseif touch then -- сбоку, чтобы палец и соседние кнопки не закрывали
 		if p.X + s.X / 2 > a.X / 2 then
 			x = math.min(p.X, a.X + UiFit.wheelLeft(gui)) - 8 - w
 		else
@@ -102,20 +114,26 @@ function HintTip.show(target, head, text, seconds)
 	frame.Size = UDim2.fromOffset(w, h)
 	frame.Position = UDim2.fromOffset(math.clamp(x, 8, math.max(8, a.X - 8 - w)), math.clamp(y, 6, math.max(6, a.Y - 6 - h)))
 	frame.Visible = true
-	owner, untilT = target, seconds and os.clock() + seconds or nil
+	owner, untilT, finger = target, seconds and os.clock() + seconds or nil, nil
+end
+
+-- Палец отпустил кнопку: описание ещё немного видно
+local function letGo()
+	finger, untilT = nil, os.clock() + AFTER_HOLD
 end
 
 -- text() -> заголовок, описание (nil — сейчас показывать нечего).
 -- o.hold — кнопка срабатывает по касанию: описание по удержанию; o.mouse — только мышь;
--- o.panel — элемент панели героя
+-- o.panel — элемент панели героя; o.beside() -> целое, частью которого служит target, и true, если вставать под ним
 function HintTip.attach(target, text, o)
 	o = o or {}
-	lifted[target] = o.panel
+	lifted[target], beside[target] = o.panel, o.beside
 	local tip, press, held = {}, nil, false
 	local function open(seconds)
 		local head, note = text()
 		if head then
-			HintTip.show(target, head, note or "", seconds)
+			note = note or ""
+			HintTip.show(target, head, note, seconds and math.clamp((utf8.len(note) or #note) / READ, seconds, STAY_MAX))
 			return true
 		end
 		return false
@@ -148,8 +166,9 @@ function HintTip.attach(target, text, o)
 		press = mine
 		if o.hold then
 			task.delay(HOLD, function()
-				if press == mine and not UiFit.isGestureInput(input) and visible(target) then
+				if press == mine and (input.Position - mine.from).Magnitude <= SLIP and not UiFit.isGestureInput(input) and visible(target) then
 					held = open(nil)
+					finger = held and input or nil
 				end
 			end)
 		end
@@ -161,8 +180,9 @@ function HintTip.attach(target, text, o)
 		local mine = press
 		press = nil
 		if o.hold then
-			if held and owner == target then
-				untilT = os.clock() + AFTER_HOLD
+			-- по held судить нельзя: Activated кнопки приходит раньше и уже сбросил его через tip.held()
+			if owner == target and finger == input then
+				letGo()
 			end
 			return
 		end
@@ -178,6 +198,10 @@ function HintTip.attach(target, text, o)
 end
 
 RunService.RenderStepped:Connect(function()
+	-- отпускание могло и не прийти (касание прервала система): состояние касания говорит само
+	if finger and (finger.UserInputState == Enum.UserInputState.End or finger.UserInputState == Enum.UserInputState.Cancel) then
+		letGo()
+	end
 	if owner and (untilT and os.clock() > untilT or not visible(owner) or player:GetAttribute("ArmyChoosing") or player:GetAttribute("SkillWindow")
 		or player:GetAttribute("ShopOpen")) then
 		HintTip.hide()

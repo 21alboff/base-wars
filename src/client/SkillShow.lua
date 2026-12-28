@@ -44,7 +44,8 @@ end
 ------------------------------------------------------------------
 local cast = {}
 
--- Кого накрыла зона: точки на земле под врагами рядом. Без врагов — места по кругу, чтобы зона не была пустой
+-- Кого накрыла зона: точки на земле под врагами рядом. Не накрыла никого — три места по кругу, чтобы зона не была
+-- пустой, но не за стеной: c.clear(точка) говорит, видна ли она из середины
 local function spots(c, count)
 	local list = {}
 	for _, p in ipairs(c.foes and c.foes() or {}) do
@@ -52,9 +53,18 @@ local function spots(c, count)
 			table.insert(list, Fx.ground(p))
 		end
 	end
+	if #list > 0 then
+		return list
+	end
 	local turn = Fx.rand(0, 6.28)
-	for i = #list + 1, math.min(count, 3) do
-		table.insert(list, Fx.ground(around(c.center, turn + i * 2.1, c.r * 0.6)))
+	for i = 1, math.min(count, 3) do
+		for _, far in ipairs({ 0.6, 0.3 }) do
+			local at = Fx.ground(around(c.center, turn + i * 2.1, c.r * far))
+			if not c.clear or c.clear(at) then
+				table.insert(list, at)
+				break
+			end
+		end
 	end
 	return list
 end
@@ -735,6 +745,7 @@ cast["necro.Q.A"] = function(c)
 end
 
 -- Хватка мёртвых: земля раскалывается, вокруг каждого врага из разлома рвутся костяные руки и сжимаются
+local STILL = 0.08 -- так часто смотрим, остановился ли схваченный зверь
 cast["necro.Q.B"] = function(c)
 	local p = PAL.necro
 	local center, r = c.center, c.r
@@ -745,8 +756,7 @@ cast["necro.Q.B"] = function(c)
 	Blaze.dust(center, r * 0.6, { count = 10 })
 	Blaze.glint(up(center, 0.8), p, 8)
 	local places = spots(c, Fx.isLite() and 4 or 6)
-	for i, at in ipairs(places) do
-		local late = 0.08 + i * 0.05
+	local function seize(at, hold, late)
 		local hands = (Fx.isLite() or #places > 4) and 2 or 3
 		local turn = Fx.rand(0, 6.28)
 		Blaze.hit(up(at, 0.8), p, 0.95, { delay = late, count = 10 })
@@ -756,6 +766,31 @@ cast["necro.Q.B"] = function(c)
 			local from = Fx.ground(around(at, turn + k / hands * 6.283, 2.2))
 			Blaze.hand(from, at, Fx.rand(4.4, 5.4), hold, { delay = late + k * 0.045 })
 			Blaze.flame(from, p, 1.9, hold + 0.3, { delay = late + 0.1, tall = 0.6 })
+		end
+	end
+	for i, at in ipairs(places) do
+		local late = 0.08 + i * 0.05
+		local now = c.prey and c.prey(at) -- где этот зверь сейчас на экране
+		if not now then
+			seize(at, hold, late)
+		else
+			-- кабана хватка застаёт и в рывке: он ещё едет, и руки ждут, пока он встанет, а не хватают пустое место
+			local waited, last = 0, now() or at
+			local function look()
+				waited += STILL
+				local pos = now()
+				if not pos then
+					return -- зверь погиб или пропал
+				end
+				local moved = Vector3.new(pos.X - last.X, 0, pos.Z - last.Z).Magnitude
+				last = pos
+				if moved > STILL * 5 and waited < hold - 0.4 then
+					Fx.after(STILL, look)
+				else
+					seize(Fx.ground(pos), math.max(0.4, hold - waited), math.max(0, late - waited))
+				end
+			end
+			Fx.after(STILL, look)
 		end
 	end
 	Blaze.mist(center, r * 0.8, hold + 0.6, { pal = p, alpha = 0.22, size = r * 0.6, high = 0.2 })
@@ -835,7 +870,7 @@ cast["necro.W.C"] = function(c)
 	Blaze.hit(up(center, 1), p, 2.2, { delay = 0.1, count = 44 })
 	Blaze.scar(center, near * 2.2, p, 3.2, { delay = 0.1, cool = 0.75 })
 	Blaze.wave(center, c.r, p, { delay = 0.12, life = 1 })
-	Blaze.wave(center, near, p, { delay = 0.2, life = 0.6, color = p.edge })
+	Blaze.wave(center, near, p, { delay = 0.2, life = 0.6, color = p.accent })
 	Blaze.dust(center, near * 0.6, { delay = 0.12, count = 12 })
 	Blaze.rocks(center, 16, 16, { delay = 0.12, size = 0.95, r = 2.5 })
 	Blaze.slabs(center, 3.4, 10, 1.8, { delay = 0.12, size = 1.2 })
@@ -991,7 +1026,7 @@ cast["necro.R.A.roar"] = function(c)
 	local ground = Fx.ground(c.at)
 	Blaze.hit(c.at, p, 2.4, { count = 30 })
 	Blaze.wave(ground, 15, p, { life = 0.8 })
-	Blaze.wave(ground, 10, p, { life = 0.7, delay = 0.12, color = p.edge })
+	Blaze.wave(ground, 10, p, { life = 0.7, delay = 0.12, color = p.accent })
 	Blaze.dust(ground, 5, { count = 8 })
 	for i = 0, Fx.n(3) - 1 do
 		Blaze.wraith(function(t)

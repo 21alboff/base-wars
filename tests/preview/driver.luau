@@ -593,6 +593,32 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			for i, y in ipairs(s1) do
 				assert(math.abs(y - s0[i]) < 0.01, race .. ": сдвинулась стена")
 			end
+			do -- жаровни и львы у ворот: снаружи привратной башни, не в проходе и не друг в друге (Studio, 6940589)
+				local M, half = Config.Map, Config.Buildings.GateTower.size[1] * 1.25 / 2
+				local n = {}
+				for _, phi in ipairs({ -60, 0, 60 }) do
+					local face = CFrame.new(-M.CitadelX, 0, 0) * CFrame.Angles(0, math.rad(-90 - phi), 0) * CFrame.new(0, 0, -M.CastleApothem)
+					local seen = {}
+					for _, d in ipairs(__YARD:GetDescendants()) do
+						local what = d:IsA("Model") and (string.match(d.Name, "_(Brazier)$") or string.match(d.Name, "^Prop_(GuardianLion)")
+							or string.match(d.Name, "^Prop_(Chest)") or string.match(d.Name, "^Prop_(Barrel)"))
+						local q = what and face:PointToObjectSpace(d:FindFirstChildWhichIsA("BasePart", true).Position)
+						if q and q.Z < -4 and q.Z > -20 and math.abs(q.X) < 24 and q.Y < REAL + 8 then
+							n[what] = (n[what] or 0) + 1
+							local gap = math.max(math.abs(math.abs(q.X) - M.GateTowerSide) - half, math.abs(q.Z + M.GateTowerOut) - half)
+							assert(what == "Chest" or what == "Barrel" or gap > 1.3 and math.abs(q.X) > M.GateWidth / 2 + 2, string.format("%s: %s внутри башни ворот или в проходе: x %.1f z %.1f", race, what, q.X, q.Z))
+							for _, o in ipairs(seen) do
+								local apart = math.sqrt((o[2].X - q.X) ^ 2 + (o[2].Z - q.Z) ^ 2)
+								assert(apart > 1.8, string.format("%s: %s и %s у ворот стоят друг в друге (%.1f)", race, what, o[1], apart))
+								assert((what ~= "Brazier" and o[1] ~= "Brazier") or apart > 2.8, string.format("%s: %s закрывает жаровню (%.1f)", race, what, apart))
+							end
+							table.insert(seen, { what, q })
+						end
+					end
+				end
+				assert(n.Brazier == 6 and (n.GuardianLion or 0) == (race == "Temple" and 6 or 0),
+					string.format("%s: у ворот жаровен %s, львов %s", race, tostring(n.Brazier), tostring(n.GuardianLion)))
+			end
 			if race == "Pirates" then -- сундук и бочка у ворот не внутри башни (HD-башня шире своей коробки на четверть) и не в проходе
 				local M = Config.Map
 				local n, half = 0, Config.Buildings.GateTower.size[1] * 1.25 / 2
@@ -1255,8 +1281,8 @@ if SCENARIO == "matchintro" then
 	hum.HipHeight = 2
 	hum.Parent = body
 	body.PrimaryPart = root
-	local hx = -(Config.Map.CitadelX - Config.Hero.altarForward - 5) * f
-	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, 0) + 3, 0), Vector3.new(0, IntroGeo.walkHeight(hx, 0) + 3, 0))
+	local hx, hz = -(Config.Map.CitadelX - Config.Hero.altarForward - 10) * f, -7 -- как altarSpawn в Heroes
+	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, hz) + 3, hz), Vector3.new(0, IntroGeo.walkHeight(hx, hz) + 3, hz))
 	root.Anchored = false
 	body.Parent = workspace
 	me.Character = body
@@ -2688,6 +2714,35 @@ if SCENARIO == "lobby" then
 		check("на карте " .. nCamps .. " кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == nCamps and mobs >= nCamps)
 		local altars = workspace:FindFirstChild("HeroAltars")
 		check("у алтарей стоят казна и гоблин", altars ~= nil and altars:FindFirstChild("Treasury1") ~= nil and altars:FindFirstChild("Goblin2") ~= nil)
+		do -- прилавок навеса ниже, чем у лавки из деталей: на нём склянки, а не висящие кубы (Studio, 552366b)
+			local storage = game:GetService("ServerStorage")
+			local had = storage:FindFirstChild("HDModels")
+			local store = had or Instance.new("Folder")
+			store.Name, store.Parent = "HDModels", storage
+			local mine = {}
+			for name, size in pairs({ Shop_Goblin_Empty = Vector3.new(7.7, 7, 5), Reward_Elixir = Vector3.new(2.4, 3.16, 2.5) }) do
+				if not store:FindFirstChild(name) then
+					local m, p = Instance.new("Model"), Instance.new("Part")
+					m.Name, p.Size, p.Parent, m.Parent = name, size, m, store
+					table.insert(mine, m)
+				end
+			end
+			local shop = require("Heroes").buildGoblin(2)
+			local flasks, foot = 0, shop:FindFirstChild("Counter").Position.Y - 1.3
+			for _, m in ipairs(shop:GetChildren()) do
+				local p = m.Name == "Flask" and m:FindFirstChildWhichIsA("BasePart", true)
+				if p and math.abs(p.Position.Y - p.Size.Y / 2 - foot - 2.02) < 0.05 then
+					flasks += 1
+				end
+			end
+			check("на прилавке гоблина две склянки и нет кубов", flasks == 2 and not shop:FindFirstChild("Relic") and not shop:FindFirstChild("Potion"))
+			for _, m in ipairs(mine) do
+				m:Destroy()
+			end
+			if not had then
+				store:Destroy()
+			end
+		end
 		check("у гоблина есть лавка", game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes"):FindFirstChild("Shop") ~= nil)
 		local a = last("State", A).army
 		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)
@@ -3237,7 +3292,7 @@ if SCENARIO == "lobby" then
 		local function press(prompt)
 			local r = A.Character:FindFirstChild("HumanoidRootPart")
 			if A:GetAttribute("Gunner") == nil then
-				r.CFrame = CFrame.new(prompt.Parent.Position + Vector3.new(0, 1, 0))
+				r.CFrame = CFrame.new((prompt.Parent.WorldPosition or prompt.Parent.Position) + Vector3.new(0, 1, 0))
 			end
 			PPS.PromptTriggered:__fire(prompt, A)
 		end
@@ -3277,6 +3332,11 @@ if SCENARIO == "lobby" then
 		press(myCannon)
 		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
 		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		do -- точка кнопки в 6 стадах над землёй башни; место точки в мире заглушка не считает
+			local at, tower = myFort.Parent, myFort.Parent.Parent
+			at.WorldPosition = tower.Position + at.Position
+			check("кнопка «Укрепить» невысоко над землёй", math.abs(at.WorldPosition.Y - (tower.Position.Y - tower.Size.Y / 2) - 6) < 0.01)
+		end
 		press(myFort)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
 		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
@@ -3432,6 +3492,13 @@ if SCENARIO == "lobby" then
 			hb:__fire(0.2)
 			check("пришёл на базу: всё на герое", A:GetAttribute("Stash") == nil and A:GetAttribute("Item_" .. items[1].id) == true
 				and A:GetAttribute("Item_" .. items[2].id) == true and A:GetAttribute("Potions") == potions + 1)
+			workspace:SetAttribute("MatchOver", true)
+			A:SetAttribute("Stash", items[2].id)
+			hb:__fire(0.25)
+			hb:__fire(0.25)
+			check("после падения Цитадели вещи с базы уже не выдаются", A:GetAttribute("Stash") == items[2].id)
+			workspace:SetAttribute("MatchOver", nil)
+			A:SetAttribute("Stash", nil)
 			check("на базе вещь сразу на герое", Heroes.buy(A, items[3].id) == nil and A:GetAttribute("Item_" .. items[3].id) == true and A:GetAttribute("Stash") == nil)
 			Heroes.buy(A, items[4].id)
 			check("больше четырёх вещей не взять", Heroes.buy(A, items[5].id) ~= nil and Heroes.wish(A, items[5].id) ~= nil)
@@ -4348,6 +4415,26 @@ if SCENARIO == "castledecor" then
 			end
 			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
 				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
+			end
+			-- удар и заряд посоха сквозь дверь: сервер не знает, что створка у игрока открыта, поэтому на луче в проёме
+			-- не должно быть ничего твёрдого (отчёт dot 403)
+			for _, dx in ipairs({ -1, 0, 1 }) do
+				local from = frame:PointToWorldSpace(Vector3.new(at.X + dx, 4, at.Z - 3))
+				local to = frame:PointToWorldSpace(Vector3.new(at.X + dx, 4, at.Z + 2))
+				for _, p in ipairs(solidParts) do
+					local u, v, h = p.CFrame:PointToObjectSpace(from), p.CFrame:PointToObjectSpace(to), p.Size / 2
+					local t0, t1 = 0, 1
+					for _, i in ipairs({ "X", "Y", "Z" }) do
+						local d = v[i] - u[i]
+						if math.abs(d) < 1e-6 then
+							t1 = math.abs(u[i]) > h[i] and -1 or t1
+						else
+							t0 = math.max(t0, math.min((-h[i] - u[i]) / d, (h[i] - u[i]) / d))
+							t1 = math.min(t1, math.max((-h[i] - u[i]) / d, (h[i] - u[i]) / d))
+						end
+					end
+					assert(t0 >= t1, string.format("луч в проёме двери упирается в %s < %s", p.Name, p.Parent.Name))
+				end
 			end
 			local rise, what = climb(frame, at.X, at.Z - 9, -size.Z / 2 + 2.5, math.min(0, Map.BaseHeight - frame.Position.Y))
 			assert(rise < 0.08, string.format("у двери ступенька %.2f (%s): герой с короткими ногами застрянет", rise, what))
@@ -7553,6 +7640,10 @@ if SCENARIO == "ui" then
 		Tip.show = function(target, ...)
 			local x, y, w, h = rect(target)
 			target.AbsolutePosition, target.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			if target.Parent.ClassName ~= "ScreenGui" then -- описание шкалы армии встаёт рядом со всем рядом
+				x, y, w, h = rect(target.Parent)
+				target.Parent.AbsolutePosition, target.Parent.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			end
 			return show(target, ...)
 		end
 	end
@@ -7693,7 +7784,42 @@ if SCENARIO == "ui" then
 	require("LiteMode")
 	require("DraftUI")
 	require("SkillsUI")
+	local skillFx = workspace:FindFirstChild("SkillFx") or Instance.new("Folder")
+	skillFx.Name, skillFx.Parent = "SkillFx", workspace
 	require("GameFX")
+	do -- граница зоны способности: кольцо цвета эффектов класса, без неона (на свету он выцветает в белый)
+		local pal, camera = require("SkillShow").PAL, workspace.CurrentCamera
+		workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 0), WorldToViewportPoint = function()
+			return Vector3.zero, true
+		end }
+		for tag, want in pairs({ ["rogue.Q.B"] = pal.rogue.main, ["necro.Q.B"] = pal.necro.main, ["mage.Q.A"] = pal.mage.main }) do
+			local old = {}
+			for _, d in ipairs(workspace:GetDescendants()) do
+				old[d] = true
+			end
+			local zone = Instance.new("Part")
+			zone.Shape, zone.Size, zone.Color = Enum.PartType.Cylinder, Vector3.new(0.3, 24, 24), Color3.fromRGB(150, 120, 255)
+			zone.CFrame = CFrame.new((workspace.CurrentCamera.CFrame * CFrame.new(0, 0, -20)).Position)
+			zone:SetAttribute("Fx", tag)
+			zone.Parent = skillFx
+			skillFx.ChildAdded:__fire(zone)
+			local edges = 0
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if not old[d] and d ~= zone and d:IsA("BasePart") then
+					edges += 1
+					if d.Color ~= want or d.Material ~= Enum.Material.SmoothPlastic or d.Transparency > 0.5 then
+						error("граница зоны " .. tag .. " не цвета класса или плохо видна")
+					end
+					d:Destroy()
+				end
+			end
+			if edges < 16 then
+				error("граница зоны " .. tag .. " не нарисована: отрезков " .. edges)
+			end
+			zone:Destroy()
+		end
+		workspace.CurrentCamera = camera
+	end
 	require("ShopUI")
 	require("LaneDefenseUI")
 	require("HornUI")
@@ -7865,7 +7991,7 @@ if SCENARIO == "ui" then
 			bad(string.format("%s: текст не помещается (%d строк) «%s»", where, lines, d.Text))
 		end
 	end
-	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 568, 262, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
 		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true }, { 928, 710, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
@@ -7961,6 +8087,42 @@ if SCENARIO == "ui" then
 				find("IntroUI", "Back").MouseButton1Click:__fire()
 			end
 			front.Enabled, back.Enabled = false, false
+		end
+
+		-- На Арене SkillsUI спрятан целиком (HomeBaseRules.LobbyGuis), а здоровье героя видно (Studio, b3c5d36)
+		do
+			local LP = localPlayer
+			local bar = find("SkillsUI", "Health")
+			local host = LP.PlayerGui:FindFirstChild("HeroHealth")
+			LP:SetAttribute("InTrials", true)
+			local away = require("HomeBaseRules").LobbyGuis
+			local alive = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid") ~= nil -- на первом экране герой ещё не появился
+			if bar.Parent ~= host or not host.Enabled or alive and not shown(bar) or table.find(away, host.Name) then
+				bad("Арена: здоровья героя не видно")
+			end
+			inside(bar, "здоровье на Арене")
+			if not require("UiFit").isTouch() then
+				local x, y, w, h = rect(bar)
+				if math.abs(x + (w + 46) / 2 - W / 2) > 1 or y + h > H - 90 then
+					bad(string.format("Арена: здоровье не по центру над подсказкой (%d,%d)", x, y))
+				end
+			end
+			for _, a in ipairs({ { "BossIntro", true }, { "TrialBusy", "pad" } }) do
+				LP:SetAttribute(a[1], a[2])
+				if host.Enabled then
+					bad("Арена: здоровье поверх, " .. a[1])
+				end
+				LP:SetAttribute(a[1], nil)
+			end
+			LP:SetAttribute("MatchSide", 1)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: в матче здоровье не вернулось на панель героя")
+			end
+			LP:SetAttribute("MatchSide", nil)
+			LP:SetAttribute("InTrials", nil)
+			if bar.Parent.Name ~= "SkillsUI" or host.Enabled then
+				bad("Арена: после выхода здоровье осталось")
+			end
 		end
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
@@ -10203,12 +10365,29 @@ if SCENARIO == "ui" then
 			-- плашка с числами перекрывала экран (ilias): у карты только кружок хода, казна полоской под картой, золото у магазина
 			-- уровень армии золотым кругом под очками, рядом сколько золота в казне (ilias: плашек с надписями нет)
 			local armyOrb, need = find("BattleUI", "ArmyOrb"), find("BattleUI", "ArmyNeed")
+			local gunnerWas, beat = localPlayer:GetAttribute("Gunner"), game:GetService("RunService").Heartbeat
+			if gunnerWas ~= nil then -- за пушкой на низком экране на месте круга стоит «Встать»
+				local stand = find("LaneDefenseUI", "Stand")
+				apart({ { stand, "«Встать»" }, { armyOrb, "уровень армии" }, { need, "казна у круга армии" } })
+				localPlayer:SetAttribute("Gunner", nil)
+				beat:__fire(1 / 30)
+			end
 			if not shown(armyOrb) or armyOrb.Number.Text == "" or not string.find(need.Text, "/", 1, true) then
 				bad("телефон: нет круга уровня армии с казной")
 			end
 			inside(armyOrb, "уровень армии")
 			finger(armyOrb, "уровень армии", 44)
+			do -- покоящийся джойстик Roblox на телефоне: круг 88 с серединой в (66, низ − 56); он ложился на «Армия 0/21» (Studio, 552366b)
+				for _, o in ipairs({ armyOrb, need, find("BattleUI", "ArmyWord"), find("BattleUI", "ScoreRow") }) do
+					local x, y, _, h = rect(o)
+					if shown(o) and x < 110 and y + h > H - 100 then
+						bad(string.format("телефон: джойстик лежит на %s (%d,%d)", o.Name, x, y))
+					end
+				end
+			end
 			apart({ { armyOrb, "уровень армии" }, { need, "казна у круга армии" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			localPlayer:SetAttribute("Gunner", gunnerWas)
+			beat:__fire(1 / 30)
 			if not string.find(find("BattleUI", "ChipTurn").Number.Text, "^Ход %d") then
 				bad("телефон: у числа хода нет слова «Ход»")
 			end
@@ -10735,6 +10914,7 @@ if SCENARIO == "ui" then
 				if shown(find("TutorialUI", "TutorialStrip")) then
 					table.insert(rows, { find("TutorialUI", "TutorialStrip"), "полоса обучения" })
 				end
+				rs.Heartbeat:__fire(1 / 30) -- на самом низком экране очки армий уходят, пока сверху две строки (DraftUI)
 				inside(hint, "подсказка лагеря")
 				apart(rows)
 				local _, hy, _, hh = rect(hint)
@@ -10908,7 +11088,7 @@ if SCENARIO == "ui" then
 					bad("урок, шаг fight: нет подсказки лагеря")
 				end
 				-- мельком прошёл мимо голема: про него ещё скажем, про волков прочитали — больше нет
-				pass(2)
+				pass(4)
 				local text = find("TutorialUI", "CampHint")
 				local golem = marker:Clone()
 				golem.Position = Vector3.new(cx + 40, 3, cz)
@@ -11927,8 +12107,11 @@ if SCENARIO == "ui" then
 				local load0, tries, works = CP.PreloadAsync, 0, false
 				CP.PreloadAsync = function(_, list, cb)
 					tries += 1
-					for _, id in ipairs(list) do
-						cb(id, works and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+					for _, image in ipairs(list) do
+						if type(image) == "string" then
+							bad("ролик просят строкой: движок на это отвечает неудачей")
+						end
+						cb(type(image) == "string" and image or image.Image, works and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
 					end
 				end
 				local film = require("SkillFilm").new(Instance.new("Folder"), {})
@@ -11950,7 +12133,18 @@ if SCENARIO == "ui" then
 				if tries ~= 2 or not visible() then
 					bad("ролик не загрузился со второй попытки")
 				end
-				Films[id], CP.PreloadAsync = nil, load0
+				-- загрузка каждый раз сообщает о неудаче: со второй попытки ролик всё равно идёт
+				works, tries = false, 0
+				local stuck = id .. "x"
+				Films[stuck] = Films[id]
+				film.set(stuck)
+				now0 += 5
+				film.step(now0)
+				film.step(now0)
+				if tries ~= 2 or not visible() then
+					bad("ролик не показан, хотя картинки могли прийти (" .. tries .. ")")
+				end
+				Films[id], Films[stuck], CP.PreloadAsync = nil, nil, load0
 			end
 			os, XpShow.busy = os0, busy
 			for _, n in ipairs(names) do
@@ -12166,6 +12360,10 @@ if SCENARIO == "ui" then
 			if not string.find(row.Buy.Text, "базе") then
 				bad("лавка: у купленного вдали не написано, что оно на базе: " .. row.Buy.Text)
 			end
+			localPlayer:SetAttribute("Stash", "potion")
+			if not string.find(list.Row_potion.Note.Text, "ждёт на базе") then
+				bad("лавка: у зелья, купленного вдали, не написано, что оно на базе")
+			end
 			-- четыре вещи сразу: ряд целиком на экране и ничего не задевает
 			local all = {}
 			for _, it in ipairs(Cfg.Goblin.items) do
@@ -12185,6 +12383,26 @@ if SCENARIO == "ui" then
 				if compact and shown(find("BattleUI", "ArmyNeed")) then
 					apart({ { s, "вещь " .. i }, { find("BattleUI", "ArmyNeed"), "казна у круга армии" }, { find("SkillsUI", "Level"), "уровень героя" } })
 				end
+			end
+			-- все места заняты, а в списке ещё вещь: отметку можно снять (отчёт dot 401)
+			local extra
+			for _, it in ipairs(Cfg.Goblin.items) do
+				if not it.stack and not table.find(all, it.id) and it.class == thing.class then
+					extra = it
+				end
+			end
+			if not extra then
+				bad("проверка лавки: нет пятой вещи своего класса")
+			else
+				localPlayer:SetAttribute("Wish", extra.id)
+				reopen(0)
+				local r = list["Row_" .. extra.id]
+				r.Wish.MouseButton1Click:__fire()
+				if not shown(r.Wish) or sent[#sent] ~= "wish:" .. extra.id then
+					bad("лавка: мест нет, и отметку не снять")
+				end
+				apart({ { r.Wish, "значок списка" }, { r.Buy, "«Мест нет»" } })
+				localPlayer:SetAttribute("Wish", nil)
 			end
 			localPlayer:SetAttribute("Gunner", gunner)
 			localPlayer:SetAttribute("Stash", nil)
@@ -12957,6 +13175,21 @@ if SCENARIO == "canopy" then
 	Visuals.Landmarks.build(world, Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config))
 	Visuals.Camps.build(world, Visuals.Geo, Visuals.Camps.sites(Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config)))
 	local blocks = game:GetService("CollectionService"):GetTagged(Rules.BLOCK_TAG)
+	-- деревья своей базы приезжают заготовками LobbyHD: кроны тоже тают, а дома и дальняя роща нет
+	local store = Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", game:GetService("ServerStorage")
+	local homes = Instance.new("Folder")
+	homes.Parent = workspace
+	local LobbyHD = require("LobbyHD")
+	local tagged = { Green_Cypress = true, Haven_PalmA = true, Lotus_Pine_1 = true, Night_TreeB = true, Green_CypressFar = false, Isle_Tall = false }
+	local homeX = 1000
+	for name in pairs(tagged) do
+		local m, p = Instance.new("Model"), Instance.new("Part")
+		m.Name, p.Size, p.Parent, m.Parent = name, Vector3.new(7, 25, 7), m, store
+		homeX += 200
+		LobbyHD.site(homes, name, CFrame.new(homeX, 0, 0), { 75, 25, 75 }, {})
+	end
+	LobbyHD.apply(homes)
 	require("Canopy")
 	local function look(eye, hero, seconds)
 		camera.CFrame, root.CFrame = CFrame.new(eye), CFrame.new(hero)
@@ -12975,6 +13208,17 @@ if SCENARIO == "canopy" then
 	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
 	camera.CameraType = Enum.CameraType.Scriptable
 	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == 0, "в заставке деревья должны быть целыми")
+	do
+		camera.CameraType = Enum.CameraType.Custom
+		for _, site in ipairs(homes:GetChildren()) do
+			local name, p = site:GetAttribute("HD"), site:FindFirstChildWhichIsA("BasePart", true)
+			assert(p and p:HasTag(Rules.TAG) == tagged[name], name .. ": метка кроны стоит не там")
+			local eye = p.Position + Vector3.new(0, 5, 0)
+			look(eye, eye + Vector3.new(0, -14, 14), 1)
+			assert((p.LocalTransparencyModifier or 0) == (tagged[name] and Rules.Inside or 0), name .. ": камера внутри, прозрачность не та")
+		end
+		look(far, near, 1)
+	end
 	-- мельница: прозрачны все её детали и крылья, стены остаются твёрдыми
 	assert(#blocks > 0, "постройки не помечены")
 	local kinds = {}

@@ -44,7 +44,7 @@ local function stop(player)
 		if s.body then
 			s.body:destroy()
 		end
-		if player == mine then
+		if s.zoom then
 			mine.CameraMinZoomDistance = s.zoom
 		end
 	end
@@ -66,7 +66,7 @@ local function begin(player)
 	if time <= 0 or not root or not hum or hum.Health <= 0 or cam and (cam.CFrame.Position - root.Position).Magnitude > DISTANCE then
 		return
 	end
-	local s = { character = character, root = root, hum = hum, start = os.clock(), zoom = mine.CameraMinZoomDistance }
+	local s = { character = character, root = root, hum = hum, start = os.clock(), zoom = player == mine and mine.CameraMinZoomDistance or nil }
 	s.late = time < FORM.duration - 1
 	s.body = UltBody.new("Ult_Arumagus", "arumagus", folder, SCALE)
 	if s.body and player == mine then

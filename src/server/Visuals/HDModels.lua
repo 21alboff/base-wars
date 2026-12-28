@@ -603,7 +603,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 			for i = 0, n do
 				local x = a + 0.12 + (lw - 0.24) * i / n
 				local h = topAt(x) - 0.05
-				Kit.solid(dk.box(0.24, h, 0.24, x, h / 2, zc, st.leaf, st.leafMat))
+				dk.box(0.24, h, 0.24, x, h / 2, zc, st.leaf, st.leafMat)
 			end
 			for _, y in ipairs({ 0.6, sp * 0.45, sp * 0.85 }) do
 				Kit.noShadow(dk.box(lw - 0.1, 0.26, 0.3, (a + b) / 2, y, zc, st.strap, st.strapMat))
@@ -616,7 +616,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 				local x1 = a + 0.03 + (lw - 0.06) * (i + 1) / n
 				local h = math.max(topAt(x0), topAt(x1)) - 0.05 -- верх доски заходит за раму арки, щелей под аркой нет
 				local pc = (i % 2 == 0) and st.leaf or st.leaf:Lerp(Color3.new(0, 0, 0), 0.08)
-				Kit.solid(dk.box(x1 - x0, h, 0.34, (x0 + x1) / 2, h / 2, zc, pc, st.leafMat))
+				dk.box(x1 - x0, h, 0.34, (x0 + x1) / 2, h / 2, zc, pc, st.leafMat)
 			end
 			for _, y in ipairs({ sp * 0.2, sp * 0.62 }) do
 				Kit.noShadow(dk.box(lw - 0.2, st.strapW, 0.42, (a + b) / 2, y, zc, st.strap, st.strapMat))
@@ -635,6 +635,9 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		for _, d in ipairs(leaf:GetDescendants()) do
 			if d:IsA("BasePart") then
 				d.CanQuery = true -- камера упирается в закрытую дверь, а не пролетает сквозь неё
+				-- открывает дверь клиент, сервер об этом не знает: твёрдая створка не пускала бы удары и заряды посоха
+				-- через открытую на экране дверь (Sight; отчёт dot 403). Герой в неё и так не упирается (Interiors.client)
+				d.CanCollide = false
 			end
 		end
 		-- петля у внутренней грани створки: открытая на 90° она целиком стоит в проёме, у его края, и стен не касается

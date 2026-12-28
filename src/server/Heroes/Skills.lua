@@ -1020,14 +1020,19 @@ Cast.necro = {
 			Debris:AddItem(wall, sk.duration)
 		else
 			-- Хватка мёртвых
-			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player, { FxTime = Levels.byRank(sk.root, rank) })
+			local held = {} -- под кем рисовать руки: клиент не знает, кого хватка достала, а кто за стеной. Солдат она не держит
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
 				local c = getT(model)
 				-- хватка не тянется сквозь стену
 				if c and Sight.clear(root.Position, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
 					Creeps.stun(model, Levels.byRank(sk.root, rank))
+					local at = c.root.Position
+					if #held < 6 and Creeps.get(model) then
+						table.insert(held, string.format("%.1f,%.1f,%.1f", at.X, at.Y, at.Z))
+					end
 				end
 			end
+			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player, { FxTime = Levels.byRank(sk.root, rank), FxSpots = table.concat(held, ";") })
 		end
 		return true
 	end,
@@ -1106,11 +1111,11 @@ local function danceTick(player, s, t)
 	while s.dance and t >= dance.next do
 		dance.next += sk.beat
 		if dance.n >= sk.strikes then
-			-- все раны вспыхивают разом
+			-- все раны вспыхивают разом; кто успел уйти далеко или за стену, тех не достанет (отчёт dot 409)
 			for model in pairs(dance.count) do
 				local c = getT(model)
 				local at = c and c.root.Position
-				if at and levelWith(root.Position, at) and hitCreep(player, model, sk.finish, at, "strong", nil, nil, heroAt(player)) > 0 then
+				if at and levelWith(root.Position, at) and flat(at - root.Position).Magnitude <= sk.radius * 1.5 and hitCreep(player, model, sk.finish, root.Position, "strong") > 0 then
 					tagFx(ringFx(at, 3, classColor(player), 0.4), "rogue.R.A.burst", player)
 				end
 			end
@@ -1196,6 +1201,9 @@ local function giantTick(player, g, t, step)
 			dropGiant(player)
 		end
 		return
+	elseif not root or flat(root.Position - g.pos).Magnitude > sk.leash * 2 then
+		giantAct(g, "Sink", t) -- хозяин погиб или перенёсся на другой конец карты: начатый удар не доводит
+		return
 	elseif g.act == "Rise" then
 		if passed < sk.rise then
 			return
@@ -1220,8 +1228,8 @@ local function giantTick(player, g, t, step)
 			return
 		end
 	end
-	if t >= g.untilT or not root or flat(root.Position - g.pos).Magnitude > sk.leash * 2 then
-		giantAct(g, "Sink", t) -- время вышло, хозяин погиб или перенёсся на другой конец карты
+	if t >= g.untilT then
+		giantAct(g, "Sink", t)
 		return
 	end
 	-- к ближайшему врагу, а без врагов за хозяином

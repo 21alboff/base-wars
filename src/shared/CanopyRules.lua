@@ -34,6 +34,8 @@ CanopyRules.LimbOf = { Midnight_Cavalry_3 = { RightHand = 0.38 } } -- у исп�
 -- Радиус кроны при масштабе 1 и доля высоты, с которой она начинается (замерено по моделям Green_*)
 CanopyRules.Radius = { oak = 10.8, pine = 10.1, birch = 3.4, bush = 2.9 }
 local START = { Olive = 0.1, Pine = 0.38 }
+-- Деревья своих баз (Visuals/Homes, ставит LobbyHD): начало имени модели и та же доля высоты
+local HOME_TREES = { Green_Cypress = 0, Green_Olive = 0.1, Green_Pine = 0.38, Haven_Palm = 0.5, Lotus_Pine = 0.2, Night_Tree = 0.3 }
 
 -- Точка eye в коробке размера size (в её осях, центр в нуле) с запасом margin
 function CanopyRules.inBox(size, eye, margin)
@@ -80,6 +82,19 @@ end
 -- Доля высоты, ниже которой у растения с таким именем голый ствол
 function CanopyRules.start(name)
 	return START[string.match(name, "^Green_(%a-)Far$") or string.match(name, "^Green_(%a+)") or ""] or 0
+end
+
+-- То же для дерева своей базы; nil — это не дерево или дальняя роща за водой
+function CanopyRules.homeStart(name)
+	if string.find(name, "Far") then
+		return nil
+	end
+	for head, start in pairs(HOME_TREES) do
+		if string.sub(name, 1, #head) == head then
+			return start
+		end
+	end
+	return nil
 end
 
 -- Эллипсоид кроны: центр по высоте (от середины детали) и полуоси с запасом. size — размер детали

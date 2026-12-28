@@ -25,6 +25,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Poses = require(Shared:WaitForChild("SkillPoses"))
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Sight = require(Shared:WaitForChild("Sight"))
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
@@ -190,6 +191,51 @@ local function foesNear(center, radius)
 		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
 			add(m)
 		end
+		return list
+	end
+end
+
+-- Хватка мёртвых: где сейчас на экране зверь, которого сервер видел в точке p, и не за стеной ли место для руки
+local function holdFor(c, a, owner)
+	local used = {}
+	function c.prey(p)
+		local best, bestD = nil, 9
+		local function look(m)
+			local part = m:IsA("Model") and not used[m] and (m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart)
+			local d = part and (part.Position - p).Magnitude or bestD
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+		local camp = workspace:FindFirstChild("Creeps")
+		for _, m in ipairs(camp and camp:GetChildren() or {}) do
+			look(m)
+		end
+		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+			look(m)
+		end
+		if not best then
+			return nil
+		end
+		used[best] = true
+		local part, hum = best:FindFirstChild("HumanoidRootPart") or best.PrimaryPart, best:FindFirstChildOfClass("Humanoid")
+		return function()
+			return part and part.Parent and hum and hum.Health > 0 and part.Position or nil
+		end
+	end
+	function c.clear(at)
+		local from = a and a.root.Position or c.center + Vector3.new(0, 3, 0)
+		return Sight.clear(from, at + Vector3.new(0, 3, 0), { a and a.character }, owner and owner:GetAttribute("MatchSide"), true)
+	end
+end
+
+-- То же по списку сервера "x,y,z;x,y,z": он знает точно, кого достала способность
+local function foesFrom(text)
+	local list = {}
+	for x, y, z in string.gmatch(text, "([^,;]+),([^,;]+),([^,;]+)") do
+		table.insert(list, Vector3.new(tonumber(x), tonumber(y), tonumber(z)))
+	end
+	return function()
 		return list
 	end
 end
@@ -765,6 +811,19 @@ local function botFx(a, slot, variant, at)
 	elseif tag == "rogue.Q.B" or tag == "necro.Q.B" or tag == "necro.W.C" then
 		c.center = Fx.ground(me) -- эти способности встают вокруг самого героя
 		c.cf, c.foes = flatFrame(a.root), foesNear(c.center, c.r)
+		if tag == "necro.Q.B" then
+			local all = c.foes
+			holdFor(c, a, a.holder)
+			c.foes = function() -- списка сервера у бота нет: стену проверяем сами
+				local list = {}
+				for _, p in ipairs(all()) do
+					if c.clear(p - Vector3.new(0, 3, 0)) then
+						table.insert(list, p)
+					end
+				end
+				return list
+			end
+		end
 	elseif tag == "rogue.W.C" then
 		c.cf, c.dur, c.follow = flatFrame(a.root), 1.5, function()
 			return at
@@ -855,7 +914,9 @@ local function onSkillPart(obj)
 		c.cf = flatFrame(a.root)
 	end
 	if tag == "necro.Q.B" then
-		c.foes, c.root = foesNear(c.center, c.r), obj:GetAttribute("FxTime")
+		local held = obj:GetAttribute("FxSpots")
+		c.foes, c.root = held and foesFrom(held) or foesNear(c.center, c.r), obj:GetAttribute("FxTime")
+		holdFor(c, a, Players:GetPlayerByUserId(obj:GetAttribute("FxOwner") or 0))
 	elseif tag == "necro.W.B" and a then
 		a.souls = (a.souls or 0) + 1
 		c.n = a.souls

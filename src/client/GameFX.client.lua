@@ -22,6 +22,7 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local PAL = require(script.Parent:WaitForChild("SkillShow")).PAL
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
@@ -616,6 +617,10 @@ local function groundAt(pos)
 	end
 	rayParams.FilterDescendantsInstances = skip
 	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), rayParams)
+	if hit and hit.Position.Y > pos.Y + 1.5 and not hit.Instance:IsA("Terrain") then
+		-- попали на верх стога, стены или крыши: граница лежит на земле под ними, а не висит в воздухе
+		hit = workspace:Raycast(pos + Vector3.new(0, 1.5, 0), Vector3.new(0, -30, 0), rayParams)
+	end
 	return hit and hit.Position or pos
 end
 
@@ -632,12 +637,12 @@ local function zoneOutline(center, radius, color, hold, edgeOnly)
 	hold = hold or ZONE_HOLD
 	local count = math.clamp(math.floor(radius * 1.3), 16, 32)
 	local seg = 2 * math.pi * radius / count * 1.08
-	local edge = color:Lerp(Color3.new(1, 1, 1), 0.35)
 	for i = 1, count do
 		local a = (i - 0.5) / count * math.pi * 2
 		local at = groundAt(center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)) + Vector3.new(0, 0.35, 0)
-		local p = fxPart(Enum.PartType.Block, Vector3.new(0.7, 0.5, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), edge)
-		p.Transparency = 0
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.45, 0.4, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), color)
+		p.Material = Enum.Material.SmoothPlastic -- неон на свету выцветает в белый, а цвет класса должен читаться
+		p.Transparency = 0.35
 		fadeOut(p, hold)
 	end
 	if edgeOnly then
@@ -647,6 +652,17 @@ local function zoneOutline(center, radius, color, hold, edgeOnly)
 	local fill = fxPart(Enum.PartType.Cylinder, Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(floor + Vector3.new(0, 0.25, 0)) * UPRIGHT, color)
 	fill.Transparency = 0.7
 	fadeOut(fill, hold)
+end
+
+-- Цвет границы — цвет эффектов класса того, кто применил: у деталей сервера цвета прежние, бледные
+local function classColor(obj)
+	local class = string.match(obj:GetAttribute("Fx"), "^(%a+)%.")
+	if not (class and PAL[class]) then
+		local owner = Players:GetPlayerByUserId(obj:GetAttribute("FxOwner") or 0)
+		class = owner and owner:GetAttribute("HeroClass")
+	end
+	local pal = class and PAL[class]
+	return pal and pal.main or obj.Color
 end
 
 local lastDash = nil -- { pos, t }: маленькое кольцо скачка; второе рядом по времени — конец скачка
@@ -729,7 +745,7 @@ local function onSkillPart(obj)
 		-- способность рисуют SkillAction и SkillShow; отсюда остаётся только чёткая граница зоны
 		local zone = obj.Shape == Enum.PartType.Cylinder and size.Y / 2 > 5 or obj:GetAttribute("Fx") == "rogue.Q.B"
 		if zone and visible(obj.Position) then
-			zoneOutline(obj.Position, (obj.Shape == Enum.PartType.Cylinder and size.Y or size.X) / 2, obj.Color, nil, true)
+			zoneOutline(obj.Position, (obj.Shape == Enum.PartType.Cylinder and size.Y or size.X) / 2, classColor(obj), nil, true)
 		end
 		return
 	end
