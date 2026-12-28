@@ -268,7 +268,18 @@ if SCENARIO == "grass" then
 	for name, size in pairs(MESH) do
 		local t = Instance.new("MeshPart")
 		t.Name, t.Size, t.Parent = name, size, models
-		t:SetAttribute("Cloud", true)
+		local skin = Instance.new("SurfaceAppearance")
+		skin.Name, skin.Parent = "Skin", t
+		-- на поле приходим с запасными шаблонами: облако опоздало. На картинке для grass.mjs сразу облачные
+		t:SetAttribute("Cloud", RACE == "dump" or nil)
+	end
+	local clock = os
+	if RACE ~= "dump" then
+		local now = 0 -- ожидание облака проходит сразу
+		os = setmetatable({ clock = function()
+			now += 1
+			return now
+		end }, { __index = clock })
 	end
 	local cam = Instance.new("Camera")
 	cam.CFrame = CFrame.lookAt(Vector3.new(-100, 40, 60), Vector3.new(-60, 30, 60))
@@ -285,6 +296,7 @@ if SCENARIO == "grass" then
 	local X0, X1, Z = -108, -86, 88 -- ровный луг без скал
 	stand(X0, Z)
 	require("Grass")
+	os = clock
 	local beat = game:GetService("RunService").Heartbeat
 	local folder = workspace:FindFirstChild("Grass")
 	local worst = 0
@@ -307,6 +319,28 @@ if SCENARIO == "grass" then
 		return list
 	end
 	step(3)
+	-- облачные кочки приехали позже: сервер уничтожил запасные, картинка пришла чуть позже самой кочки
+	if RACE ~= "dump" then
+		local before, skins = #shown(), {}
+		for name, size in pairs(MESH) do
+			models:FindFirstChild(name):Destroy()
+			local t = Instance.new("MeshPart")
+			t.Name, t.Size, t.Parent = name, size * 2, models
+			t:SetAttribute("Cloud", true)
+			t:SetAttribute("Late", true)
+			skins[name] = t
+		end
+		step(2)
+		for _, t in pairs(skins) do
+			local skin = Instance.new("SurfaceAppearance")
+			skin.Name, skin.Parent = "Skin", t
+		end
+		step(3)
+		for _, p in ipairs(folder:GetChildren()) do
+			assert(p:GetAttribute("Late") and p:FindFirstChild("Skin"), "пучок остался плоской карточкой: " .. p.Name)
+		end
+		assert(math.abs(#shown() - before) < before * 0.05, "после подмены кочек пучков " .. #shown() .. " вместо " .. before)
+	end
 	local full = shown()
 	assert(#full > 900 and #full < 3600, "пучков на поле: " .. #full)
 	-- край травы не виден: в каждом кольце до дальнего яруса луг закрыт не реже, чем под ногами
