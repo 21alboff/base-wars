@@ -188,6 +188,20 @@ Skills.reset(p)
 STEP(2)
 check(a.hits == before and p:GetAttribute("DanceUntil") == nil, "после сброса танец продолжается")
 
+-- раненые, которые ушли далеко или за стену, в конце не взрываются
+clear()
+p, root = hero("rogue")
+a, b, c = creep(6, 0), creep(5, 4), creep(-6, 0)
+STEP(0.2)
+Skills.use(p, "R")
+STEP(1.2)
+check(a.hits > 0 and b.hits > 0 and c.hits > 0, "танец ранил не всех троих")
+a.root.CFrame, b.root.CFrame, WALL = CFrame.new(120, 3, 0), CFrame.new(8, 3, 0), 7
+local wasA, wasB, wasC = a.hits, b.hits, c.hits
+STEP(3)
+check(a.hits == wasA and b.hits == wasB, "взрыв достал дальнего или за стеной: " .. a.hits - wasA .. " " .. b.hits - wasB)
+check(c.hits > wasC, "ближнего взрыв не достал")
+
 -- Костяной исполин ----------------------------------------------
 clear()
 fx:ClearAllChildren()
@@ -215,6 +229,44 @@ check(a.stun == G.slam.stun, "удар кулаками не оглушает")
 check(math.abs(last.Y) < 0.01, "исполин не на земле")
 STEP(1 + G.slam.time + G.rest + G.sink + 0.5)
 check(giant() == nil, "исполин не ушёл")
+-- хозяин погиб или перенёсся посреди замаха: удар не проходит
+for _, how in ipairs({ "погиб", "перенёсся" }) do
+	clear()
+	fx:ClearAllChildren()
+	local hum
+	p, root, hum = hero("necro")
+	a = creep(12, 0)
+	STEP(0.2)
+	Skills.use(p, "R")
+	local tries = 0
+	while giant():GetAttribute("Act") ~= "Slam" and tries < 200 do
+		STEP(0.05)
+		tries += 1
+	end
+	check(giant():GetAttribute("Act") == "Slam" and a.hits == 0, "исполин не замахнулся")
+	if how == "погиб" then
+		hum.Health = 0
+	else
+		root.CFrame = CFrame.new(900, 3, 0)
+	end
+	STEP(G.slam.at + 0.5)
+	check(a.hits == 0, "хозяин " .. how .. ", а удар прошёл")
+	STEP(G.sink + 0.5)
+	check(giant() == nil, "хозяин " .. how .. ", а исполин остался")
+end
+-- Хватка мёртвых говорит клиенту, под кем рисовать руки: за стеной никого
+clear()
+fx:ClearAllChildren()
+p = hero("necro")
+p:SetAttribute("Skill_Q", "B")
+a, b, WALL = creep(4, 1), creep(6.5, 0), 6
+STEP(0.2)
+Skills.use(p, "Q")
+local spots
+for _, o in ipairs(fx:GetChildren()) do
+	spots = o:GetAttribute("FxSpots") or spots
+end
+check(spots == "4.0,3.0,1.0" and a.stun and not b.stun, "руки хватки не там: " .. tostring(spots))
 -- стена: не проходит сквозь неё и сквозь неё не бьёт
 clear()
 p, root = hero("necro")
