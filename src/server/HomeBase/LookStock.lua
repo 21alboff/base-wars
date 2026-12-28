@@ -25,7 +25,10 @@ function LookStock.list(race)
 	for _, b in ipairs(Looks.Buildings[race] or {}) do
 		local extra = Looks.Extra[Looks.id("facade", race, b.id)]
 		if extra then
-			out["Look_House_" .. race .. "_" .. b.id] = extra.height
+			out["Look_House_" .. race .. "_" .. b.id] = extra.size[2]
+			for name, size in pairs(extra.parts or {}) do
+				out[name] = size[2]
+			end
 		end
 	end
 	return out
