@@ -1008,7 +1008,7 @@ cast["necro.R.A"] = function(c)
 		end, 1, p, { size = 3, every = 20, tail = 0.7, delay = 0.35, alpha = 0.6 })
 	end
 	Fx.after(0.2, function()
-		Fx.light(up(center, 4), p.main, 30, c.dur)
+		Fx.light(up(center, 3), p.main, 17, c.dur, 1.6) -- только у могилы: сильный свет заливал зеленью всю поляну (Studio, 28.12.2026)
 	end)
 end
 

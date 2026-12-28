@@ -53,6 +53,7 @@ end
 local folder = Instance.new("Folder")
 folder.Name = "FormBodies"
 folder.Parent = workspace
+UltBody.keepWarm("Ult_Arumagus", "mage", folder)
 
 local drain, stepBody -- ниже
 local function begin(player)

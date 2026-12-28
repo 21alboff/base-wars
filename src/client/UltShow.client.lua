@@ -25,6 +25,7 @@ local FELT = 45 -- на таком расстоянии от камеры зем
 local folder = Instance.new("Folder")
 folder.Name = "UltBodies"
 folder.Parent = workspace
+UltBody.keepWarm("Ult_BoneGiant", "necro", folder)
 
 local function far(pos)
 	local cam = workspace.CurrentCamera

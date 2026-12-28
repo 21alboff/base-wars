@@ -1938,6 +1938,25 @@ SCENARIOS["ультимейты мага видят другие"] = function()
 	a:SetAttribute("ClonesUntil", nil)
 	live(0.5)
 	check("срок вышел: тело вернулось", body:GetAttribute("FormHidden") == nil and body.PrimaryPart.LocalTransparencyModifier == 0)
+	do -- краска тела ультимейта: в кадре побывала крошечная копия и ушла, а без героя этого класса её нет
+		local box, props = Instance.new("Folder"), Instance.new("Folder")
+		box.Parent = workspace
+		props.Name, props.Parent = "BossProps", game:GetService("ReplicatedStorage")
+		local proto, mesh = Instance.new("Model"), Instance.new("MeshPart")
+		proto.Name, proto.Parent, mesh.Parent = "Ult_BoneGiant", props, proto
+		local was = a:GetAttribute("HeroClass")
+		a:SetAttribute("HeroClass", "rogue")
+		require("UltBody").keepWarm("Ult_BoneGiant", "necro", box)
+		live(3)
+		check("краска исполина: без Повелителя мёртвых не грузим", #box:GetChildren() == 0)
+		a:SetAttribute("HeroClass", "necro")
+		live(2.5)
+		check("краска исполина: копия в кадре", #box:GetChildren() == 1)
+		live(3)
+		check("краска исполина: копия ушла", #box:GetChildren() == 0)
+		a:SetAttribute("HeroClass", was)
+		props:Destroy()
+	end
 	-- «Танец теней» и «Костяной исполин»: сервер ставит детали и атрибуты, тела рисует UltShow
 	__CACHE.SkillShow.PAL = { rogue = { main = Color3.new(), dark = Color3.new() } }
 	require("UltShow")
