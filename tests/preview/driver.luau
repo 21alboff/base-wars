@@ -11989,8 +11989,11 @@ if SCENARIO == "ui" then
 				local load0, tries, works = CP.PreloadAsync, 0, false
 				CP.PreloadAsync = function(_, list, cb)
 					tries += 1
-					for _, id in ipairs(list) do
-						cb(id, works and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+					for _, image in ipairs(list) do
+						if type(image) == "string" then
+							bad("ролик просят строкой: движок на это отвечает неудачей")
+						end
+						cb(type(image) == "string" and image or image.Image, works and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
 					end
 				end
 				local film = require("SkillFilm").new(Instance.new("Folder"), {})
@@ -12012,7 +12015,18 @@ if SCENARIO == "ui" then
 				if tries ~= 2 or not visible() then
 					bad("ролик не загрузился со второй попытки")
 				end
-				Films[id], CP.PreloadAsync = nil, load0
+				-- загрузка каждый раз сообщает о неудаче: со второй попытки ролик всё равно идёт
+				works, tries = false, 0
+				local stuck = id .. "x"
+				Films[stuck] = Films[id]
+				film.set(stuck)
+				now0 += 5
+				film.step(now0)
+				film.step(now0)
+				if tries ~= 2 or not visible() then
+					bad("ролик не показан, хотя картинки могли прийти (" .. tries .. ")")
+				end
+				Films[id], Films[stuck], CP.PreloadAsync = nil, nil, load0
 			end
 			os, XpShow.busy = os0, busy
 			for _, n in ipairs(names) do

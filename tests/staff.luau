@@ -162,6 +162,25 @@ step(3)
 local beams, parts, live, puffs = Fx.count()
 check(beams == 0 and parts == 0 and live == 0 and puffs == 0, "посох не убрал за собой: " .. beams .. " " .. parts .. " " .. live .. " " .. puffs)
 
+-- картинки лучей держатся в кадре крошечными квадратиками и в запас лучей не входят
+do
+	require({ __module = "BlazeFx" }).preload()
+	require({ __module = "BlazeFx" }).preload()
+	local fxFolder = workspace:FindFirstChild("StrikeFx")
+	local warm = fxFolder and fxFolder:FindFirstChild("WarmTextures")
+	local seen, count = {}, 0
+	for _, b in ipairs(warm and warm:GetChildren() or {}) do
+		if b:IsA("Beam") then
+			count += 1
+			check(not seen[b.Texture], "картинка держится дважды")
+			seen[b.Texture] = true
+		end
+	end
+	check(count == 29, "в кадре держится картинок лучей: " .. count .. " вместо 29")
+	check(seen[require({ __module = "BlazeTex" }).Fx_Ring], "кольцо не держится в кадре")
+	check((Fx.count()) == 0, "квадратики с картинками заняли запас лучей")
+end
+
 print(failed == 0 and "посох: все проверки прошли" or "ошибок: " .. failed)
 if failed > 0 then
 	error("посох")

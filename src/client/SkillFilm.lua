@@ -18,7 +18,8 @@ local ready = {} -- [id показа] = true, когда все листы уж�
 -- Загрузить листы заранее: окно откроется сразу с движением
 local loading = {}
 local RETRY = 4 -- не загрузилось (сеть): через столько секунд пробуем снова, пока показ открыт
-local retryAt = {}
+local TRIES = 2 -- столько раз не вышло: показываем всё равно, движок порой сообщает о неудаче, которой не было
+local retryAt, tries = {}, {}
 function Film.load(id)
 	local film = Films.films[id]
 	if not film or loading[id] or os.clock() < (retryAt[id] or 0) then
@@ -28,7 +29,9 @@ function Film.load(id)
 	task.spawn(function()
 		local list = {}
 		for i, n in ipairs(film.ids) do
-			list[i] = "rbxassetid://" .. n
+			-- картинками, а не строками: для строк PreloadAsync отвечает неудачей (Studio, 28.12.2026)
+			list[i] = Instance.new("ImageLabel")
+			list[i].Image = "rbxassetid://" .. n
 		end
 		local whole = true
 		local ok = pcall(ContentProvider.PreloadAsync, ContentProvider, list, function(_, status)
@@ -36,10 +39,14 @@ function Film.load(id)
 				whole = false
 			end
 		end)
-		if ok and whole then
+		for _, image in ipairs(list) do
+			image:Destroy()
+		end
+		tries[id] = (tries[id] or 0) + 1
+		if ok and whole or tries[id] >= TRIES then -- лист не пришёл: он прозрачный, и под ним видна картинка способности
 			ready[id] = true
 		else
-			loading[id], retryAt[id] = nil, os.clock() + RETRY -- на карточке остаётся картинка способности
+			loading[id], retryAt[id] = nil, os.clock() + RETRY -- пока на карточке картинка способности
 		end
 	end)
 end

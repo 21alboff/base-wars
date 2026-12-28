@@ -268,8 +268,59 @@ function Fx.count()
 	return beamsOut, partsOut, #live, puffsOut
 end
 
+-- Картинки лучей держим в кадре всё время: крошечные, почти прозрачные квадратики рядком у нижнего края экрана.
+-- Без этого движок выгружает картинку, которой давно не видно, и первый луч с ней выходит сплошным белым.
+-- В запас лучей они не входят.
+local WARM_AT, WARM_SIZE, WARM_STEP = 5, 0.08, 0.1 -- студы: расстояние от камеры, сторона квадратика, шаг в ряду
+local warmPart
+local warmed = {}
+function Fx.warm(list)
+	if not warmPart then
+		warmPart = Instance.new("Part")
+		warmPart.Name = "WarmTextures"
+		warmPart.Anchored, warmPart.CanCollide, warmPart.CanQuery, warmPart.CanTouch, warmPart.CastShadow = true, false, false, false, false
+		warmPart.Transparency = 1
+		warmPart.Size = Vector3.new(0.05, 0.05, 0.05)
+		warmPart.Parent = folder
+	end
+	for _, texture in ipairs(list) do
+		if not warmed[texture] then
+			local a0, a1, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+			a0.Parent, a1.Parent = warmPart, warmPart
+			beam.Attachment0, beam.Attachment1 = a0, a1
+			beam.FaceCamera, beam.Segments = false, 1
+			beam.CurveSize0, beam.CurveSize1 = 0, 0
+			beam.TextureMode, beam.TextureLength, beam.TextureSpeed = Enum.TextureMode.Stretch, 1, 0
+			beam.Width0, beam.Width1 = WARM_SIZE, WARM_SIZE
+			beam.LightInfluence, beam.LightEmission = 0, 0
+			beam.Transparency = NumberSequence.new(0.98)
+			beam.Texture = texture
+			beam.Parent = warmPart
+			warmed[texture] = { a0, a1 }
+		end
+	end
+	local count, i = 0, 0
+	for _ in pairs(warmed) do
+		count += 1
+	end
+	for _, pair in pairs(warmed) do -- ряд по центру
+		local x = (i - (count - 1) / 2) * WARM_STEP
+		pair[1].Position, pair[2].Position = Vector3.new(x - WARM_SIZE / 2, 0, 0), Vector3.new(x + WARM_SIZE / 2, 0, 0)
+		i += 1
+	end
+end
+
+local function carryWarm()
+	local camera = workspace.CurrentCamera
+	if warmPart and camera then
+		local low = math.tan(math.rad(camera.FieldOfView / 2)) * WARM_AT * 0.95
+		warmPart.CFrame = camera.CFrame * CFrame.new(0, -low, -WARM_AT)
+	end
+end
+
 if RunService:IsClient() then
 	RunService:BindToRenderStep("StrikeFx", Enum.RenderPriority.Last.Value + 1, function()
+		carryWarm()
 		if #live > 0 then
 			Fx.step(os.clock())
 		end
