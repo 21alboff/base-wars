@@ -6017,6 +6017,17 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			r, near, far, all = look(26, 12)
 			check(string.format("камера за стеной: до середины %.1f, ближних видно %d, дальних спрятано %d, всего %d", r, near, far, all),
 				math.abs(r - Map.FLOOR - 8) < 0.1 and near == 0 and far == 0 and all > 100)
+			do -- камера вдоль стены остаётся внутри: за стеной пустая земля
+				local back, out = cam.CFrame, (hero.Position - at.Position) * Vector3.new(1, 0, 1)
+				local side = out.Unit:Cross(Vector3.yAxis)
+				cam.CFrame = CFrame.lookAt(cam.Focus.Position + side * 20 + Vector3.new(0, 6, 0), cam.Focus.Position)
+				RunService.RenderStepped:__fire(1 / 30)
+				local eye = at:PointToObjectSpace(cam.CFrame.Position) * Vector3.new(1, 0, 1)
+				check(string.format("камера вдоль стены: до середины %.1f, до героя %.1f", eye.Magnitude, (cam.CFrame.Position - cam.Focus.Position).Magnitude),
+					eye.Magnitude < 46.6 and (cam.CFrame.Position - cam.Focus.Position).Magnitude > 10)
+				cam.CFrame = back
+				RunService.RenderStepped:__fire(1 / 30)
+			end
 			do -- дальний город прячет ещё и слабая графика, а деталь может приехать уже у стены
 				local View, near = require("ArenaWallView"), nil
 				local toward = (hero.Position - at.Position) * Vector3.new(1, 0, 1)

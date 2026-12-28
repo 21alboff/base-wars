@@ -10,12 +10,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Map = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArenaMap"))
+local Rules = require(ReplicatedStorage.Shared:WaitForChild("BossViewRules"))
 
 local View = {}
 
 local EDGE = Map.FLOOR - 1.5 -- с этого радиуса начинается стена; ближе — песок, герои и существа, их не трогаем
 View.FAR = Map.FLOOR + 8 -- дальше камера не отходит: там кончается песок
 local MARGIN = math.rad(12) -- кусок стены шире своей середины
+local INSIDE = EDGE - 0.5 -- камеру, которая смотрит вдоль стены, держим не дальше
 local STEP = 0.5 -- на столько стадов сдвинется камера — пересчёт
 
 local pieces, model, crowd = {}, nil, nil -- { part, angle, was }
@@ -99,6 +101,15 @@ function View.step(arena, camera)
 	end
 	local eye = at:PointToObjectSpace(camera.CFrame.Position)
 	local r = math.sqrt(eye.X * eye.X + eye.Z * eye.Z)
+	do
+		local f = at:PointToObjectSpace(camera.Focus.Position)
+		local moved = Vector3.new(Rules.along(eye.X, eye.Y, eye.Z, f.X, f.Y, f.Z, INSIDE))
+		if (moved - eye).Magnitude > 0.01 then
+			eye = moved
+			r = math.sqrt(eye.X * eye.X + eye.Z * eye.Z)
+			camera.CFrame = camera.CFrame.Rotation + at:PointToWorldSpace(eye)
+		end
+	end
 	if r > View.FAR then -- придвигаем по лучу к герою
 		local from = at:PointToObjectSpace(camera.Focus.Position)
 		local d = eye - from

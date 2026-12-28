@@ -76,4 +76,34 @@ function Rules.zoom(z, back, now, dt)
 	return nil
 end
 
+-- Герой у стены, а камера смотрит вдоль неё: за стеной видно пустую землю и обрезанный край (Studio, 327182c0). Такую камеру
+-- сначала придвигаем к герою, но не ближе WALL_NEAR, потом сдвигаем к середине арены, пока герой не ушёл вбок на WALL_ASIDE.
+-- Поворот не меняем: по нему Roblox считает следующий кадр. Камеру прямо за спиной, лицом к середине, не трогаем: босса
+-- тогда было бы не видно, а стену перед ней прячет ArenaWallView.
+-- x, y, z — камера, fx, fy, fz — на кого смотрит, от середины арены; edge — дальше этого радиуса не пускать. Возвращает место
+Rules.WALL_NEAR, Rules.WALL_ASIDE = 13, math.tan(math.rad(15))
+local function smooth(v, a, b)
+	local k = math.clamp((v - a) / (b - a), 0, 1)
+	return k * k * (3 - 2 * k)
+end
+function Rules.along(x, y, z, fx, fy, fz, edge)
+	local dx, dz = x - fx, z - fz
+	local far, hero = math.sqrt(dx * dx + dz * dz), math.sqrt(fx * fx + fz * fz)
+	if far < 1e-3 or hero < 1e-3 then
+		return x, y, z
+	end
+	local out = (dx * fx + dz * fz) / (far * hero) -- 0 — смотрит вдоль стены, 1 — от стены к середине, -1 — из середины на стену
+	local room = math.sqrt(math.max(0, edge * edge - hero * hero)) -- на таком расстоянии вдоль стены камера ещё внутри
+	local near = math.min(far, math.max(room, Rules.WALL_NEAR))
+	-- придвигаем заранее, пока камера ещё внутри: иначе она дёргалась бы, когда игрок её поворачивает
+	local k = 1 - (1 - near / far) * smooth(out, -0.5, -0.05) * (1 - smooth(out, 0.45, 0.85))
+	x, y, z = fx + dx * k, fy + (y - fy) * k, fz + dz * k
+	local r = math.sqrt(x * x + z * z)
+	if r <= edge then
+		return x, y, z
+	end
+	local shift = math.min(math.max(0, r - edge), far * k * Rules.WALL_ASIDE) * (1 - smooth(out, 0.6, 0.9))
+	return x * (1 - shift / r), y, z * (1 - shift / r)
+end
+
 return Rules
