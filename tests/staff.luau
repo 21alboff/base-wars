@@ -281,6 +281,21 @@ do
 	check(#SENT == 1, "кнопка геймпада не пьёт зелье")
 end
 
+-- вспышки способностей в толпе делят один запас света: вся земля не должна становиться цветной
+do
+	local Fx, Blaze = require({ __module = "StrikeFx" }), require({ __module = "BlazeFx" })
+	local real, sum, far = Fx.light, 0, 0
+	Fx.light = function(_, _, range, _, bright)
+		sum += bright
+		far = math.max(far, range)
+	end
+	for _ = 1, 8 do
+		Blaze.light(Vector3.new(0, 1, 0), Color3.new(0, 1, 0), 40, 0.5)
+	end
+	Fx.light = real
+	check(sum > 1 and sum <= 3.01 and far <= 22, "вспышки способностей складываются: яркость " .. sum .. ", дальность " .. far)
+end
+
 print(failed == 0 and "посох: все проверки прошли" or "ошибок: " .. failed)
 if failed > 0 then
 	error("посох")
