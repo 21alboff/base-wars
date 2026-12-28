@@ -45,11 +45,26 @@ end
 
 -- Своя лестница на крышу главной башни: обычную (Castle, z от 14,6 до 16,6) закрывают карнизы и цоколь этого фасада
 -- (Studio, 3737c91a). inner — её ближняя к стене сторона, height — верх; мостик ведёт с неё через парапет крыши
-local function ladder(b, inner, height, color)
-	b.ladder(0, inner + 1, height, color)
+local ROOF = 36 -- пол крыши (Castle.RoofY)
+-- x — середина лестницы, side — в какую сторону по крыше спускается настил
+local function ladder(b, x, side, inner, height, color)
+	b.ladder(x, inner + 1, height, color)
 	local from, top = 14.4, height - 0.4
-	b.box(0, top - 0.2, (from + inner) / 2, 3.4, 0.4, inner - from, color, M.WoodPlanks)
-	b.body(CFrame.new(0, top - 0.2, (from + inner) / 2), Vector3.new(3.4, 0.4, inner - from))
+	b.box(x, top - 0.2, (from + inner) / 2, 2.8, 0.4, inner - from, color, M.WoodPlanks)
+	b.body(CFrame.new(x, top - 0.2, (from + inner) / 2), Vector3.new(2.8, 0.4, inner - from))
+	-- с крыши на мостик ведёт пологий настил вдоль парапета: шагом через парапет герой не перелезал (Studio, a2af9ced)
+	local function planks(cf, size)
+		local p = b.body(cf, size)
+		p.Transparency, p.Color, p.Material = 0, color, M.WoodPlanks
+	end
+	local half, near, rise = 1.4, 11.2, top - ROOF
+	planks(CFrame.new(x, top - 0.2, (near + from) / 2), Vector3.new(2 * half, 0.4, from - near))
+	local long, slope = rise * 3, math.atan(1 / 3)
+	planks(CFrame.new(x + side * (half + long / 2), ROOF + rise / 2, near + 1) * CFrame.Angles(0, 0, -side * slope) * CFrame.new(0, -0.15, 0),
+		Vector3.new(long / math.cos(slope), 0.3, 2))
+	for _, e in ipairs({ -1, 1 }) do
+		b.box(x + e * (half - 0.2), ROOF + (rise - 0.4) / 2, near + 0.2, 0.3, rise - 0.4, 0.3, color, M.Wood) -- стойки
+	end
 end
 
 return function(HOUSES, smoke, lamp)
@@ -105,7 +120,7 @@ return function(HOUSES, smoke, lamp)
 	-- Орден Нефритового Лотоса
 	function HOUSES.Temple_Citadel(b, clear)
 		clear(true)
-		ladder(b, 18.3, 38, rgb(92, 40, 30))
+		ladder(b, 0, -1, 18.3, 38, rgb(92, 40, 30))
 		gate(b, lamp, -5.8, 5.8, -13.9, -9.2, 15.5, rgb(118, 34, 28), M.WoodPlanks, { rgb(226, 166, 80), M.Wood }, { 255, 196, 120 })
 		shell(b, 16.6, -16.4, 16.6, 4.6, 34, 2)
 		for _, x in ipairs({ -1, 1 }) do
@@ -162,8 +177,11 @@ return function(HOUSES, smoke, lamp)
 
 	-- Вольное Братство
 	function HOUSES.Pirates_Citadel(b, clear)
-		clear(true)
-		ladder(b, 17.8, 40, rgb(96, 68, 44))
+		-- посередине ракушки над карнизом выше парапета, поэтому лестница сбоку, где они ниже. Зубец крыши на пути убираем
+		clear(true, function(at)
+			return at.Y > 37.4 and at.Y < 40 and at.Z > 13 and at.Z < 15 and math.abs(at.X + 3) < 1
+		end)
+		ladder(b, -3.8, 1, 17.8, 38, rgb(96, 68, 44))
 		gate(b, lamp, -4.6, 5.2, -15.1, -9.1, 17.6, rgb(168, 150, 128), M.Limestone, { rgb(110, 200, 208), M.SmoothPlastic }, { 150, 230, 240 })
 		shell(b, 17.6, -17.2, 17.8, 4.7, 34, 2.6)
 		for _, x in ipairs({ -1, 1 }) do

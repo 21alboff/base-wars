@@ -4907,6 +4907,35 @@ if SCENARIO == "castledecor" then
 					end
 				end
 			end
+			-- со своей лестницей: с пола крыши до мостика идёт пологий настил без ступеней, и над ним свободно
+			if steps.Name == "LookLadder" then
+				local ramp, deck, roof = nil, nil, hall:FindFirstChild("RoofFloor", true)
+				for _, p in ipairs(hall.Look_facade:GetDescendants()) do
+					if p.Name == "LookBody" and p.Transparency == 0 then
+						if math.abs(p.CFrame.UpVector.Y) < 0.99 then
+							ramp = p
+						else
+							deck = p
+						end
+					end
+				end
+				local s = ramp.Size / 2
+				local a, c = ramp.CFrame * Vector3.new(-s.X, s.Y, 0), ramp.CFrame * Vector3.new(s.X, s.Y, 0)
+				local floorY, deckY = roof.Position.Y + roof.Size.Y / 2, deck.Position.Y + deck.Size.Y / 2
+				assert(math.abs(math.min(a.Y, c.Y) - floorY) < 0.15 and math.abs(math.max(a.Y, c.Y) - deckY) < 0.05,
+					string.format("настил не сходится с крышей или мостиком: %.2f..%.2f, крыша %.2f, мостик %.2f", a.Y, c.Y, floorY, deckY))
+				for t = 0, 1, 0.1 do
+					local mid = a:Lerp(c, t) + Vector3.new(0, 3, 0)
+					for _, p in ipairs(holder:GetDescendants()) do
+						if p:IsA("BasePart") and p.CanCollide and p ~= ramp then
+							local q = p.CFrame:PointToObjectSpace(mid)
+							local h = p.Size / 2
+							assert(math.abs(q.X) >= h.X + 0.9 or math.abs(q.Y) >= h.Y + 0.9 or math.abs(q.Z) >= h.Z + 0.9,
+								string.format("над настилом %s мешает %s, %.1f", id, p.Name, t))
+						end
+					end
+				end
+			end
 			print(string.format("-- лестница на крышу свободна: %s %s, высота %.0f", race, id, steps.Size.Y))
 		end
 		LookDraw.set(hall, "facade", nil)
