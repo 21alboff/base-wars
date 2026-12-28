@@ -208,6 +208,9 @@ local armyPanel = make("Frame", {
 }, gui)
 armyPanel:SetAttribute("ThemeRole", "deco")
 make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, armyPanel)
+UiFit.onResize(gui, function()
+	armyPanel.Position = UDim2.new(0, UiFit.armyLeft(), 1, -10)
+end)
 local armyGlow = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(255, 211, 107), Thickness = 2, Transparency = 1 }, armyPanel)
 -- уровень только что вырос: панель (на телефоне круг) мигает ARMY_FLASH секунд, отдельной надписи нет (просьба ilias)
 local ARMY_FLASH = 3

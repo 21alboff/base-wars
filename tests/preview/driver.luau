@@ -3237,7 +3237,7 @@ if SCENARIO == "lobby" then
 		local function press(prompt)
 			local r = A.Character:FindFirstChild("HumanoidRootPart")
 			if A:GetAttribute("Gunner") == nil then
-				r.CFrame = CFrame.new(prompt.Parent.Position + Vector3.new(0, 1, 0))
+				r.CFrame = CFrame.new((prompt.Parent.WorldPosition or prompt.Parent.Position) + Vector3.new(0, 1, 0))
 			end
 			PPS.PromptTriggered:__fire(prompt, A)
 		end
@@ -3277,6 +3277,11 @@ if SCENARIO == "lobby" then
 		press(myCannon)
 		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
 		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		do -- точка кнопки в 6 стадах над землёй башни; место точки в мире заглушка не считает
+			local at, tower = myFort.Parent, myFort.Parent.Parent
+			at.WorldPosition = tower.Position + at.Position
+			check("кнопка «Укрепить» невысоко над землёй", math.abs(at.WorldPosition.Y - (tower.Position.Y - tower.Size.Y / 2) - 6) < 0.01)
+		end
 		press(myFort)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
 		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
