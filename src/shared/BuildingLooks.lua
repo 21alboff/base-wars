@@ -65,6 +65,16 @@ Looks.Extra = {
 	interior_Kingdom_Citadel = { name = "Королевский сад", chips = { { 86, 128, 58 }, { 236, 232, 220 }, { 42, 70, 150 } } },
 	interior_Kingdom_Barracks = { name = "Турнирный лагерь", chips = { { 42, 104, 178 }, { 236, 232, 220 }, { 224, 168, 60 } } },
 	interior_Kingdom_Chapel = { name = "Монастырская библиотека", chips = { { 92, 62, 42 }, { 44, 82, 142 }, { 214, 176, 90 } } },
+	interior_Midnight_Citadel = { name = "Лунный бал", chips = { { 122, 72, 176 }, { 190, 196, 210 }, { 120, 220, 180 } } },
+	interior_Midnight_Barracks = { name = "Тыквенная ночь", chips = { { 232, 124, 36 }, { 112, 76, 150 }, { 96, 130, 60 } } },
+	interior_Midnight_Lab = { name = "Оранжерея чудовищ", chips = { { 84, 150, 60 }, { 84, 200, 230 }, { 150, 84, 190 } } },
+	interior_Temple_Citadel = { name = "Зал дракона", chips = { { 46, 140, 92 }, { 226, 166, 52 }, { 190, 40, 40 } } },
+	interior_Temple_Barracks = { name = "Зал тигра", chips = { { 120, 130, 110 }, { 190, 170, 110 }, { 176, 44, 40 } } },
+	interior_Temple_TeaHouse = { name = "Чайный сад сакуры", chips = { { 236, 130, 176 }, { 176, 48, 44 }, { 220, 196, 140 } } },
+	interior_Pirates_Citadel = { name = "Зал морского царя", chips = { { 236, 112, 120 }, { 56, 176, 190 }, { 120, 130, 220 } } },
+	interior_Pirates_Barracks = { name = "Тропический лагерь", chips = { { 206, 160, 86 }, { 70, 140, 60 }, { 40, 130, 170 } } },
+	interior_Pirates_Tavern = { name = "Рыбацкий причал", chips = { { 48, 140, 190 }, { 188, 130, 66 }, { 214, 70, 50 } } },
+	interior_Pirates_Treasury = { name = "Затонувший корабль", chips = { { 140, 60, 190 }, { 226, 176, 60 }, { 60, 150, 160 } } },
 }
 
 function Looks.id(part, race, building)
