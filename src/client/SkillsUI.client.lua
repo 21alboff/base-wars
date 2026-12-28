@@ -168,7 +168,7 @@ local function writeHealth(share)
 	if not hum then
 		return
 	end
-	local text = tostring(math.ceil(share * math.max(1, hum.MaxHealth) - 0.01))
+	local text = tostring(math.max(0, math.ceil(share * math.max(1, hum.MaxHealth) - 0.01))) -- у павшего иначе «-0»
 	if healthText.Text ~= text then
 		healthText.Text = text
 	end
@@ -952,7 +952,7 @@ end
 -- Описание круга уровня: сколько до следующего, а на сенсорном экране и пассивная — её больше нигде не видно
 local function aboutLevel()
 	local _, _, _, cur, need = XpShow.bar()
-	local lines = { cur and string.format("До уровня %d: %d опыта. Опыт дают звери в лагерях.", level() + 1, need - cur) or "Это наивысший уровень." }
+	local lines = { cur and string.format("До уровня %d: %d опыта. Опыт дают лагеря и снесённые башни врага.", level() + 1, need - cur) or "Это наивысший уровень." }
 	if pendingCount > 0 then
 		table.insert(lines, 1, "Ждут прокачки: " .. pendingCount .. ". Нажмите.")
 	end
