@@ -251,6 +251,8 @@ MODULES = {
     "ArenaRules": "src/shared/ArenaRules.lua",
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
     "ArenaWallView": "src/client/ArenaWallView.lua",
+    "BossView": "src/client/BossView.lua",
+    "BossViewRules": "src/shared/BossViewRules.lua",
     "PaladinRules": "src/shared/PaladinRules.lua",
     "Paladin": "src/server/Trials/Paladin.lua",
     "PaladinFx": "src/client/PaladinFx.lua",

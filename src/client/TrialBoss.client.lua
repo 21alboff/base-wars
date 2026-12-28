@@ -39,6 +39,7 @@ local CircusShow = require(script.Parent:WaitForChild("CircusShow")) -- выхо
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local WallView = require(script.Parent:WaitForChild("ArenaWallView")) -- герой у стены: ближняя сторона арены не закрывает бой
+local BossView = require(script.Parent:WaitForChild("BossView")) -- высокий босс не закрывает героя
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
@@ -1668,6 +1669,9 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	stepDark()
 	stepCrowd(dt)
 	local camera = workspace.CurrentCamera
-	WallView.step(not show and camera and camera.CameraType == Enum.CameraType.Custom and arena() or nil, camera)
+	local free = not show and camera and camera.CameraType == Enum.CameraType.Custom
+	local rule = run and not run.intro and Rules.Levels[run.level]
+	BossView.step(rule and Rules.Monsters[rule.pack[1][1]].look, rule and monsters() or {}, free and camera or nil, dt)
+	WallView.step(free and arena() or nil, camera)
 	stepSleepers(dt)
 end)
