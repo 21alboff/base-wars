@@ -865,6 +865,7 @@ Config.LaneDefense = {
 --   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — в ответ на шкалы врага
 Config.Bot = {
 	default = "normal",
+	easyUntilWins = 3, -- до стольких побед вне урока лобби само предлагает Лёгкого (свой выбор игрока важнее)
 	order = { "easy", "normal", "hard" },
 	walkSpeed = 16,
 	dps = { base = 18, perLevel = 5 },

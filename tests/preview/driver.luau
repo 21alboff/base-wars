@@ -8799,10 +8799,13 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("TutorialDone", true)
 			profile(0, 1)
 			chosen("easy", "урок пропущен или пройден, побед нет, а бот не лёгкий")
-			profile(1, 0)
-			chosen(normal, "победа уже есть, а бот всё ещё лёгкий")
+			local enough = require("Config").Bot.easyUntilWins
+			profile(enough - 1, 1)
+			chosen("easy", "побед ещё мало, а бот уже не лёгкий")
+			profile(enough, 0)
+			chosen(normal, "побед хватает, а бот всё ещё лёгкий")
 			localPlayer:SetAttribute("TutorialDone", false)
-			chosen(normal, "победа есть, урок обойдён, а бот всё ещё лёгкий")
+			chosen(normal, "побед хватает, урок обойдён, а бот всё ещё лёгкий")
 			profile(0, 0, "readonly") -- настоящий профиль не загрузился: судим по уроку
 			chosen("easy", "без профиля новичку мимо урока предложен не лёгкий бот")
 			localPlayer:SetAttribute("TutorialDone", true)
