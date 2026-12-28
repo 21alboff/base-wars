@@ -29,6 +29,7 @@
 - 344150: «Thump_005.wav», Brokenphono, https://freesound.org/s/344150/
 - 344151: «Thump_004.wav», Brokenphono, https://freesound.org/s/344151/
 - 380444: «Explosion (Ambient) 1.wav», FullMetalJedi, https://freesound.org/s/380444/
+- 381855: «Fireblast med.wav», Cribbler, https://freesound.org/s/381855/
 - 38245: «thunder2.wav», nednednerb, https://freesound.org/s/38245/
 - 386379: «Torch - Ignite flame on», ldezem, https://freesound.org/s/386379/
 - 394959: «thunder boomer_raw.wav», parabolix, https://freesound.org/s/394959/

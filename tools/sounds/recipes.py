@@ -613,3 +613,59 @@ TINTS = (
 
 def tint(name):
     return next((t for k, t in TINTS if name.startswith(k)), None)
+
+
+# ------------------------------------------------------------------ «Могильное пламя»: огонь и дым поверх удара
+def flame(kind, dur, seed):
+    """Вспышка колдовского огня: выдох пламени, рваное горение и голос класса.
+    necro — холодный хор, mage — стеклянный воздух, rogue — тёмный дым без тона."""
+    puff = rec(381855, 0.05, min(2.4, 0.1 + dur), {"necro": 0.85, "mage": 1.25, "rogue": 0.75}[kind], lo=110, hi=7000, out=0.3)
+    lo, hi = {"necro": (250, 2600), "mage": (900, 6500), "rogue": (160, 1300)}[kind]
+    lay = [(0, 0.9, env(puff, [(0, 0.5), (0.04, 1), (0.3 * dur, 0.6), (dur, 0)])),
+        (0, 0.5, env(flutter(band(noise(dur, seed), lo, hi) * 0.3, 11, 0.6, seed), [(0, 1), (0.25 * dur, 0.6), (dur, 0)])),
+        (0, 0.22, crackle(dur, 110, seed + 1, 1200, 7000, [1, 0.5, 0.1]))]
+    if kind == "necro":
+        lay.append((0, 0.45, env(choir([220, 261.6, 329.6], dur, [1.05, 1, 0.88], seed + 2), [(0, 0), (0.2 * dur, 1), (dur, 0)])))
+    if kind == "mage":
+        lay.append((0, 0.22, ring(1175, dur, GLASS, dur * 0.3, seed + 2)))
+    if kind == "rogue":
+        lay.append((0, 0.4, env(band(rec(410369, 0.5, 0.6 + dur, 0.8, out=0.2), 200, 2500), [(0, 0), (0.15 * dur, 1), (dur, 0)])))
+    return mix(*lay)
+
+
+# имя: (класс, момент, длина, на сколько дБ тише самого звука)
+FLAMES = {
+    "MageCast": ("mage", 0, 0.25, 8), "MageHit1": ("mage", 0, 0.45, 5), "MageHit2": ("mage", 0, 0.45, 5), "MageHit3": ("mage", 0, 0.9, 5), "MageBlink": ("mage", 0.18, 0.8, 5),
+    "MageShieldBreak": ("mage", 0, 0.7, 8), "MageShield": ("mage", 0, 0.9, 7), "MageVortex": ("mage", 0.14, 1.7, 6), "MageArrow": ("mage", 0.05, 1.0, 5), "MageEclipse": ("mage", 0.33, 1.6, 7),
+    "MageOrb": ("mage", 0.12, 0.35, 6), "MageClones": ("mage", 0.1, 0.9, 6), "MageCloneEnd": ("mage", 0, 0.5, 4),
+    "ArumagusGrow": ("mage", 0, 1.3, 7), "ArumagusLand": ("mage", 0, 0.9, 8), "ArumagusStep": ("mage", 0, 0.4, 9), "ArumagusBeam": ("mage", 0, 1.4, 7), "ArumagusNova": ("mage", 0, 1.2, 6), "ArumagusBoom": ("mage", 0.45, 2.0, 7),
+    "RogueSwing": ("rogue", 0, 0.24, 7), "RogueHit1": ("rogue", 0, 0.35, 6), "RogueHit2": ("rogue", 0, 0.35, 6), "RogueHit3": ("rogue", 0, 0.8, 6), "RogueDash": ("rogue", 0.12, 0.8, 5),
+    "RogueSmoke": ("rogue", 0.05, 2.0, 4), "RoguePoison": ("rogue", 0.3, 0.8, 6), "RogueSweep": ("rogue", 0.1, 0.8, 6), "RogueMark": ("rogue", 0.24, 1.2, 6),
+    "DanceStart": ("rogue", 0.18, 1.3, 4), "DanceHit": ("rogue", 0.04, 0.4, 7), "DanceEnd": ("rogue", 0.12, 1.5, 6),
+    "NecroSwing": ("necro", 0, 0.32, 7), "NecroHit1": ("necro", 0, 0.5, 5), "NecroHit2": ("necro", 0, 0.5, 5), "NecroHit3": ("necro", 0, 1.3, 5), "NecroWall": ("necro", 0, 1.1, 7), "NecroGrasp": ("necro", 0, 1.4, 6),
+    "NecroRaiseCast": ("necro", 0, 0.8, 5), "NecroRaise": ("necro", 0, 0.9, 6), "NecroDrain": ("necro", 0.02, 0.4, 7), "NecroArmy": ("necro", 0.12, 2.2, 6),
+    "GiantSummon": ("necro", 0.02, 2.4, 6), "GiantRoar": ("necro", 0.1, 1.5, 9), "GiantStep": ("necro", 0, 0.3, 11), "GiantSlam": ("necro", 0, 1.4, 6), "GiantSweep": ("necro", 0.05, 0.8, 5), "GiantSink": ("necro", 0.1, 1.6, 6),
+}
+
+_army = SOUNDS["NecroArmy"][2]
+SOUNDS["NecroArmy"] = (BIG - 1, 1.4, lambda: mix((0, 1, _army()), (0.35, 0.8, roar(1.5, 1.25, 601)))) # над полем встаёт череп
+_heavy = SOUNDS["NecroHit3"][2]
+SOUNDS["NecroHit3"] = SOUNDS["NecroHit3"][:2] + (lambda: mix((0, 1, _heavy()), (0.04, 0.3, env(rec(50620, 0, 1.4, 0.95, out=0.7), [(0, 1), (0.4, 0.5), (1.4, 0)]))),) # борозда шипит и остывает
+_grasp = SOUNDS["NecroGrasp"][2]
+SOUNDS["NecroGrasp"] = SOUNDS["NecroGrasp"][:2] + (lambda: mix((0, 1, _grasp()), (0.02, 0.6, rec("k_impactMining_001", k=0.55)), (0.1, 0.7, rattle(0.4, 9, 602, 0.75))),) # руки рвут землю
+
+
+@sound("NecroGraspEnd", -20)
+def _():
+    return room(mix((0, 0.8, rattle(0.5, 7, 603, 0.7)), (0, 0.6, env(band(noise(0.7, 604), 150, 1500) * 0.3, [(0, 1), (0.7, 0)])), (0, 0.4, flame("necro", 0.6, 605))), 0.8, 0.2)
+
+
+def lit(name):
+    """Звук вместе со своим огнём"""
+    x = SOUNDS[name][2]()
+    key = max((k for k in FLAMES if name.startswith(k)), key=len, default=None)
+    if not key or name == "NecroGraspEnd":
+        return x
+    kind, at, dur, under = FLAMES[key]
+    f = flame(kind, dur, 700 + sum(map(ord, name)))
+    return mix((0, 1, x), (at, 10 ** ((loud(x) - under - loud(f)) / 20), f))

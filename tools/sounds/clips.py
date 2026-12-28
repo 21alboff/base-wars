@@ -3,7 +3,7 @@ import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf
 SR = 44100
-out, films, ult, dst = sys.argv[1:5]
+out, films, dst = sys.argv[1:4]
 os.makedirs(dst, exist_ok=True)
 S = {f[:-4]: sf.read(os.path.join(out, f))[0] for f in os.listdir(out)}
 BLOWS = (0.4, 1.02, 1.64)
@@ -23,7 +23,7 @@ def blows(cls, at):
 
 
 C = {
-    "strike.mage": blows("Mage", BLOWS), "strike.rogue": blows("Rogue", BLOWS), "strike.necro": blows("Necro", BLOWS),
+    "strike.mage": blows("Mage", BLOWS + tuple(t + 2.8 for t in BLOWS)), "strike.rogue": blows("Rogue", BLOWS + tuple(t + 2.8 for t in BLOWS)), "strike.necro": blows("Necro", BLOWS + tuple(t + 2.8 for t in BLOWS)),
     "mage.Q.A": [(0.6, "MageBlink")],
     "mage.Q.B": [(0.4, "MageShield"), (3.10, "MageShieldBreak")],
     "mage.W.A": [(0.5, "MageVortex")],
@@ -37,7 +37,7 @@ C = {
     "rogue.W.B": [(0.55, "RogueSweep")],
     "rogue.W.C": [(0.4, "RogueMark")] + blows("Rogue", (1.7, 2.2, 2.7)),
     "necro.Q.A": [(0.5, "NecroWall")],
-    "necro.Q.B": [(0.5, "NecroGrasp")],
+    "necro.Q.B": [(0.5, "NecroGrasp"), (2.3, "NecroGraspEnd")],
     "necro.W.A": [(0.4, "NecroRaiseCast"), (0.6, "NecroRaise1"), (0.72, "NecroRaise2")],
     "necro.W.B": [(0.4, "NecroRaiseCast")] + [(0.75 + i * 0.4 - 0.26, "NecroDrain%d" % (i % 3 + 1)) for i in range(6)],
     "necro.W.C": [(1.1, "NecroArmy"), (1.65, "NecroRaise1", 0.7), (1.77, "NecroRaise2", 0.7)],
@@ -49,30 +49,55 @@ C = {
 }
 
 
-def make(tag):
-    src = os.path.join(ult, tag + ".mp4") if "." not in tag else None
-    if src:
-        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src]))
-        if tag == "tanets-teney": dur = 4.4 # дальше в ролике замедленный повтор
-    else:
-        dur = len([f for f in os.listdir(os.path.join(films, tag)) if f.endswith(".jpg")]) / 24
-    last = max(at + len(S[name]) / SR for at, name, *_ in C[tag])
-    total = max(dur, min(last, dur + 1.6))                        # последний кадр ждёт, пока звук дотает
-    y = np.zeros(int(SR * (total + 6)))
-    for at, name, *g in C[tag]:
+# где лежит показ: ролик, начало, длина (секунды)
+FILMS = {}
+for film, scenes in {
+    "sposobnosti-mag": (("strike.mage", 5.6), ("mage.Q.A", 3), ("mage.Q.B", 3.6), ("mage.W.A", 3.4), ("mage.W.B", 3), ("mage.W.C", 4.4), ("mage.R.A", 4.8)),
+    "sposobnosti-lihodey": (("strike.rogue", 5.6), ("rogue.Q.A", 3.4), ("rogue.Q.B", 4), ("rogue.W.A", 4), ("rogue.W.B", 3.2), ("rogue.W.C", 4)),
+    "sposobnosti-povelitel-mertvyh": (("strike.necro", 5.6), ("necro.Q.A", 3.8), ("necro.Q.B", 3.4), ("necro.W.A", 4.2), ("necro.W.B", 3.8), ("necro.W.C", 4.6)),
+    "ultimeyty-mogilnoe-plamya": (("tanets-teney", 4.4), ("kostyanoy-ispolin", 10.9), ("arumagus", 9.9)),
+}.items():
+    at = 0
+    for tag, dur in scenes:
+        FILMS[tag] = (film, at, dur)
+        at = round(at + dur, 3)
+
+
+def track(cues, total):
+    y = np.zeros(int(SR * (total + 8)))
+    for at, name, *g in cues:
         i = round(at * SR); y[i:i + len(S[name])] += S[name] * (g[0] if g else 1)
     y = y[:int(total * SR)]
-    y[-2000:] *= np.linspace(1, 0, 2000)
-    over = np.abs(y).max()
-    y = np.where(np.abs(y) > 0.8, np.sign(y) * (0.8 + 0.18 * np.tanh((np.abs(y) - 0.8) / 0.18)), y)
-    w = "/tmp/clip-%s.wav" % tag
+    y[-3000:] *= np.linspace(1, 0, 3000)
+    return np.where(np.abs(y) > 0.8, np.sign(y) * (0.8 + 0.18 * np.tanh((np.abs(y) - 0.8) / 0.18)), y)
+
+
+def mux(args, y, name):
+    w = "/tmp/clip-%s.wav" % name
     sf.write(w, y, SR)
-    v = ["-t", str(dur), "-i", src] if src else ["-framerate", "24", "-start_number", str(min(int(f[:-4]) for f in os.listdir(os.path.join(films, tag)) if f.endswith(".jpg"))), "-i", os.path.join(films, tag, "%03d.jpg")]
-    subprocess.check_call(["ffmpeg", "-v", "error", "-y", *v, "-i", w, "-map", "0:v", "-map", "1:a", "-vf", "scale=960:-2:flags=lanczos,tpad=stop_mode=clone:stop_duration=%.3f" % (total - dur + 0.05),
-        "-t", "%.3f" % total, "-c:v", "libx264", "-crf", "24", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", os.path.join(dst, tag + ".mp4")])
+    subprocess.check_call(["ffmpeg", "-v", "error", "-y", *args, "-i", w, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", *extra[name], os.path.join(dst, name + ".mp4")])
     os.remove(w)
-    return "%-18s %.2fs кадры %.2f пик до ограничения %.2f" % (tag, total, dur, over)
 
 
+def make(tag):
+    """один показ: вырезан из ролика, последний кадр ждёт, пока звук дотает"""
+    film, start, dur = FILMS[tag]
+    last = max(at + len(S[name]) / SR for at, name, *_ in C[tag])
+    total = max(dur, min(last, dur + 1.6))
+    extra[tag] = ["-vf", "tpad=stop_mode=clone:stop_duration=%.3f" % (total - dur + 0.1), "-t", "%.3f" % total, "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p"]
+    mux(["-ss", str(start), "-t", str(dur), "-i", os.path.join(films, film + ".mp4")], track(C[tag], total), tag)
+    return "%-18s %.2f" % (tag, total)
+
+
+def whole(film):
+    """целый ролик со звуком, картинка не перекодируется"""
+    cues = [(start + q[0], *q[1:]) for tag, (f, start, _) in FILMS.items() if f == film for q in C[tag]]
+    extra[film] = ["-c:v", "copy"]
+    mux(["-i", os.path.join(films, film + ".mp4")], track(cues, sum(d for f, _, d in FILMS.values() if f == film)), film)
+    return film
+
+
+extra = {}
 with ThreadPoolExecutor(3) as p:
+    for r in p.map(whole, {f for f, _, _ in FILMS.values()}): print(r)
     for r in p.map(make, C): print(r)

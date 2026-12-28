@@ -1,8 +1,8 @@
 """Список записей, из которых собраны звуки: sources.py index.json > SOURCES.md"""
 import json, sys
 from recipes import *
-for _, _, f in SOUNDS.values():
-    f()
+for name in SOUNDS:
+    lit(name)
 files = {str(r["file"]).split(".")[0]: r for r in json.load(open(sys.argv[1]))["files"]}
 print("# Записи в звуках боя\n\nВсе с лицензией CC0: оплата и указание авторов не нужны. Папка с файлами задаётся переменной SOUND_REC.\n")
 for u in sorted(map(str, USED)):
