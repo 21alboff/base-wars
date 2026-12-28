@@ -7,6 +7,7 @@
 -- вариант появится сам. Что где стоит в комнатах: Shared.LookRooms. Обычную мебель (атрибут Furn) вариант прячет.
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -92,6 +93,7 @@ local function fire(b, x, y, z, size)
 	e.LightEmission, e.LightInfluence = 0.7, 0
 	e.Rate, e.Lifetime, e.Speed = 1.6, NumberRange.new(1.8), NumberRange.new(0)
 	e.LockedToPart = true
+	e:SetAttribute("KeepInLite", true) -- всего три частицы: в лёгкой графике огонь горит, гаснет только его лампа
 	e.Parent = core
 	CollectionService:AddTag(core, "LiveFire") -- свет дрожит вместе с огнём (Braziers)
 end
@@ -309,21 +311,49 @@ local function extraOf(look)
 	return Looks.Extra[Looks.id("facade", string.match(look, "^(%a+)_(%a+)$"))]
 end
 
-local function ready(part, look)
+-- Модели, без которых вариант не нарисовать; nil — ещё не приехали
+local function modelsOf(part, look)
+	local names, list = {}, {}
 	if part == "facade" then
+		names[houseName(look)] = true
 		for name in pairs(extraOf(look).parts or {}) do
-			if not stock(name) then
-				return false
-			end
+			names[name] = true
 		end
-		return stock(houseName(look)) ~= nil
-	end
-	for _, it in ipairs(Rooms.List[look].items) do
-		if not stock(it[1]) then
-			return false
+	else
+		for _, it in ipairs(Rooms.List[look].items) do
+			names[it[1]] = true
 		end
 	end
-	return true
+	for name in pairs(names) do
+		local m = stock(name)
+		if not m then
+			return nil
+		end
+		table.insert(list, m)
+	end
+	return list
+end
+
+-- Картинки моделей тоже должны загрузиться, иначе предмет пару секунд стоит серым. Дольше PATIENCE не ждём
+local PATIENCE = 6
+local pictures = {} -- "facade_Раса_Дом" -> true, когда загружены; число — когда начали
+local function ready(part, look)
+	local key = part .. "_" .. look
+	if pictures[key] == true then
+		return modelsOf(part, look) ~= nil
+	end
+	local list = modelsOf(part, look)
+	if not list then
+		return false
+	end
+	if not pictures[key] then
+		pictures[key] = os.clock()
+		task.spawn(function()
+			pcall(ContentProvider.PreloadAsync, ContentProvider, list)
+			pictures[key] = true
+		end)
+	end
+	return pictures[key] == true or os.clock() - pictures[key] > PATIENCE
 end
 
 -- Спрятать деталь и вернуть, как было
@@ -337,11 +367,14 @@ local function hide(p, undo)
 			end
 		end)
 	elseif p:IsA("Light") or p:IsA("ParticleEmitter") then
-		local on = p.Enabled
-		p.Enabled = false
+		-- не Enabled: им распоряжается LiteMode, и при смене графики спрятанные лампы загорались
+		local home = p.Parent
+		p.Parent = nil
 		table.insert(undo, function()
-			if p.Parent then
-				p.Enabled = on
+			if home and home.Parent then
+				p.Parent = home
+			else
+				p:Destroy() -- дом выгрузился без неё
 			end
 		end)
 	end
@@ -495,8 +528,8 @@ function LookDraw.set(house, part, look)
 	end
 	want(house, part, look)
 	task.spawn(function() -- модели едут: ждём, пока просьба не изменилась
-		for _ = 1, 120 do
-			task.wait(0.5)
+		for _ = 1, 240 do
+			task.wait(0.25)
 			if not wanted[house] or wanted[house][part] ~= look then
 				return
 			end

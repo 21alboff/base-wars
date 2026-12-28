@@ -496,9 +496,9 @@ end
 
 -- На своей базе вместо стола с картой боя стоит стол архитектора: воевать отсюда не с кем
 local atHome = false
-local function mapTable(k, name, x, z, yaw, s, solid, deskX)
+local function mapTable(k, name, x, z, yaw, s, solid, deskX, deskZ)
 	if atHome then
-		return Furnish.architectDesk(k.sub(deskX or x, FLOOR, z, 0, x < 0 and 270 or 90, 0, 0.9)) -- герой стоит со стороны зала
+		return Furnish.architectDesk(k.sub(deskX or x, FLOOR, deskZ or z, 0, x < 0 and 270 or 90, 0, 0.9)) -- герой стоит со стороны зала
 	end
 	return put(k, name, x, z, yaw, s, solid)
 end
@@ -574,7 +574,7 @@ local function midnightThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 5.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 5.6, H - 1.3, back - 0.15, COPPER, Mat.Metal))
 	end
-	mapTable(k, "Midnight_WarTable", -6.0, -0.7, 270, 0.6, true)
+	mapTable(k, "Midnight_WarTable", -6.0, -0.7, 270, 0.6, true, -6.4, -1.9) -- стол архитектора дальше от стола управляющего
 	put(k, "Midnight_Alchemy", 6.4, -0.7, 90, 0.65, true)
 	lightAt(k, 5.4, 3.6, -0.7, GREENFIRE, 9, 0.8)
 end
@@ -630,7 +630,7 @@ local function templeThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 6.9, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 6.9, H - 1.3, back - 0.15, rgb(196, 158, 70), Mat.Metal))
 	end
-	mapTable(k, "Temple_WarTable", -7.0, -0.6, 270, 0.8, true)
+	mapTable(k, "Temple_WarTable", -7.0, -0.6, 270, 0.8, true, -7.6, -1.4)
 	put(k, "Temple_Gong", 7.6, -0.6, 90, 0.75, true)
 end
 
@@ -710,7 +710,7 @@ local function pirateThrone(k, W, H, D, side)
 		Kit.noShadow(k.box(2, 5.4, 0.1, e * 7.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
 		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 7.6, H - 1.3, back - 0.15, BRASS, Mat.Metal))
 	end
-	mapTable(k, "Pirates_WarTable", -7.4, -0.8, 270, 0.7, true)
+	mapTable(k, "Pirates_WarTable", -7.4, -0.8, 270, 0.7, true, -8.3, -1.6)
 	put(k, "Plaza_Treasure", 8.0, -0.6, 90, 0.75, true)
 end
 
