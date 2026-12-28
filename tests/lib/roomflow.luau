@@ -1701,8 +1701,10 @@ SCENARIOS["призыв копий"] = function()
 	check("герой погиб, копии ушли", a:GetAttribute("ClonesUntil") == nil)
 	a:SetAttribute("HeroClass", "rogue")
 	Skills.reset(a)
-	Skills.pick(a, "R", "A")
-	check("у класса без ультимейта выбирать нечего", a:GetAttribute("Skill_R") == nil)
+	Skills.pick(a, "R", "B")
+	check("второго ультимейта у Лиходея нет", a:GetAttribute("Skill_R") == nil)
+	wait_(0.3)
+	check("единственный ультимейт достаётся сам", a:GetAttribute("Skill_R") == "A")
 end
 
 -- Ультимейт мага «Арумагус»: облик со своими способностями и взрывом в конце
