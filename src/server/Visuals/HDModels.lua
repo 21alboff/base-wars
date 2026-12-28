@@ -780,10 +780,10 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		m.Parent = folder
 	end
 	-- своя база: в светлых залах главных башен лампы выбеливали стены, а у Детей Полуночи ещё и экспозиция ночная
-	-- (Studio, 2009a932). Первые секунды, пока движок не досчитал лампы, зал освещён только небом, на это числа не влияют
+	-- (Studio, 2009a932, e2158660). Первые секунды, пока движок не досчитал лампы, зал освещён только небом, на это числа не влияют
 	local look = tostring(model:GetAttribute("Look"))
-	local dim = (look == "Kingdom_Citadel" or look == "Temple_Citadel") and 0.65 or 1
-	local most = look == "Midnight_Citadel" and 0.3 or string.match(look, "^Midnight_") and 0.5 or math.huge
+	local dim = look == "Kingdom_Citadel" and 0.65 or look == "Temple_Citadel" and 0.42 or 1
+	local most = look == "Midnight_Citadel" and 0.18 or string.match(look, "^Midnight_") and 0.5 or math.huge
 	if dim < 1 or most < math.huge then
 		for _, d in ipairs(folder:GetDescendants()) do
 			if d:IsA("PointLight") then
