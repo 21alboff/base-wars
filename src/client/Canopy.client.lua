@@ -13,6 +13,7 @@ local player = Players.LocalPlayer
 local NEAR = 70 -- дальше этого от камеры кроны не проверяем
 local NEAR_EVERY = 0.5 -- секунд между поисками ближних крон
 local CHECK_EVERY = 0.1
+local HOLD = 0.2 -- столько секунд вид должен быть открыт, прежде чем крона вернётся: на самом краю она мигала бы
 local SPEED = 6 -- долей прозрачности в секунду
 
 local plants = {} -- [крона или постройка] = { root, start или box, size, parts, goal, now }
@@ -91,6 +92,12 @@ RunService.RenderStepped:Connect(function(dt)
 				local cf = p.box or p.root.CFrame
 				local eye, hero = cf:PointToObjectSpace(camera.CFrame.Position), cf:PointToObjectSpace(root.Position)
 				goal = p.box and Rules.hideBox(p.size, eye, hero) or not p.box and Rules.hide(p.root.Size, p.start, eye, hero) or 0
+			end
+			if goal > 0 then
+				p.open = 0
+			elseif watching and p.goal > 0 then
+				p.open += CHECK_EVERY
+				goal = p.open <= HOLD and p.goal or 0
 			end
 			want(p, goal)
 		end
