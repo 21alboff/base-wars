@@ -4,7 +4,7 @@
 local Beast, Creep = require("BeastPose"), require("CreepShow")
 local Demos = require("SkillDemos").use(P)
 local Blaze = require("BlazeFx")
-local OUT = FPS -- кадров в секунду в готовом показе; считаем вдвое чаще
+local OUT = FILM_FPS -- кадров в секунду в готовом показе; считаем вдвое чаще
 local SK, STAND = Beast.skeleton(false), 2.2
 local UP3 = V3(0, 3, 0)
 
