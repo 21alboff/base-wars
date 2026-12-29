@@ -339,7 +339,7 @@ local function bomb(m, now, api)
 	if api.own then
 		api.own(model, m, function(who) -- who — чей удар. Отбил: 0 — улетела, nil — ещё высоко или уже отбита
 			local t = os.clock() - b.at
-			if b.back or b.gone or t < R.BOMB_HIT_FROM then
+			if b.batted or b.back or b.gone or t < R.BOMB_HIT_FROM then
 				return nil
 			end
 			b.batted, b.who = true, who
