@@ -152,7 +152,8 @@ function Schema.defaults()
 			-- сколько всего сделано и лучшее за один матч. Всё считает сервер в конце матча.
 			byMode = statLines(Schema.STAT_MODES), -- режим -> { matches, wins, losses, draws }
 			byBot = statLines(Schema.STAT_BOTS), -- сложность бота -> { matches, wins, losses, draws }
-			normalLosses = 0, -- поражений от Среднего бота с последней победы (в любом режиме, кроме учебного)
+			normalLosses = 0, -- поражений от Среднего бота; когда обнуляется, решает PlayerStats.record
+			easyWins = 0, -- побед над Лёгким с тех пор, как Средний оказался не по силам
 			races = {}, -- раса -> законченных матчей ею
 			classes = {}, -- класс героя -> законченных матчей им
 			gold = 0, -- золота сдано в казну за все матчи

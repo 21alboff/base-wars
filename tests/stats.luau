@@ -98,7 +98,7 @@ do
 	check(PlayerStats.realWins(d) == 1 and PlayerStats.realWins(nil) == 0 and PlayerStats.realWins({ stats = {} }) == 0, "победы вне урока")
 end
 
--- После двух поражений подряд от Среднего снова Лёгкий, до следующей победы
+-- После двух поражений подряд от Среднего снова Лёгкий, до двух побед над ним
 do
 	local bot = { easyUntilWins = 3, easyAfterLosses = 2 }
 	local d, n = fresh(), 0
@@ -115,7 +115,19 @@ do
 	check(not play("lose", "bot", "hard") and not play("lose", "duel"), "другие поражения не считаются")
 	check(play("lose", "teambot", "normal"), "второе поражение от Среднего: снова Лёгкий")
 	check(play("lose", "bot", "easy") and play("win", "tutorial", "tutorial"), "до победы вне урока так и остаётся")
-	check(not play("win", "bot", "easy"), "победил — снова Средний")
+	check(play("win", "bot", "easy"), "одной победы над Лёгким мало")
+	check(play("lose", "bot", "easy") and play("draw", "bot", "easy") and play("lose", "bot", "normal"), "между победами ничего не меняется")
+	check(not play("win", "teambot", "easy"), "вторая победа над Лёгким: снова Средний")
+	check(d.stats.normalLosses == 0 and d.stats.easyWins == 0, "счёт начат заново")
+	for _, strong in ipairs({ { "bot", "normal" }, { "bot", "hard" }, { "duel" }, { "team" } }) do
+		play("lose", "bot", "normal")
+		check(play("lose", "bot", "normal") and play("win", "bot", "easy"), "снова нужны две победы")
+		check(not play("win", strong[1], strong[2]), "победа посильнее сразу возвращает Среднего: " .. strong[1])
+	end
+	play("lose", "bot", "normal")
+	play("win", "bot", "easy")
+	check(not play("lose", "bot", "normal"), "после одного поражения хватает одной победы над Лёгким")
+	play("win", "bot", "normal")
 	play("lose", "bot", "normal")
 	play("win", "bot", "normal")
 	check(not play("lose", "bot", "normal"), "победа между поражениями обрывает счёт")
