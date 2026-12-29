@@ -263,6 +263,21 @@ do
 	for kind in pairs(T.CAMP_HINTS) do
 		check(T.campHintRead(kind) < 10, "подсказку лагеря успевают прочесть, пока она на экране: " .. kind)
 	end
+	local go = snapOf({ pocket = 14, pocketIdle = 30, lootIdle = 4, moreIdle = 4, more = 2 })
+	check(T.tip(go, {}) == "more" and T.tipHolds("more", go), "лагерь зачищен — сразу к следующему, золото подождёт")
+	check(T.tip(go, { more = true }) == nil, "есть живой лагерь — «отнесите золото» ждёт")
+	go.moreIdle = 3
+	check(T.tip(go, {}) == nil, "сразу после боя даём осмотреться")
+	go.moreIdle, go.pause = 4, true
+	check(T.tip(go, {}) ~= "more", "в передышке к лагерю не зовём")
+	go.pause, go.more = nil, nil
+	check(T.tip(go, {}) == "small" and not T.tipHolds("more", go), "лагерей по силам нет — несём золото")
+	go.inCamp = true
+	check(T.tip(go, {}) == nil, "посреди боя в лагере сдавать не зовём")
+	for level = 1, #Config.Creeps.levels do
+		local t = T.pocketText("more", true, { camp = level, name = Config.Creeps.levels[level].name })
+		check(utf8.len(t) <= 64 and not string.find(t, "{", 1, true), "зов в следующий лагерь коротко: " .. t)
+	end
 	lazy.refuse = 44
 	check(T.tip(lazy, { forest = true }) == nil, "после совета про лес даём 45 секунд")
 	check(T.tip(snapOf({ lootIdle = 90, pause = true }), {}) == nil and T.tip(snapOf({ lootIdle = 9, camp = false, next = 3, pause = true }), {}) == nil,

@@ -474,6 +474,8 @@ local pocketSince = os.clock() -- с какого момента золото л
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
 local strongTurn, strongLeft = nil, 0 -- урок: сколько секунд этого хода ещё звать в лагерь по силам, потом к пушке
+local battleAt = 0 -- когда начался бой этого хода
+local moreFor, moreCamp = nil, nil -- после какой добычи звали в следующий лагерь и в какой
 local forestAt = -math.huge -- когда в этом матче позвали в лес
 local readyAt = 0 -- с какого времени в лесу есть кого бить: ворота открыты, волки или кабаны на месте
 local restTurn, campBack = nil, false -- ход, в котором побеждали волков или кабанов; они вернулись с новым ходом
@@ -1081,6 +1083,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if nowIn and not wasIn then
 		lootAt, tip = os.clock(), nil
+		battleAt = os.clock()
 		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
 			tipMatch, tipsShown = s.matchId, {}
 			strongTurn = nil -- новый матч начинается с того же хода: срок похода в лагерь считаем заново
@@ -1339,6 +1342,54 @@ local function watchForest(now)
 	if state.phase == "pause" or wolves and boars then
 		readyAt = now
 	end
+	if state.phase == "pause" then
+		battleAt = now
+	end
+end
+
+-- Ближайший живой лагерь по силам. Зовём, пока герой цел, не сидит за пушкой и не стоит в живом лагере (тогда nil, true)
+local function nearCamp()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or player:GetAttribute("Gunner") ~= nil or hum and hum.Health < hum.MaxHealth * T.TIP_MORE_HEALTH then
+		return nil
+	end
+	local folder = workspace:FindFirstChild("Creeps")
+	local hero, best, near = player:GetAttribute("HeroLevel") or 1, nil, math.huge
+	for _, m in ipairs(folder and folder:GetChildren() or {}) do
+		local level = m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel")
+		local bill = level and m:FindFirstChildOfClass("BillboardGui")
+		if bill and bill.Enabled then
+			local x, z = T.place(Config, mySide(), "camp" .. level)
+			local far = x and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude or math.huge
+			if far < REACH_CAMP then
+				return nil, true
+			end
+			-- волки и кабаны посильны с начала, остальные — по цифре над лагерем
+			if (level <= 2 or Config.Creeps.levels[level].rec <= hero) and (far < near or level == moreCamp and tip == "more") then
+				best, near = level, level == moreCamp and tip == "more" and -1 or far -- начатый поход не меняем на ходу
+			end
+		end
+	end
+	return best
+end
+
+-- Последняя добыча или сдача этого хода. Начало хода — дело совета про лес
+local function workedAt()
+	local at = math.max(lootAt, depositSeenAt)
+	return at > battleAt and at or nil
+end
+
+-- Новичок бьётся в лагере или ему пора в следующий: напоминание про полный карман подождёт, пока он не пропустит совет
+local function moreFirst()
+	local profile = ProfileClient.profile
+	local matches = profile and profile.stats and profile.stats.matches
+	if not matches or matches >= T.TIP_MATCHES or current ~= nil or state.phase == "pause" then
+		return false
+	end
+	local near, inCamp = nearCamp()
+	return inCamp or near ~= nil and (tip == "more" or workedAt() ~= nil and moreFor ~= workedAt())
 end
 
 local tipClock = 0
@@ -1365,6 +1416,13 @@ local function tipFrame(now, free, busy)
 		back = campBack and lootAt < readyAt and now - readyAt or nil,
 		pause = state.phase == "pause",
 	}
+	local worked = workedAt()
+	if tip == "more" then
+		moreFor = worked -- сдал по дороге: тот же зов заново не начинаем
+	end
+	snap.more, snap.inCamp = nearCamp()
+	snap.moreIdle = worked and now - worked
+	tipsShown.more = worked ~= nil and moreFor == worked or nil
 	if tipTurn ~= state.turn then
 		tipTurn, tipsShown.next, tipsShown.cannon, tipsShown.help = state.turn, nil, nil, nil -- звери отдыхают каждый ход: и советы раз в ход
 	end
@@ -1378,10 +1436,13 @@ local function tipFrame(now, free, busy)
 	end
 	local new = T.tip(snap, tipsShown)
 	if new == "horn" or new and not tip and not busy then -- Рог важнее: он открывается, когда пали внешние башни
-		tip, tipLeft = new, (new == "cannon" or new == "next" or new == "help") and T.TIP_WALK_TIME or T.TIP_TIME
+		tip, tipLeft = new, (new == "cannon" or new == "next" or new == "help" or new == "more") and T.TIP_WALK_TIME or T.TIP_TIME
 		tipsShown[new] = true
 		if new == "forest" then
 			forestAt = now
+		elseif new == "more" then
+			moreFor, moreCamp = worked, snap.more
+			tipsShown.next = tipsShown.next or snap.more >= 3 or nil -- к сильному лагерю уже позвали
 		end
 	end
 	if busy and tip ~= "horn" or snap.pause and T.TIP_WALK[tip] then
@@ -1473,6 +1534,9 @@ RunService.RenderStepped:Connect(function()
 		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
+		if nudge == "heavy" and moreFirst() then
+			nudge = nil
+		end
 	end
 	-- Советы первых боёв: уроку нечего показать (закончен или ждёт следующего решения армии), окон поверх нет, строка вожака не занимает место полосы
 	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
@@ -1547,7 +1611,7 @@ RunService.RenderStepped:Connect(function()
 		pocketStroke.Transparency = 0.4
 	end
 	if nudge then
-		local strong = nudge == "next" and strongCamp() or nil
+		local strong = nudge == "next" and strongCamp() or nudge == "more" and moreCamp or nil
 		pocketBanner.Text = T.pocketText(nudge, touch, {
 			camp = strong,
 			name = strong and Config.Creeps.levels[strong].name,
@@ -1557,7 +1621,7 @@ RunService.RenderStepped:Connect(function()
 		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
 		if nudge == "forest" then
 			worldName = worldName or "campEasy"
-		elseif nudge == "next" then
+		elseif nudge == "next" or nudge == "more" then
 			worldName = worldName or "camp" .. (strong or 3)
 		elseif nudge == "cannon" or nudge == "help" then
 			worldName = worldName or "cannon"
