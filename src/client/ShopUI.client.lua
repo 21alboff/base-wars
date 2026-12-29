@@ -527,21 +527,24 @@ local function half(name, key, about)
 	return f
 end
 local relicHalf, goldHalf = half("RelicHint", "Shards", "Реликвии"), half("GoldHint", "Pocket", "Золото")
--- Слоты вещей гоблина: сколько герой может носить (Config.Goblin.maxItems); нажатие открывает лавку с описаниями
+-- Слоты вещей гоблина: сколько герой может носить (Config.Goblin.maxItems); нажатие открывает лавку.
+-- Телефон: касание показывает описание, а само место не кнопка — часть ряда лежит в зоне джойстика, и палец достаётся ему (dot 451)
 local itemSlots = {}
 for i = 1, GC.maxItems do
-	local b = make("TextButton", {
+	local b = make("Frame", {
 		Name = "Slot" .. i,
 		BackgroundColor3 = Color3.fromRGB(11, 15, 18),
 		BackgroundTransparency = 0.65,
-		Text = "",
+		BorderSizePixel = 0,
 	}, rowGui)
+	local tap = make("TextButton", { Name = "Open", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 3 }, b)
+	tap:SetAttribute("NoTheme", true)
 	b:SetAttribute("NoTheme", true) -- пустой слот — не кнопка: без плашки и рамки темы
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
 	local edge = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.new(1, 1, 1), Transparency = 0.85, Thickness = 1 }, b)
 	local pic = Theme.picture(b, "ItemPicture", nil, 38, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
 	pic.Visible = false
-	itemSlots[i] = { button = b, edge = edge, picture = pic }
+	itemSlots[i] = { button = b, tap = tap, edge = edge, picture = pic }
 	HintTip.attach(b, function()
 		local item = itemSlots[i].item
 		if item and itemSlots[i].waits then
@@ -550,7 +553,7 @@ for i = 1, GC.maxItems do
 			return item.name, item.note
 		end
 		return "Место для вещи", "Вещи продаются в магазине за куски реликвий."
-	end, { mouse = true })
+	end)
 end
 local placeSlots = nil
 local function showSlots()
@@ -621,6 +624,7 @@ local function placeRow()
 	relicCount.TextSize = phone and 13 or 18
 	placeSlots = function()
 		for i, s in ipairs(itemSlots) do
+			s.tap.Visible = slots ~= nil
 			if slots then
 				local sw = (slots.w - (#itemSlots - 1) * gap) / #itemSlots
 				s.button.Position, s.button.Size = UDim2.fromOffset(slots.x + (i - 1) * (sw + gap), slots.y), UDim2.fromOffset(sw, slots.h)
@@ -665,7 +669,7 @@ local function tapped(input)
 end
 openButton.Activated:Connect(tapped)
 for _, s in ipairs(itemSlots) do
-	s.button.Activated:Connect(tapped)
+	s.tap.Activated:Connect(tapped)
 end
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.B and rowGui.Enabled then
