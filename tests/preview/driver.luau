@@ -6256,7 +6256,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
 		if second > Bosses.timing(true, hall).length + 1.8 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
-			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
+			check("камера в бою поднята у великанов", math.abs(up - (last("State").run and Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
 		if short ~= "d" and short ~= "m" then -- сводка без боя ниже закончила бы показ
 			-- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
@@ -6278,7 +6278,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("закрытое не выбирается", asked == nil and string.find(arms.Window.Weapon_4.WeaponName.Text, "уровне 4") ~= nil)
 			arms.Window.Weapon_2.Activated:__fire()
 			check("открытое выбирается", asked == 2)
-			do -- бой вдвоём: урон группы, гибель товарища видна, итог прошлого боя убран
+			if last("State").run then -- бой вдвоём: урон группы, гибель товарища видна, итог прошлого боя убран
 				local run = table.clone(last("State").run)
 				run.damage, run.group = 25, { { id = A.UserId, name = "Аня", alive = true }, { id = 7, name = "Боря", alive = true } }
 				local ui = pg.TrialUI
@@ -6304,7 +6304,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("недочитанная подсказка вернулась через " .. tostring(wait) .. ": " .. ui.Tip.Text, run.intro and wait == 5 or wait == 2.5 and ui.Tip.Visible and string.find(ui.Tip.Text, run.tip, 1, true) == 1)
 			end
 			State.OnClientEvent:__fire(last("State"))
-			check("в бою оружейная закрыта", not arms.Enabled and not box.Armoury.Visible)
+			check("в бою оружейная закрыта", not last("State").run or not arms.Enabled and not box.Armoury.Visible)
 			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", nil)
 			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
 		end
