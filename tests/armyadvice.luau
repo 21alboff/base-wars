@@ -34,7 +34,7 @@ for level = 2, Army.maxLevel() do
 end
 local v = A.view(6, mine, foe, { 1, 0.5, 0 })
 check(v.scales[1].mine == 1 and v.scales[1].theirs == 4 and v.scales[3].mine == 2 and v.scales[3].theirs == 1, "очки сторон")
-check(v.options[3].facts == "Урон врага: 4" and v.options[3].alarm, "прочность напротив урона врага")
+check(v.options[3].facts == "Урон врага: 4", "прочность напротив урона врага")
 check(v.options[2].facts == "Башни врага: 50%", v.options[2].facts)
 check(v.focus == "Враг сильнее всего развил урон по врагам: 4", v.focus)
 check(A.view(2, A.stateOf(1, ""), nil).focus == "Враг ещё ничего не усилил", "в начале матча")

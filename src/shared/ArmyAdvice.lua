@@ -129,8 +129,9 @@ function ArmyAdvice.new(Config, Army)
 	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
 	-- башен врага по линиям. Возвращает:
 	--   scales — три шкалы (M.scales);
-	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, alarm, option }; facts — чему она
-	--     противостоит у врага, alarm — врагу здесь пока нечем ответить или он давит именно этим, option — само решение из Config (для CardStage);
+	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, option }; facts — чему она
+	--     противостоит у врага, option — само решение из Config (для CardStage). Лучшую карточку окно не выделяет:
+	--     подсказка превращала бы решение в автовыбор (ilias);
 	--   focus — строка о том, что враг развивает сильнее всего
 	function M.view(level, mine, enemy, enemyTowers)
 		local my, their = Army.scales(mine), Army.scales(enemy or Army.newState(1))
@@ -140,11 +141,11 @@ function ArmyAdvice.new(Config, Army)
 			towers += (enemyTowers and enemyTowers[lane] or 1) / 3
 		end
 		for i, o in ipairs(A.levels[level] and A.levels[level].options or {}) do
-			local scale, facts, alarm = ArmyAdvice.SCALES[o.scale], nil, false
+			local scale, facts = ArmyAdvice.SCALES[o.scale], nil
 			if o.scale == "damage" then
-				facts, alarm = string.format("Прочность врага: %d", their.armor), their.armor > my.damage
+				facts = string.format("Прочность врага: %d", their.armor)
 			elseif o.scale == "armor" then
-				facts, alarm = string.format("Урон врага: %d", their.damage), their.damage > my.armor
+				facts = string.format("Урон врага: %d", their.damage)
 			else
 				facts = string.format("Башни врага: %d%%", math.floor(towers * 100 + 0.5))
 			end
@@ -153,7 +154,7 @@ function ArmyAdvice.new(Config, Army)
 				text = string.format("+1 %s%s на линию", UNITS[o.add.class], o.add.rank > 1 and " " .. Config.Ranks[o.add.rank].roman or "")
 			end
 			options[i] = { name = o.name, icon = o.icon, scale = o.scale, scaleName = scale.name, text = text,
-				from = my[o.scale], to = my[o.scale] + 1, facts = facts, alarm = alarm, option = o }
+				from = my[o.scale], to = my[o.scale] + 1, facts = facts, option = o }
 		end
 		local top, tie = nil, false
 		for _, key in ipairs(ArmyAdvice.ORDER) do
