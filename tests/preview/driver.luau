@@ -6288,8 +6288,19 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("новый бой: прошлый итог убран, урон группы: " .. box.Sub.Text, not ui.Result.Visible and box.Sub.Text == "Урон 25 · В строю 2 из 2")
 				run = table.clone(run)
 				run.group = { run.group[1], { id = 7, name = "Боря", alive = false } }
+				local delay, held, wait = task.delay, nil, nil
+				task.delay = function(t, f, ...)
+					if string.find(ui.Tip.Text, "выбывает") and not held then
+						wait, held = t, f
+						return
+					end
+					return delay(t, f, ...)
+				end
 				State.OnClientEvent:__fire({ inside = true, weapon = 5, damage = 45, run = run })
+				task.delay = delay
 				check("товарищ пал: " .. ui.Tip.Text, ui.Tip.Visible and ui.Tip.Text == "Боря выбывает из боя" and box.Sub.Text == "Урон 25 · В строю 1 из 2")
+				held()
+				check("недочитанная подсказка вернулась через " .. tostring(wait) .. ": " .. ui.Tip.Text, wait == 2.5 and ui.Tip.Visible and string.find(ui.Tip.Text, run.tip, 1, true) == 1)
 			end
 			State.OnClientEvent:__fire(last("State"))
 			check("в бою оружейная закрыта", not arms.Enabled and not box.Armoury.Visible)
