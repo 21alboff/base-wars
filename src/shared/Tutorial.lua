@@ -250,10 +250,15 @@ function M.novice(wins, matches, untilWins, tooHard)
 	return wins < untilWins and (wins == 0 or matches < M.TIP_MATCHES)
 end
 
+-- Кому говорить, что Рог готов: он открывается поздно и часто впервые уже после советов новичка (отчёт dot 482)
+function M.hornNews(wins)
+	return wins ~= nil and wins < M.TIP_VETERAN
+end
+
 -- Какой совет пора начать: "horn", "more", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был
 -- ("forest" клиент разрешает снова, когда побеждённые звери вернулись с новым ходом, отчёт dot 389)
 -- ("next", "cannon" и "help" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
--- snap: novice (M.novice), horn (Рог открыт и готов), pocket, gave (сдал за матч),
+-- snap: novice (M.novice), hornNews (M.hornNews), horn (Рог открыт и готов), pocket, gave (сдал за матч),
 --   more (цифра ближайшего живого лагеря по силам; nil — нет, герой уже в лагере, за пушкой или ранен), moreIdle (секунд
 --   после добычи или сдачи в этом ходу), inCamp (герой в живом лагере); shown.more клиент сбрасывает с новой добычей и сдачей,
 --   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
@@ -261,11 +266,11 @@ end
 --   refuse (секунд без добычи после совета про лес или после начала хода), back (секунд, как побеждённые звери вернулись
 --   и ход начался; nil — не возвращались или добыча уже была), pause (передышка: ворота закрыты, никуда не зовём)
 function M.tip(snap, shown)
+	if snap.horn and not shown.horn and (snap.novice or snap.hornNews) then
+		return "horn"
+	end
 	if not snap.novice then
 		return nil
-	end
-	if snap.horn and not shown.horn then
-		return "horn"
 	end
 	if snap.more and not snap.pause and (snap.moreIdle or 0) >= M.TIP_MORE_AFTER and not shown.more then
 		return "more"
