@@ -6300,7 +6300,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				task.delay = delay
 				check("товарищ пал: " .. ui.Tip.Text, ui.Tip.Visible and ui.Tip.Text == "Боря выбывает из боя" and box.Sub.Text == "Урон 25 · В строю 1 из 2")
 				held()
-				check("недочитанная подсказка вернулась через " .. tostring(wait) .. ": " .. ui.Tip.Text, wait == 2.5 and ui.Tip.Visible and string.find(ui.Tip.Text, run.tip, 1, true) == 1)
+				-- пока босс выходит, подсказки боя ещё нет и возвращать нечего
+				check("недочитанная подсказка вернулась через " .. tostring(wait) .. ": " .. ui.Tip.Text, run.intro and wait == 5 or wait == 2.5 and ui.Tip.Visible and string.find(ui.Tip.Text, run.tip, 1, true) == 1)
 			end
 			State.OnClientEvent:__fire(last("State"))
 			check("в бою оружейная закрыта", not arms.Enabled and not box.Armoury.Visible)
