@@ -1353,9 +1353,10 @@ local function nearCamp()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	if not root or player:GetAttribute("Gunner") ~= nil or hum and hum.Health < hum.MaxHealth * T.TIP_MORE_HEALTH then
+	if not root or player:GetAttribute("Gunner") ~= nil then
 		return nil
 	end
+	local hurt = hum and hum.Health < hum.MaxHealth * T.TIP_MORE_HEALTH
 	local folder = workspace:FindFirstChild("Creeps")
 	local hero, best, near = player:GetAttribute("HeroLevel") or 1, nil, math.huge
 	for _, m in ipairs(folder and folder:GetChildren() or {}) do
@@ -1368,7 +1369,7 @@ local function nearCamp()
 				return nil, true
 			end
 			-- волки и кабаны посильны с начала, остальные — по цифре над лагерем
-			if (level <= 2 or Config.Creeps.levels[level].rec <= hero) and (far < near or level == moreCamp and tip == "more") then
+			if not hurt and (level <= 2 or Config.Creeps.levels[level].rec <= hero) and (far < near or level == moreCamp and tip == "more") then
 				best, near = level, level == moreCamp and tip == "more" and -1 or far -- начатый поход не меняем на ходу
 			end
 		end
