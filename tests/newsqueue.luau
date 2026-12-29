@@ -71,11 +71,12 @@ q.push(LEFT, nil, 0)
 q.step(0, 5)
 q.push(ARMY, nil, 0.1)
 check("длинное держится по длине", q.step(4.1, 5).text == LEFT and q.step(4.3, 5).text == ARMY)
+local TOWER = "Верх: ваша башня пала, осталось 3."
 q = News.new()
-q.push(LEFT, nil, 0)
+q.push(TOWER, nil, 0)
 q.step(0, 5)
 q.push(GATE, nil, 0.1)
-check("важное не короче трёх секунд", q.step(2.9, 5).text == LEFT and q.step(3.1, 5).text == GATE)
+check("важное не короче трёх секунд", q.step(2.9, 5).text == TOWER and q.step(3.1, 5).text == GATE)
 -- шесть событий за 5 секунд: три главных показаны, каждое не меньше трёх секунд
 q = News.new()
 local events = { { 0, FOE }, { 1, "Верх: ваша башня пала, осталось 3." }, { 2, GATE }, { 3, LEFT }, { 4, "Верх: ваши ворота открыты! Защищайте Цитадель." }, { 5, "Низ: ворота врага открыты. Армия идёт к Цитадели." } }
@@ -93,4 +94,16 @@ end
 for _, text in ipairs({ GATE, "Верх: ваши ворота открыты! Защищайте Цитадель.", "Низ: ворота врага открыты. Армия идёт к Цитадели." }) do
 	check("важное не потеряно в толпе: " .. text, (shownFor[text] or 0) >= 2.9)
 end
+-- ворота, уровни и уход соперника разом: уход не выпадает (отчёт dot 478)
+q = News.new()
+q.push(LEFT, nil, 0)
+for _, text in ipairs({ "Верх: ваша башня пала, осталось 3.", ARMY, "Низ: ваша башня пала, осталось 2.", GATE }) do
+	q.push(text, nil, 0)
+end
+local left = false
+for i = 0, 200 do
+	at = q.step(i / 10, 5)
+	left = left or at ~= nil and at.text == LEFT
+end
+check("уход соперника не потерян", left)
 print("очередь сообщений: " .. n .. " проверок, ошибок 0")

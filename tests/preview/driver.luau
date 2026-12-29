@@ -14696,7 +14696,7 @@ if SCENARIO == "levelup" then
 		for _, c in ipairs(body:GetChildren()) do
 			n += c.Name == "NoteText" and 1 or 0
 		end
-		check(n == 1, "повтор той же фразы встал второй строкой: " .. n)
+		check(n == 2, "повтор нижней фразы: верхняя пропала или встала третья строка: " .. n)
 		body:Destroy()
 	end
 	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)
