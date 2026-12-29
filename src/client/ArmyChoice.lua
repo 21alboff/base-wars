@@ -130,7 +130,7 @@ function ArmyChoice.new(gui, deps)
 			text = label(b, 12, { Name = "Role", Font = Enum.Font.GothamMedium }),
 			scale = label(b, 12, { Name = "Scale", TextWrapped = false }),
 			points = label(b, 20, { Name = "Points", TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Right }),
-			facts = label(b, 12, { Name = "Facts", TextXAlignment = Enum.TextXAlignment.Center }),
+			facts = label(b, 12, { Name = "Facts", TextColor3 = SOFT, TextXAlignment = Enum.TextXAlignment.Center }),
 		}
 	end
 	local foot = label(panel, 12, { Name = "Foot", TextColor3 = SOFT, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
@@ -238,7 +238,6 @@ function ArmyChoice.new(gui, deps)
 				c.points.Text = string.format("%d → %d", o.from, o.to)
 				c.points.TextColor3 = GOOD
 				c.facts.Text = o.facts
-				c.facts.TextColor3 = o.alarm and GOLD or SOFT
 				c.button.BackgroundColor3 = picked and CARD_PICKED or CARD
 				c.button.AutoButtonColor = not view.preview
 			end
