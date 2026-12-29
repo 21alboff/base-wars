@@ -485,8 +485,15 @@ local function heroIn(p)
 	if not root then
 		return false
 	end
-	local at, h = p.CFrame:PointToObjectSpace(root.Position), p.Size / 2
-	return math.abs(at.X) < h.X + 1.4 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1.4 -- герой шириной 2,6
+	-- по росту: от голеней до макушки. Пол под ногами (3 ниже середины) не считаем, иначе он не стал бы твёрдым (отчёт dot 457)
+	local h = p.Size / 2
+	for _, up in ipairs({ -1.5, 0, 1.5 }) do
+		local at = p.CFrame:PointToObjectSpace(root.Position + Vector3.new(0, up, 0))
+		if math.abs(at.X) < h.X + 1.4 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1.4 then -- герой шириной 2,6
+			return true
+		end
+	end
+	return false
 end
 local waiting = setmetatable({}, { __mode = "k" }) -- деталь -> ждёт, пока герой отойдёт
 local function harden(p)

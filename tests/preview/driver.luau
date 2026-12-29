@@ -4919,6 +4919,17 @@ if SCENARIO == "castledecor" then
 				LookDraw.set(late, "facade", nil)
 				run(3)
 				assert(not wall.CanCollide, "стена вернулась прямо в героя")
+				local r, u, l, z = wall.CFrame.RightVector.Y, wall.CFrame.UpVector.Y, wall.CFrame.LookVector.Y, wall.Size / 2
+				local tall = math.abs(r) * z.X + math.abs(u) * z.Y + math.abs(l) * z.Z
+				if math.max(math.abs(r), math.abs(u), math.abs(l)) > 0.99 then -- рост героя (отчёт dot 457), только у ровно стоящей детали
+					root.CFrame = CFrame.new(wall.Position - Vector3.new(0, tall + 2, 0))
+					run(2)
+					assert(not wall.CanCollide, "деталь стала твёрдой, пока в ней голова героя")
+					root.CFrame = CFrame.new(wall.Position + Vector3.new(0, tall + 3, 0))
+					run(2)
+					assert(wall.CanCollide, "деталь под ногами героя не стала твёрдой")
+					print("-- рост героя: " .. id .. " проверен")
+				end
 				root.CFrame += Vector3.new(0, 200, 0)
 				run(2)
 				assert(wall.CanCollide, "стена не стала твёрдой, когда герой отошёл")
