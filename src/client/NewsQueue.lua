@@ -6,8 +6,8 @@
 local M = {}
 
 M.MAX = 3 -- столько сообщений ждут; лишним становится самое неважное и старое
-M.HOLD = 3 -- столько секунд видно сообщение, если за ним ждут другие
-M.HURRY = 1.5 -- а если ждёт более важное
+M.HOLD, M.LONG = 3, 5 -- столько секунд видно сообщение, если за ним ждут другие: по длине, от и до (отчёт dot 469)
+M.HURRY = 1.5 -- а неважное, если ждёт более важное
 M.STALE = 12 -- дольше не ждут: новость уже не новость
 
 -- Важность: 3 — прорыв и Цитадель, 2 — рог, башни, решения по армии и новые бойцы, 1 — остальное.
@@ -25,6 +25,12 @@ function M.rankOf(text)
 		end
 	end
 	return 1
+end
+
+-- Сколько держать строку, когда за ней ждут: 2 с и по четверти секунды на слово
+function M.readTime(text)
+	local _, words = string.gsub(text, "%S+", "")
+	return math.clamp(2 + 0.25 * words, M.HOLD, M.LONG)
 end
 
 -- Новости об одном и том же: свежая заменяет прежнюю («Армия получила 5 уровень» вместо 3 уровня)
@@ -92,7 +98,13 @@ function M.new()
 		end
 		local s, first = Q.shown, waiting[1]
 		if s then
-			local stay = not first and hold or first.rank > s.rank and M.HURRY or M.HOLD
+			local stay = hold
+			if first and first.rank > s.rank then
+				stay = s.rank > 1 and M.HOLD or M.HURRY
+			elseif first then
+				-- ждут двое и больше: не засиживаемся, иначе последнее залежится (STALE)
+				stay = #waiting > 1 and M.HOLD or M.readTime(s.text)
+			end
 			if now - s.at < stay then
 				return s, false
 			end
