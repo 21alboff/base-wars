@@ -3819,7 +3819,7 @@ if SCENARIO == "lobby" then
 				title = d
 			end
 		end
-		check("над героем бота подпись со сложностью и уровнем", title ~= nil and string.find(title.Text, "Средний") ~= nil)
+		check("над героем бота подпись со сложностью и уровнем: против новичка Лёгкий", title ~= nil and string.find(title.Text, "Лёгкий") ~= nil)
 	end)
 	-- настоящая земля выше расчётной: герой бота стоит подошвами на ней, а не по пояс в ней (Studio, 905a91c)
 	do

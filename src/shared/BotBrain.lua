@@ -359,6 +359,11 @@ function BotBrain.new(Config, HeroLevels)
 
 	M.addXp = addXp
 
+	-- Другая сложность посреди боя: за базу вышедших против новичка доигрывает Лёгкий (BotHero.setLevel)
+	function M.setLevel(bot, difficulty)
+		bot.difficulty, bot.D = difficulty, B.levels[difficulty]
+	end
+
 	-- Рог: трубит, как только он готов, а к воротам подошли враги. Идти никуда не надо.
 	-- hornOn — Рог напарника ещё действует: свой бот приберегает
 	local function blowHorn(bot, view)
