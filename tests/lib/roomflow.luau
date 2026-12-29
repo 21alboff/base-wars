@@ -954,6 +954,29 @@ SCENARIOS["ещё раз: Средний не по силам"] = function()
 	check("предложение кончилось", a:GetAttribute("RematchBot") == nil and #moves == 1)
 end
 
+SCENARIOS["ещё раз: прогресс догрузился при кнопке"] = function()
+	local profile, busy = require("ProfileSchema").defaults(), true
+	local stats = profile.stats
+	stats.normalLosses, stats.byMode.bot.wins, profile.introSeen = 2, 5, true
+	Profiles.get = function()
+		return profile
+	end
+	Profiles.isBusy = function()
+		return busy
+	end
+	local a = botMatchDone("normal")
+	local untilT = a:GetAttribute("Rematch")
+	check("прогресса нет: пока Средний", a:GetAttribute("RematchBot") == "normal" and untilT ~= nil)
+	busy = false
+	advance(2)
+	check("догрузился: на кнопке Лёгкий", a:GetAttribute("RematchBot") == "easy" and lobbyRoom(a).againBot == "easy")
+	check("отсчёт прежний", a:GetAttribute("Rematch") == untilT)
+	say(a, "again")
+	check("новый бой идёт", until_(playing, 20))
+	check("новый бой доигран", finishMatch())
+	check("бой был с Лёгким", Profiles.matches[2].info.difficulty == "easy")
+end
+
 SCENARIOS["ещё раз: нажал и сразу вышел"] = function()
 	local a = botMatchDone()
 	say(a, "again")

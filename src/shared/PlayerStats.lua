@@ -9,11 +9,13 @@
 --
 -- info = { mode, difficulty, race, class, gold, camps, towers, armyLevel, seconds } — всё с сервера матча.
 
-local Schema
+local Schema, Config
 if script then
 	Schema = require(script.Parent:WaitForChild("ProfileSchema"))
+	Config = require(script.Parent:WaitForChild("Config"))
 else
 	Schema = require("./" .. "ProfileSchema")
+	Config = require("./" .. "Config")
 end
 
 local PlayerStats = {}
@@ -147,7 +149,15 @@ function PlayerStats.record(data, result, info)
 			end
 		end
 		if result == "win" and m.mode ~= "tutorial" then
-			s.normalLosses = 0
+			-- Средний не по силам: одной победы над Лёгким мало, нужно несколько (отчёт dot 475). Поражения и ничьи между
+			-- ними счёт не сбрасывают, а победа над кем угодно посильнее возвращает Среднего сразу
+			local easy = (m.mode == "bot" or m.mode == "teambot") and info.difficulty == "easy"
+			local wins = (tonumber(s.easyWins) or 0) + 1
+			if easy and PlayerStats.normalTooHard(data, Config.Bot) and wins < Config.Bot.normalAfterEasyWins then
+				s.easyWins = wins
+			else
+				s.normalLosses, s.easyWins = 0, 0
+			end
 		end
 	end
 	bump(s.races, cleanId(info.race))
