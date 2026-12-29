@@ -1519,13 +1519,23 @@ end
 ------------------------------------------------------------------
 -- Группы друзей: что видит каждый игрок в лобби
 ------------------------------------------------------------------
+-- Новичок: побед вне урока меньше Config.Bot.easyUntilWins; профиля пока нет — судим по уроку (как ModeSelect)
+local function isGreen(p)
+	local data = not Profiles.isBusy(p) and Profiles.get(p) or nil
+	if data then
+		return PlayerStats.realWins(data) < Config.Bot.easyUntilWins
+	end
+	return p:GetAttribute("TutorialDone") ~= true
+end
+
 local function partyInfo(p)
 	local party = Parties.partyOf(parties, p)
 	if not party then
 		return nil
 	end
-	local list = {}
+	local list, green = {}, false
 	for _, member in ipairs(party.members) do
+		green = green or isGreen(member)
 		table.insert(list, {
 			name = member.DisplayName,
 			userId = member.UserId,
@@ -1550,6 +1560,7 @@ local function partyInfo(p)
 		isLeader = party.leader == p,
 		mode = party.mode,
 		difficulty = party.difficulty,
+		green = green, -- в группе есть новичок: лидеру сначала предлагаем Лёгкого бота (отчёт dot 461)
 		allReady = Parties.allReady(party),
 		sides = sides,
 		max = Parties.MAX,
