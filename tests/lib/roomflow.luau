@@ -627,8 +627,52 @@ SCENARIOS["в группе есть новичок"] = function()
 	say(a, "hello")
 	check("без профиля урок пройден у всех", last("Lobby", a).party.green == false)
 	b:SetAttribute("TutorialDone", false)
-	say(a, "hello")
-	check("без профиля урок не пройден", last("Lobby", a).party.green == true)
+	check("без профиля урок не пройден: лидер узнал сам", last("Lobby", a).party.green == true)
+end
+
+SCENARIOS["профиль друга догрузился в группе"] = function()
+	local wins, changed, loaded, ready = { 50, 50 }, nil, nil, true
+	Profiles.onLoaded = function(fn)
+		loaded = fn
+	end
+	Profiles.get = function(p)
+		return ready and { stats = { byMode = { bot = { wins = wins[p.UserId] } } } } or nil
+	end
+	Profiles.onChanged = function(fn)
+		local before = changed
+		changed = function(...)
+			if before then
+				before(...)
+			end
+			fn(...)
+		end
+	end
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "invite", b)
+	say(b, "accept", a)
+	say(a, "partyMode", "teambot", "normal")
+	say(b, "ready", true)
+	advance(3)
+	local before = #__FIRED
+	changed(b, Profiles.get(b)) -- профиль сменился, совет прежний
+	check("совет тот же: лишней сводки нет", #__FIRED == before)
+	wins[2] = 0
+	changed(b, Profiles.get(b))
+	check("лидер сразу узнал про новичка", last("Lobby", a).party.green == true)
+	check("сводка одна на каждого", #__FIRED == before + 2)
+	check("«Готов» остался", last("Lobby", a).party.allReady and last("Lobby", b).party.allReady)
+	changed(b, Profiles.get(b))
+	check("второй раз не шлём", #__FIRED == before + 2)
+	-- профиля ещё нет, урок у обоих пройден; первая загрузка показывает новичка
+	ready = false
+	a:SetAttribute("TutorialDone", true)
+	b:SetAttribute("TutorialDone", true)
+	check("без профиля группа опытная", last("Lobby", a).party.green == false)
+	ready = true
+	loaded(b, Profiles.get(b))
+	check("профиль загрузился: лидер узнал", last("Lobby", a).party.green == true)
 end
 
 SCENARIOS["лидер запускает не то, на что согласились"] = function()

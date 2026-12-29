@@ -1562,14 +1562,25 @@ local function wantsEasy(p)
 	end)
 end
 
+local function partyWantsEasy(party)
+	for _, member in ipairs(party.members) do
+		if wantsEasy(member) then
+			return true
+		end
+	end
+	return false
+end
+
 local function partyInfo(p)
 	local party = Parties.partyOf(parties, p)
 	if not party then
 		return nil
 	end
-	local list, green = {}, false
+	local list, green = {}, partyWantsEasy(party)
+	if party.leader == p then
+		party.greenSent = green -- что лидер видел в последний раз (greenChanged)
+	end
 	for _, member in ipairs(party.members) do
-		green = green or wantsEasy(member)
 		table.insert(list, {
 			name = member.DisplayName,
 			userId = member.UserId,
@@ -2857,6 +2868,30 @@ end)
 Players.PlayerAdded:Connect(function()
 	task.delay(2, sendLobby)
 end)
+
+-- Профиль друга догрузился или изменился, и совет «сначала Лёгкий» для группы стал другим: сразу сообщаем
+-- группе (отчёт dot 474). «Готов» здесь не трогаем: он снимется, только если сменится сложность.
+if not ROOM then
+	local function greenChanged(player)
+		local party = Parties.partyOf(parties, player)
+		if party and party.greenSent ~= partyWantsEasy(party) then
+			for _, member in ipairs(party.members) do
+				sendLobby(member)
+			end
+		end
+	end
+	Profiles.onLoaded(greenChanged) -- первая загрузка
+	Profiles.onChanged(greenChanged)
+	local function watchLesson(player) -- пока профиля нет, судим по уроку
+		player:GetAttributeChangedSignal("TutorialDone"):Connect(function()
+			greenChanged(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(watchLesson)
+	for _, p in ipairs(Players:GetPlayers()) do
+		watchLesson(p)
+	end
+end
 
 -- Друзья вернулись из комнаты матча: собираем их группу заново, когда оба на сервере.
 -- Группа собирается, только если каждый из её людей пришёл с одним и тем же составом.
