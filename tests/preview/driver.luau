@@ -12094,7 +12094,7 @@ if SCENARIO == "ui" then
 				marker.Name, marker.Position = "CampMarker", Vector3.new(cx, 3, cz)
 				marker:SetAttribute("CampKind", "wolves")
 				marker.Parent = folder
-				pass(4)
+				pass(6)
 				if shown(find("TutorialUI", "CampHint")) or not shown(find("TutorialUI", "TutorialStrip")) then
 					bad("урок, шаг fight: подсказка лагеря закрыла полосу, прежде чем её прочли")
 				end
@@ -12134,8 +12134,8 @@ if SCENARIO == "ui" then
 				pass(12)
 				step("fight", "camp1")
 				local _, _, _, high = rect(find("TutorialUI", "TutorialStrip"))
-				if high <= 44 then
-					bad("урок, шаг fight: текст про удар истёк под подсказкой лагеря")
+				if high > 44 then
+					bad("урок, шаг fight: прочитанный текст про удар мелькает после подсказки лагеря")
 				end
 				-- золото уже в кармане: подсказка соседнего лагеря уступает «Золото — в казну» и заново не приходит
 				golem:SetAttribute("CampKind", "boars")
@@ -12778,6 +12778,12 @@ if SCENARIO == "ui" then
 				localPlayer:SetAttribute("Pocket", 0)
 				localPlayer:SetAttribute("HeroLevel", level)
 				clean()
+			end
+			begin(0, 908) -- прогресс не загрузился: копия пустая, а игрок может быть опытным
+			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "readonly" })
+			pass(60)
+			if shown(banner) then
+				bad("прогресс не загрузился, а игроку показывают советы новичка")
 			end
 			begin(7, 906, 2)
 			pass(47)

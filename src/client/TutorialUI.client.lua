@@ -255,10 +255,11 @@ local function layoutCard(s)
 	end
 end
 
--- Телефон: вместо карточки узкая полоса в одну-две строки под плашкой хода, сама уходит через STRIP_TIME.
+-- Телефон: вместо карточки узкая полоса в одну-две строки под плашкой хода, сама уходит, когда её успели прочесть (stripRead, не раньше STRIP_TIME).
 -- Касание по полосе убирает её (у шагов «Понятно» — засчитывает шаг), ✕ — пропустить обучение.
 -- Остаётся короткая строка «Цель: …»: касание по ней снова открывает полосу.
 local STRIP_TIME = 8
+local stripRead = 0 -- сколько секунд читают нынешнюю полосу
 local GOAL_W, GOAL_H = 190, 44
 local STRIP_H = 48 -- под кнопку ✕ 44 px: меньше пальцем не попасть (отчёт dot 75)
 -- Длинный урок: полоса выше, а шрифт не мельче 12 (сжимался до 10). Буква жирного шрифта 12 — около 7 точек,
@@ -880,6 +881,7 @@ refreshCard = function()
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id), pad)
 	local lesson, tail = T.text(id, true, stepVars(), skillPicked(id), pad), s.button and "(нажмите)" or ""
 	stripGoal = "<b>Цель:</b> " .. s.title
+	stripRead = T.readTime(s.title .. " " .. lesson)
 	stripWords = "<b>" .. s.title .. ".</b> " .. lesson .. (s.button and " <i>" .. tail .. "</i>" or "")
 	local sx, sy, sw = phoneStrip()
 	strip.Position = UDim2.fromOffset(sx, sy)
@@ -1199,13 +1201,16 @@ end
 
 -- Телефон: подсказка лагеря встаёт на место полосы урока. Шаг про золото она не закрывает, а у первых зверей
 -- ждёт, пока игрок прочтёт, как бить (отчёт dot 419)
-local STRIP_FIRST = 5 -- секунд полосе «Бейте зверей» до подсказки лагеря
+local STRIP_FIRST = 5 -- не меньше стольких секунд полосе «Бейте зверей» до подсказки лагеря
+local function stripTime() -- «Бейте зверей» сворачивается к приходу подсказки: после неё полный текст уже не нужен
+	return math.max(current == "fight" and STRIP_FIRST or STRIP_TIME, stripRead)
+end
 local function stripFirst(now)
 	if not UiFitTop.compact(gui) then
 		return false
 	end
 	return current == "move" or current == "deposit" or current == "carry"
-		or current == "fight" and not stripDismissed and now - stripSince < STRIP_FIRST
+		or current == "fight" and not stripDismissed and now - stripSince < stripTime()
 end
 
 local function checkCamps(root)
@@ -1385,7 +1390,8 @@ end
 
 local function novice()
 	local profile = ProfileClient.profile
-	return profile ~= nil and T.novice(PlayerStats.realWins(profile), PlayerStats.realMatches(profile), Config.Bot.easyUntilWins)
+	-- "readonly": настоящий прогресс не загрузился, нули в копии ничего не значат (отчёт dot 467)
+	return profile ~= nil and ProfileClient.status ~= "readonly" and T.novice(PlayerStats.realWins(profile), PlayerStats.realMatches(profile), Config.Bot.easyUntilWins)
 end
 
 -- Новичок бьётся в лагере или ему пора в следующий: напоминание про полный карман подождёт, пока он не пропустит совет
@@ -1514,7 +1520,7 @@ RunService.RenderStepped:Connect(function()
 	-- секунды висит пустая тёмная рамка, пока грузится шрифт (живой тест: 6–9 кадров в секунду)
 	card.Visible = wantCard and current ~= nil and not covered and textDrawn(bodyText, shownAt)
 	local s = current and T.STEPS[current]
-	local stripLife = (s and s.button) and 20 or STRIP_TIME
+	local stripLife = (s and s.button) and 20 or stripTime()
 	-- на телефоне подсказка лагеря встаёт на место полосы: срок полосы в это время стоит
 	if (current == "deposit" or current == "carry") and stripFirst(now) then
 		hintUntil = 0 -- лагерь уже побеждён, а его подсказка ещё висит

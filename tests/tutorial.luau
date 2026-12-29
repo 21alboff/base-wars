@@ -259,6 +259,8 @@ do
 	check(T.tip(lazy, { forest = true }) == "help" and T.tip(lazy, { forest = true, help = true }) == nil, "в лес не пошёл — к пушке, раз в ход")
 	check(T.tip(snapOf({ lootIdle = 20, back = 5 }), {}) == "forest" and T.tip(snapOf({ lootIdle = 20, back = 4 }), {}) == nil,
 		"звери вернулись — зовём в лес, не дожидаясь 45 секунд")
+	check(math.abs(T.readTime("Бейте — 3 зверей") - 3.8) < 1e-6, "время чтения: три секунды и 0,4 на слово")
+	check(T.readTime(T.STEPS.fight.title .. " " .. T.text("fight", true, { first = T.FIRST[1] })) >= 7, "«Бейте зверей» успевают прочесть")
 	check(T.campHintRead("golem") > 6 and T.campHintRead("wolves") >= 4 and T.campHintRead("wolves") < 5, "длинную подсказку лагеря читают дольше")
 	for kind in pairs(T.CAMP_HINTS) do
 		check(T.campHintRead(kind) < 10, "подсказку лагеря успевают прочесть, пока она на экране: " .. kind)
