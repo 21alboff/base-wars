@@ -5689,8 +5689,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			CP.GetAssetFetchStatus = function() return bad and Enum.AssetFetchStatus.Failure or Enum.AssetFetchStatus.Success end
 			local sand = 0
 			CP.PreloadAsync = function(_, list, cb)
-				if not cb then -- песок и спящие боссы: ответа не ждут
+				if list[1]:IsA("ImageLabel") or list[1]:IsA("Model") then -- песок и спящие боссы
 					sand += list[1]:IsA("ImageLabel") and #list or 0
+					cb("", CP.GetAssetFetchStatus())
 					return
 				end
 				during, asked = during or wall.Transparency, asked + #list
@@ -5703,7 +5704,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			require("ArenaHub")
 			step(3)
 			check("папки сеток ещё нет: простые стены видны", wall.Transparency == 0 and asked == 0)
-			check("три картинки песка запрошены заранее", sand == 3)
+			check("три картинки песка запрошены заранее (" .. sand .. ")", sand >= 3)
 			skins.Parent = RS
 			RS.ChildAdded:__fire(skins)
 			step(2)
@@ -5711,6 +5712,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			bad = false
 			step(5)
 			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 4)
+			check("песок после сбоя запрошен ещё раз (" .. sand .. ")", sand == 12) -- сеть лежит: просьба и три повтора
+			local before = sand
+			step(13)
+			check("после трёх повторов песок больше не просим", sand == before)
 			wall:Destroy()
 			skins:Destroy()
 		end

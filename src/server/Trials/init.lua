@@ -1475,8 +1475,10 @@ RunService.Heartbeat:Connect(function(dt)
 				return m
 			end
 			api.credit = function(player, dealt) -- урон не взмахом: отбитая бомба труппы
-				if dealt > 0 and fight.fought[player] then
+				if fight.fought[player] then
 					credit(fight, player, dealt)
+				else -- отбил и вышел: доли у него нет, но здоровье босса снято
+					fight.total += dealt
 				end
 			end
 			api.own = function(model, m, onHit) -- onHit(игрок): мишень, по которой можно бить кроме босса (наводчики города)

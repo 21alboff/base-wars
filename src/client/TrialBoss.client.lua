@@ -1382,7 +1382,7 @@ end
 -- Камера плавно поднимается на время боя (TrialBosses.CameraLift) и опускается после него
 local lift = 0
 local function stepLift(dt)
-	local goal = run and not run.intro and Bosses.CameraLift[run.level] or 0
+	local goal = run and not run.intro and player:GetAttribute("ArenaFight") and Bosses.CameraLift[run.level] or 0
 	if lift == 0 and goal == 0 then
 		return
 	end
