@@ -97,9 +97,13 @@ function ModeSelect.new(parent, opts)
 	self.difficultyButtons = {}
 	for i, id in ipairs(Config.Bot.order) do
 		local b = button(self.difficultyRow, "Difficulty_" .. id, Config.Bot.levels[id].name, COLORS.neutral, function()
+			local party = self.lastLobby and self.lastLobby.party
+			if party and not party.isLeader then
+				self:flash("Сложность выбирает лидер группы.")
+				return
+			end
 			self.difficulty, self.picked = id, true
 			self:refreshDifficulty()
-			local party = self.lastLobby and self.lastLobby.party
 			if party and party.isLeader and self.zone then
 				opts.onPartyMode(self.zone, self.difficulty) -- группа соглашается и на сложность
 			end
@@ -177,9 +181,16 @@ function ModeSelect.new(parent, opts)
 	return self
 end
 
+-- Участник группы видит сложность, которую выбрал лидер: на ней и пойдёт бой (отчёт dot 457)
 function ModeSelect:refreshDifficulty()
+	local lobby = self.lastLobby
+	local party = lobby and not lobby.room and lobby.party or nil
+	local shown = self.difficulty
+	if party and not party.isLeader then
+		shown = party.difficulty
+	end
 	for id, b in pairs(self.difficultyButtons) do
-		local on = id == self.difficulty
+		local on = id == shown
 		b.BackgroundColor3 = on and COLORS.bot or COLORS.neutral
 		b.TextColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(190, 195, 205)
 	end
@@ -288,8 +299,8 @@ function ModeSelect:refresh(lobby, info)
 	local first = (green or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
 	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
 		self.difficulty = first and "easy" or self.Config.Bot.default
-		self:refreshDifficulty()
 	end
+	self:refreshDifficulty()
 	local mode = zone and Modes.get(zone)
 	-- группа больше, чем помещается в режим («1 против бота» группе сервер меняет на «2 против 2 ботов»)
 	local fits = zone == "bot" and Modes.get("teambot") or mode
