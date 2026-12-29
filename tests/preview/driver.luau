@@ -8934,7 +8934,10 @@ if SCENARIO == "ui" then
 				room.mode, room.need, room.here, room.started = "bot", 1, 1, true
 				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, waiting = {}, room = room })
 			end
-			afterMatch({ backIn = 17, canAgain = true })
+			afterMatch({ backIn = 17, canAgain = true, againBot = "normal" })
+			if not string.find(again.Text, "Средний", 1, true) then
+				bad("на «Ещё раз» в комнате нет сложности")
+			end
 			if not shown(toLobby) or not shown(again) then
 				bad("после боя с ботом нет «В лобби» или «Ещё раз»")
 			end
@@ -9417,17 +9420,22 @@ if SCENARIO == "ui" then
 		end
 		localPlayer:SetAttribute("MatchId", nil)
 		-- после боя с ботом на месте «Инвентаря» — «Ещё раз» с отсчётом; без предложения всё как было
+		localPlayer:SetAttribute("RematchBot", "normal")
 		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
 		do
 			local again = find("MatchReward", "Ещё раз")
 			if not again or not again.Visible or find("MatchReward", "Инвентарь").Visible then
 				bad("«Ещё раз» не встало на место «Инвентаря»")
 			else
+				if not string.find(again.Text, "Средний", 1, true) or not string.find(again.Text, "15", 1, true) then
+					bad("на «Ещё раз» карточки нет сложности или отсчёта: " .. again.Text)
+				end
 				inside(again, "кнопка карточки «Ещё раз»")
 				finger(again, "кнопка карточки «Ещё раз»", 44)
 				apart({ { find("MatchReward", "Взять"), "«Взять»" }, { again, "«Ещё раз»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
 			end
 		end
+		localPlayer:SetAttribute("RematchBot", nil)
 		localPlayer:SetAttribute("Rematch", nil)
 		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Инвентарь").Visible then
 			bad("предложение кончилось, а «Ещё раз» осталось")

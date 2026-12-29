@@ -1652,6 +1652,7 @@ local function roomInfo(player)
 		here = here,
 		started = room.started,
 		backIn = room.backAt and not room.again and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
+		againBot = room.offer == player and room.offerBot or nil, -- с каким ботом будет «Ещё раз»
 		canAgain = room.offer == player, -- кнопку видит только тот, чьё нажатие примем
 		again = room.again ~= nil,
 	}
@@ -2386,15 +2387,18 @@ end
 
 -- Кому сейчас предложено «Ещё раз» (nil — никому). Метка Rematch у игрока — до какого времени сервера
 -- можно нажать: по ней кнопку показывает карточка наград (MatchRewardUI)
-local function setOffer(player)
+-- RematchBot — сложность бота в новом бою: она написана на кнопке
+local function setOffer(player, bot)
 	if room.offer == player then
 		return
 	end
 	if room.offer then
 		room.offer:SetAttribute("Rematch", nil)
+		room.offer:SetAttribute("RematchBot", nil)
 	end
-	room.offer = player
+	room.offer, room.offerBot = player, player and bot or nil
 	if player then
+		player:SetAttribute("RematchBot", bot)
 		player:SetAttribute("Rematch", workspace:GetServerTimeNow() + room.backAt - os.clock())
 	end
 end
@@ -3075,18 +3079,24 @@ local function startRoom()
 			end
 		end
 	end
+	local difficulty = cfg.difficulty
 	while true do
-		local m = runMatch(sides, cfg.difficulty, { per, per })
+		local m = runMatch(sides, difficulty, { per, per })
 		room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
 		-- «Ещё раз» (решение ilias): только одиночный бой с ботом, не учебный, доигранный до конца.
 		-- Кто вышел из матча раньше, в составе уже не значится.
 		local solo = cfg.mode == "bot" and cfg.difficulty ~= "tutorial" and not m.aborted and teamOf(m, 1)[1] or nil
+		-- раз за разом проигрывает Среднему: «Ещё раз» ведёт к Лёгкому, как и лобби (отчёт dot 467). Сами не поднимаем:
+		-- Среднего игрок выберет в лобби
+		if solo and difficulty == "normal" and not Profiles.isBusy(solo) and PlayerStats.normalTooHard(Profiles.get(solo), Config.Bot) then
+			difficulty = "easy"
+		end
 		local function canStay()
 			return solo ~= nil and solo.Parent == Players and not backing[solo]
 		end
 		local sentAt = nil
 		while os.clock() < room.backAt and not room.again do
-			setOffer(canStay() and solo or nil) -- нажал «В лобби» или вышел: предложение снято
+			setOffer(canStay() and solo or nil, difficulty) -- нажал «В лобби» или вышел: предложение снято
 			if not sentAt or os.clock() - sentAt >= 1 then
 				sentAt = os.clock()
 				sendLobby()
@@ -3099,7 +3109,7 @@ local function startRoom()
 		if not again then
 			break
 		end
-		-- новый бой в этой же комнате: тот же замок, класс и сложность; прошлый отсчёт возврата снят
+		-- новый бой в этой же комнате: тот же замок и класс, сложность — как написано на кнопке; прошлый отсчёт возврата снят
 		room.backAt = nil
 		sides = { { solo }, {} }
 	end

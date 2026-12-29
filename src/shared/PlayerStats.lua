@@ -213,11 +213,16 @@ function PlayerStats.realWins(data)
 	return n
 end
 
+-- Проиграл Среднему столько раз подряд, что пора снова предложить Лёгкого. bot — Config.Bot
+function PlayerStats.normalTooHard(data, bot)
+	local s = type(data) == "table" and type(data.stats) == "table" and data.stats or {}
+	return (tonumber(s.normalLosses) or 0) >= bot.easyAfterLosses
+end
+
 -- Предлагать ли сначала Лёгкого бота: побед ещё мало или Средний побеждает раз за разом (отчёты dot 442, 463).
 -- bot — Config.Bot
 function PlayerStats.wantsEasy(data, bot)
-	local s = type(data) == "table" and type(data.stats) == "table" and data.stats or {}
-	return PlayerStats.realWins(data) < bot.easyUntilWins or (tonumber(s.normalLosses) or 0) >= bot.easyAfterLosses
+	return PlayerStats.realWins(data) < bot.easyUntilWins or PlayerStats.normalTooHard(data, bot)
 end
 
 -- Сколько боёв закончено вне учебного

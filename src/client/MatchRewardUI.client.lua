@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
 
 local remotes = ReplicatedStorage:WaitForChild("ProfileRemotes")
@@ -185,6 +186,7 @@ local closeButton = button("Дальше", Color3.fromRGB(70, 76, 96))
 -- «Ещё раз» после боя с ботом: встаёт на место «Инвентаря» (она есть и в лобби), пока действует метка Rematch
 local againButton = button("Ещё раз", Color3.fromRGB(196, 112, 40))
 againButton.Visible = false
+againButton.TextSize = 14
 
 -- Сколько секунд ещё можно нажать «Ещё раз»; nil — не предложено
 local function againLeft()
@@ -192,7 +194,9 @@ local function againLeft()
 	return untilT and math.max(0, math.ceil(untilT - workspace:GetServerTimeNow())) or nil
 end
 local function againText()
-	againButton.Text = string.format("Ещё раз · %d", againLeft() or 0)
+	-- второй строкой — с кем: после поражений подряд от Среднего сервер предлагает Лёгкого
+	local level = Config.Bot.levels[player:GetAttribute("RematchBot") or ""]
+	againButton.Text = string.format("Ещё раз · %d", againLeft() or 0) .. (level and "\n" .. level.name .. " бот" or "")
 end
 
 local current = nil -- последний итог: { result, lines, seals, unlocked, summary, note }
