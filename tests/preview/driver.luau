@@ -6047,7 +6047,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		elseif short == "" and hall == 3 and second < Bosses.timing(true, 3).length + 5 then -- дальше стоящий столбом герой может и погибнуть
 			local own = Bosses.timing(true, 3)
 			check("труппа выходит в темноте, до выдоха факира", require("LightDirector").current() == (second < own.walk[1] + 14 and "ArenaNight" or "Arena"))
-		elseif short == "" and hall ~= 3 then
+		elseif short == "" and hall ~= 3 and last("State").run then -- run пуст: стоящий столбом герой погиб и уже внизу
 			check("днём на арене светло", require("LightDirector").current() == "Arena")
 		end
 		if short == "w" then -- герой прижат к стене: ближняя сторона арены не закрывает бой
