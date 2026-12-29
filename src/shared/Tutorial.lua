@@ -237,9 +237,11 @@ M.TIP_MORE_AFTER = 4 -- секунд после добычи или сдачи �
 M.TIP_MORE_HEALTH = 0.35 -- здоровья меньше — в новый бой не зовём
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
--- Новичок ли игрок. wins и matches — победы и законченные бои вне урока, nil — профиль не пришёл
-function M.novice(wins, matches, untilWins)
-	return wins ~= nil and matches ~= nil and wins < untilWins and matches < M.TIP_MATCHES
+-- Новичок ли игрок. wins и matches — победы и законченные бои вне урока, nil — профиль не пришёл.
+-- tooHard (PlayerStats.normalTooHard) — Средний побеждает раз за разом: советы возвращаются до первой победы,
+-- сколько бы боёв ни прошло (отчёт dot 473)
+function M.novice(wins, matches, untilWins, tooHard)
+	return tooHard == true or wins ~= nil and matches ~= nil and wins < untilWins and matches < M.TIP_MATCHES
 end
 
 -- Какой совет пора начать: "horn", "more", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был

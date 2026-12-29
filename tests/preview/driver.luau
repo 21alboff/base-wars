@@ -12793,6 +12793,14 @@ if SCENARIO == "ui" then
 			if shown(banner) then
 				bad("прогресс не загрузился, а игроку показывают советы новичка")
 			end
+			do -- побед уже четыре, но Средний победил дважды подряд: советы вернулись
+				local lost = fakeProfile.stats.normalLosses
+				fakeProfile.stats.normalLosses = require("Config").Bot.easyAfterLosses
+				begin(12, 909, 4)
+				pass(47)
+				says("зверей в лесу", "camp1")
+				fakeProfile.stats.normalLosses = lost
+			end
 			begin(7, 906, 2)
 			pass(47)
 			says("зверей в лесу", "camp1") -- семь боёв, но побед всего две
