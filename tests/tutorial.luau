@@ -265,7 +265,10 @@ do
 	end
 	local go = snapOf({ pocket = 14, pocketIdle = 30, lootIdle = 4, moreIdle = 4, more = 2 })
 	check(T.tip(go, {}) == "more" and T.tipHolds("more", go), "лагерь зачищен — сразу к следующему, золото подождёт")
-	check(T.tip(go, { more = true }) == nil, "есть живой лагерь — «отнесите золото» ждёт")
+	check(T.tip(go, { more = true }) == "small", "к лагерю не пошёл — зовём отнести золото")
+	go.pocketIdle = 19
+	check(T.tip(go, { more = true }) == nil, "«отнесите золото» — не раньше двадцати секунд")
+	go.pocketIdle = 30
 	go.moreIdle = 3
 	check(T.tip(go, {}) == nil, "сразу после боя даём осмотреться")
 	go.moreIdle, go.pause = 4, true

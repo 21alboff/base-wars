@@ -257,8 +257,8 @@ function M.tip(snap, shown)
 	end
 	local pocket = snap.pocket or 0
 	if pocket > 0 then
-		-- от POCKET_HEAVY о том же говорит обычное напоминание; есть кого бить — сдача подождёт
-		local small = not snap.more and not snap.inCamp and pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
+		-- от POCKET_HEAVY о том же говорит обычное напоминание; есть кого бить — сдача подождёт, пока зов туда не пропущен (отчёт dot 453)
+		local small = (not snap.more or shown.more) and not snap.inCamp and pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
 		return small and not shown.small and "small" or nil
 	end
 	if snap.pause then
@@ -283,7 +283,7 @@ function M.tipHolds(kind, snap)
 	if kind == "horn" then
 		return snap.horn == true
 	elseif kind == "small" then
-		return (snap.pocket or 0) > 0
+		return (snap.pocket or 0) > 0 and not snap.inCamp
 	elseif kind == "more" then
 		return snap.more ~= nil
 	elseif kind == "help" then
