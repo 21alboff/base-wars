@@ -36,12 +36,13 @@ function NoteText.show(position, text, color, root)
 		return false
 	end
 	local h = UiFit.textLines(text, NoteText.WIDTH, NoteText.SIZE) * 18 + 4
-	if above then
+	local old = current
+	local again = old ~= nil and old.text == text -- повтор обновляет срок нижней, верхняя остаётся
+	if above and not again then
 		above.holder:Destroy()
 		above = nil
 	end
-	local old = current
-	if old and (old.text == text or os.clock() - old.at >= FRESH) then
+	if old and (again or os.clock() - old.at >= FRESH) then
 		old.holder:Destroy()
 		old = nil
 	end
@@ -54,7 +55,9 @@ function NoteText.show(position, text, color, root)
 		holder.Position = position + Vector3.new(0, 2, 0) -- земля стоит в начале координат
 		holder.Parent = workspace.Terrain
 	end
-	if old and old.holder.Parent then
+	if again and above and above.holder.Parent then
+		above.holder.Parent, above.holder.Position = holder.Parent, holder.Position
+	elseif old and old.holder.Parent then
 		old.holder.Parent, old.holder.Position = holder.Parent, holder.Position
 		old.gui.SizeOffset = Vector2.new(0, (old.h + h) / 2 / old.h) -- в долях своей высоты: ровно над новой
 		above = old
