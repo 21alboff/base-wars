@@ -9144,6 +9144,27 @@ if SCENARIO == "ui" then
 			if shown(find("BattleUI", "RacePanel")) then
 				bad("крестик не закрыл панель")
 			end
+			-- участник группы видит сложность лидера, а не свою, и нажатием её не меняет
+			do
+				local function picked(id)
+					return find("BattleUI", "Difficulty_" .. id).BackgroundColor3 == find("BattleUI", "SearchButton").BackgroundColor3
+				end
+				for _, id in ipairs({ "hard", "normal" }) do
+					battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
+						party = { isLeader = false, mode = "teambot", difficulty = id, allReady = false, members = {
+							{ name = "Боря", leader = true, ready = true }, { name = "Аня", ready = false, me = true } } } })
+					if not shown(find("BattleUI", "Difficulty")) or not picked(id) then
+						bad("участник группы не видит сложность лидера: " .. id)
+					end
+				end
+				find("BattleUI", "Difficulty_easy").Activated:__fire()
+				if picked("easy") or not picked("normal") then
+					bad("участник группы сменил сложность лидера у себя на экране")
+				end
+				if not string.find(find("BattleUI", "Status").Text, "выбирает лидер", 1, true) then
+					bad("участнику группы не сказали, кто выбирает сложность")
+				end
+			end
 			lobbyState()
 		end
 
