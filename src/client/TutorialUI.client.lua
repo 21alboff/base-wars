@@ -31,6 +31,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+local PlayerStats = require(Shared:WaitForChild("PlayerStats"))
 local YELLOW = Color3.fromRGB(255, 214, 80)
 local CAMP_HINT_RADIUS = 45 -- с такого расстояния до лагеря всплывает подсказка над ним
 local CAMP_HINT_TIME = 12
@@ -1381,11 +1382,14 @@ local function workedAt()
 	return at > battleAt and at or nil
 end
 
+local function novice()
+	local profile = ProfileClient.profile
+	return profile ~= nil and T.novice(PlayerStats.realWins(profile), PlayerStats.realMatches(profile), Config.Bot.easyUntilWins)
+end
+
 -- Новичок бьётся в лагере или ему пора в следующий: напоминание про полный карман подождёт, пока он не пропустит совет
 local function moreFirst()
-	local profile = ProfileClient.profile
-	local matches = profile and profile.stats and profile.stats.matches
-	if not matches or matches >= T.TIP_MATCHES or current ~= nil or state.phase == "pause" then
+	if not novice() or current ~= nil or state.phase == "pause" then
 		return false
 	end
 	local near, inCamp = nearCamp()
@@ -1400,9 +1404,8 @@ local function tipFrame(now, free, busy)
 	if not free then
 		return nil
 	end
-	local profile = ProfileClient.profile
 	local snap = {
-		matches = profile and profile.stats and profile.stats.matches,
+		novice = novice(),
 		horn = player:GetAttribute("HornOpen") == true and (player:GetAttribute("CD_Horn") or 0) <= workspace:GetServerTimeNow(),
 		pocket = player:GetAttribute("Pocket") or 0,
 		gave = state.gave,
@@ -1422,6 +1425,9 @@ local function tipFrame(now, free, busy)
 	end
 	snap.more, snap.inCamp = nearCamp()
 	snap.moreIdle = worked and now - worked
+	if tip == "more" and snap.more then
+		moreCamp = snap.more -- выбранный лагерь зачистил напарник: ведём к другому живому (отчёт dot 462)
+	end
 	tipsShown.more = worked ~= nil and moreFor == worked or nil
 	if tipTurn ~= state.turn then
 		tipTurn, tipsShown.next, tipsShown.cannon, tipsShown.help = state.turn, nil, nil, nil -- звери отдыхают каждый ход: и советы раз в ход

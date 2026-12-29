@@ -12378,12 +12378,13 @@ if SCENARIO == "ui" then
 				keep[n] = localPlayer:GetAttribute(n)
 				localPlayer:SetAttribute(n, nil)
 			end
-			local matches = fakeProfile.stats.matches
+			local matches, byMode = fakeProfile.stats.matches, fakeProfile.stats.byMode
 			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
 			local ring, horn = find("TutorialUI", "TutorialRing"), find("HornUI", "Horn")
-			local function begin(played, id)
+			local function begin(played, id, wins)
 				lobbyState()
-				fakeProfile.stats.matches = played
+				fakeProfile.stats.matches = played + 2 -- и два учебных: в счёт не идут
+				fakeProfile.stats.byMode = { bot = { matches = played, wins = wins or 0 }, tutorial = { matches = 2, wins = 2 } }
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 				for n, v in pairs({ TutorialDone = true, MatchSide = 1, Pocket = 0 }) do
 					localPlayer:SetAttribute(n, v)
@@ -12656,6 +12657,15 @@ if SCENARIO == "ui" then
 				set(2, false)
 				pass(5)
 				says("бегите к лагерю 3", "camp3")
+				set(3, false) -- голема добил напарник, а кабаны живы
+				set(2, true)
+				at("camp1")
+				pass(1)
+				says("бегите к лагерю 2", "camp2")
+				set(3, true)
+				set(2, false)
+				pass(1)
+				says("бегите к лагерю 3", "camp3")
 				pass(27)
 				says("В кармане 30")
 				localPlayer:SetAttribute("Pocket", 200)
@@ -12666,16 +12676,21 @@ if SCENARIO == "ui" then
 				localPlayer:SetAttribute("HeroLevel", level)
 				clean()
 			end
-			begin(3)
-			pass(60)
-			if shown(banner) then
-				bad("четвёртый бой: советы новичка остались")
+			begin(7, 906, 2)
+			pass(47)
+			says("зверей в лесу", "camp1") -- семь боёв, но побед всего две
+			for _, b in ipairs({ { 3, 3 }, { 8, 0 } }) do
+				begin(b[1], nil, b[2])
+				pass(60)
+				if shown(banner) then
+					bad(string.format("боёв %d, побед %d: советы новичка остались", b[1], b[2]))
+				end
 			end
 			lobbyState()
 			for n in pairs({ TutorialDone = 1, MatchSide = 1, Pocket = 1, HornOpen = 1, CD_Horn = 1, Depositing = 1 }) do
 				localPlayer:SetAttribute(n, keep[n])
 			end
-			fakeProfile.stats.matches = matches
+			fakeProfile.stats.matches, fakeProfile.stats.byMode = matches, byMode
 			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 			rs.RenderStepped:__fire(1 / 30)
 		end
