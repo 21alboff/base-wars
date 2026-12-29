@@ -290,7 +290,7 @@ function M.tipHolds(kind, snap)
 	if kind == "horn" then
 		return snap.horn == true
 	elseif kind == "small" then
-		return (snap.pocket or 0) > 0 and not snap.inCamp
+		return (snap.pocket or 0) > 0 and (snap.gave or 0) <= 0 and not snap.inCamp
 	elseif kind == "more" then
 		return snap.more ~= nil
 	elseif kind == "help" then

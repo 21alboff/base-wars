@@ -12710,6 +12710,20 @@ if SCENARIO == "ui" then
 				if shown(banner) then
 					bad("первый бой: герой бьётся в лагере, а его зовут сдавать золото")
 				end
+				local hum = Instance.new("Humanoid") -- ранен посреди боя: молчим; отошёл — в новый лагерь не зовём, только домой
+				hum.MaxHealth, hum.Health, hum.Parent = 100, 20, hero
+				begin(0, 907)
+				at("camp2")
+				localPlayer:SetAttribute("Pocket", 14)
+				pass(22)
+				if shown(banner) then
+					bad("первый бой: раненый герой бьётся в лагере, а его зовут сдавать золото")
+				end
+				at("camp1")
+				pass(1)
+				says("даже если его мало", "treasury")
+				hum:Destroy()
+				pass(12)
 				localPlayer:SetAttribute("HeroLevel", 3)
 				localPlayer:SetAttribute("Pocket", 30)
 				set(2, false)

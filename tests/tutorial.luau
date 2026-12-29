@@ -275,6 +275,10 @@ do
 	check(T.tip(go, {}) ~= "more", "в передышке к лагерю не зовём")
 	go.pause, go.more = nil, nil
 	check(T.tip(go, {}) == "small" and not T.tipHolds("more", go), "лагерей по силам нет — несём золото")
+	go.gave = 5
+	check(not T.tipHolds("small", go), "первый взнос сделан — «отнесите золото» гаснет")
+	go.gave = 0
+	check(T.tipHolds("small", go), "ещё ничего не сдал — совет держится")
 	go.inCamp = true
 	check(T.tip(go, {}) == nil, "посреди боя в лагере сдавать не зовём")
 	for level = 1, #Config.Creeps.levels do
