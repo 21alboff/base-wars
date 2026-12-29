@@ -420,16 +420,42 @@ local function showResult(res)
 	end)
 end
 
-local function showTip(text)
-	tipText.Text = text or ""
-	tipText.Visible = text ~= nil
+local bossTip = nil -- подсказка боя, которую ещё не дочитали: { text, left — сколько ей осталось, from — с какого мига видна }
+local function put(text, seconds, after)
+	tipText.Text = text
+	tipText.Visible = true
 	tipText.TextTransparency = 0
 	local token = {}
 	tipToken = token
-	local _, words = string.gsub(tipText.Text, "%S+", "")
-	task.delay(math.max(5, 3 + 0.4 * words), function() -- длинную подсказку ребёнок читает 8–9 секунд (отчёт dot 450)
+	task.delay(seconds, function()
 		if tipToken == token then
-			TweenService:Create(tipText, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
+			after()
+		end
+	end)
+end
+local function fade()
+	bossTip = nil
+	TweenService:Create(tipText, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
+end
+local function showTip(text)
+	local _, words = string.gsub(text, "%S+", "")
+	bossTip = { text = text, left = math.max(5, 3 + 0.4 * words), from = os.clock() } -- длинную ребёнок читает 8–9 секунд (отчёт dot 450)
+	put(text, bossTip.left, fade)
+end
+-- Короткая строка поверх: недочитанная подсказка возвращается на оставшееся время (отчёт dot 462)
+local function interrupt(text)
+	local tip = bossTip
+	if tip and tip.from then
+		tip.left -= os.clock() - tip.from
+		tip.from = nil
+	end
+	local back = tip and tip.left > 1
+	put(text, back and 2.5 or 5, function()
+		if back and run and tipText.Visible then
+			tip.from = os.clock()
+			put(tip.text, tip.left, fade)
+		else
+			fade()
 		end
 	end)
 end
@@ -500,7 +526,7 @@ StateEvent.OnClientEvent:Connect(function(state)
 		end
 	end
 	if fallen and run then
-		showTip(fallen .. " выбывает из боя")
+		interrupt(fallen .. " выбывает из боя")
 	end
 	fallen = nil
 	if state.result then
