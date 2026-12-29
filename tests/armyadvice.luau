@@ -37,6 +37,11 @@ check(v.scales[1].mine == 1 and v.scales[1].theirs == 4 and v.scales[3].mine == 
 check(v.options[3].facts == "Урон врага: 4", "прочность напротив урона врага")
 check(v.options[2].facts == "Башни врага: 50%", v.options[2].facts)
 check(v.focus == "Враг сильнее всего развил урон по врагам: 4", v.focus)
+for picks, want in pairs({ ["13"] = "Враг развил урон по врагам и прочность: по 1", ["1122"] = "Враг развил урон по врагам и урон по зданиям: по 2",
+	["123"] = "Враг развивает армию ровно", ["1233"] = "Враг сильнее всего развил прочность: 2" }) do
+	local said = A.view(6, mine, A.stateOf(#picks + 1, picks)).focus
+	check(said == want, picks .. ": " .. said)
+end
 check(A.view(2, A.stateOf(1, ""), nil).focus == "Враг ещё ничего не усилил", "в начале матча")
 -- Кто впервые вышел в бой: каждый вид назван один раз за матч, при любых решениях
 local function field(level, picks)

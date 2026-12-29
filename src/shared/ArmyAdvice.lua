@@ -156,17 +156,17 @@ function ArmyAdvice.new(Config, Army)
 			options[i] = { name = o.name, icon = o.icon, scale = o.scale, scaleName = scale.name, text = text,
 				from = my[o.scale], to = my[o.scale] + 1, facts = facts, option = o }
 		end
-		local top, tie = nil, false
+		-- что враг развил сильнее всего: одна шкала, две поровну или все три
+		local most, names = math.max(their.damage, their.building, their.armor), {}
 		for _, key in ipairs(ArmyAdvice.ORDER) do
-			if not top or their[key] > their[top] then
-				top, tie = key, false
-			elseif their[key] == their[top] then
-				tie = true
+			if their[key] == most then
+				table.insert(names, ({ damage = "урон по врагам", building = "урон по зданиям", armor = "прочность" })[key])
 			end
 		end
-		local focus = their[top] == 0 and "Враг ещё ничего не усилил"
-			or tie and "Враг развивает армию ровно"
-			or string.format("Враг сильнее всего развил %s: %d", ({ damage = "урон по врагам", building = "урон по зданиям", armor = "прочность" })[top], their[top])
+		local focus = most == 0 and "Враг ещё ничего не усилил"
+			or #names == 3 and "Враг развивает армию ровно"
+			or #names == 2 and string.format("Враг развил %s и %s: по %d", names[1], names[2], most)
+			or string.format("Враг сильнее всего развил %s: %d", names[1], most)
 		return { scales = scales, options = options, focus = focus }
 	end
 
