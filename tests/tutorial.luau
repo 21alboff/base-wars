@@ -245,7 +245,7 @@ check(T.pocketNudge(40, 50, nil, 30) == "heavy", "армия на потолке
 -- Советы первых боёв
 do
 	local function snapOf(t)
-		local s = { matches = 0, pocket = 0, gave = 0, pocketIdle = 0, lootIdle = 0, camp = true }
+		local s = { novice = true, pocket = 0, gave = 0, pocketIdle = 0, lootIdle = 0, camp = true }
 		for k, v in pairs(t) do
 			s[k] = v
 		end
@@ -299,10 +299,14 @@ do
 		check(utf8.len(t) <= 64, "совет про лагерь на телефоне в две строки: " .. t)
 	end
 	check(T.tipHolds("cannon", rest) and not T.tipHolds("cannon", snapOf({ cannon = true })), "звери вернулись — совет про пушку гаснет")
-	check(T.tip(snapOf({ lootIdle = 90, matches = T.TIP_MATCHES }), {}) == nil, "опытному игроку советов нет")
-	local s = snapOf({ lootIdle = 90 })
-	s.matches = nil
-	check(T.tip(s, {}) == nil, "профиль не пришёл — советов нет")
+	check(T.tip(snapOf({ lootIdle = 90, novice = false }), {}) == nil, "опытному игроку советов нет")
+	local enough = Config.Bot.easyUntilWins
+	check(T.novice(0, 0, enough) and T.novice(enough - 1, T.TIP_MATCHES - 1, enough), "проиграл несколько боёв — советы остаются")
+	check(not T.novice(enough, enough, enough) and not T.novice(0, T.TIP_MATCHES, enough), "три победы или восемь боёв — советы кончаются")
+	check(not T.novice(nil, nil, enough), "профиль не пришёл — советов нет")
+	local PlayerStats = require("../src/shared/PlayerStats")
+	local data = { stats = { matches = 5, byMode = { tutorial = { matches = 2, wins = 1 }, bot = { matches = 3, wins = 1 } } } }
+	check(PlayerStats.realMatches(data) == 3 and PlayerStats.realWins(data) == 1 and PlayerStats.realMatches({}) == 0, "урок в счёт не идёт")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, lootIdle = 90 }), {}) == "small", "мало золота — всё равно сдать")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, gave = 3 }), {}) == nil, "уже сдавал — про взнос молчим")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, horn = true }), {}) == "horn", "Рог важнее")

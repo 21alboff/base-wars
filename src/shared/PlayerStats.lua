@@ -207,6 +207,13 @@ function PlayerStats.realWins(data)
 	return n
 end
 
+-- Сколько боёв закончено вне учебного
+function PlayerStats.realMatches(data)
+	local s = type(data) == "table" and type(data.stats) == "table" and data.stats or {}
+	local lessons = type(s.byMode) == "table" and type(s.byMode.tutorial) == "table" and tonumber(s.byMode.tutorial.matches) or 0
+	return math.max(0, (tonumber(s.matches) or 0) - lessons)
+end
+
 -- Всё для окна «Статистика». Строки режимов с нулём матчей тоже есть (кроме учебного) — видно, что ещё не пробовал.
 function PlayerStats.view(data)
 	local s = statsOf(data)
