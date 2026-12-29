@@ -884,6 +884,32 @@ SCENARIOS["ещё раз: двойное нажатие и старый отсч
 	check("не нажал: в лобби", #moves == 1 and moves[1].data.backFromMatch == true)
 end
 
+SCENARIOS["ещё раз: Средний не по силам"] = function()
+	local profile = require("ProfileSchema").defaults()
+	local stats = profile.stats
+	stats.normalLosses, stats.byMode.bot.wins, profile.introSeen = 1, 5, true
+	Profiles.get = function()
+		return profile
+	end
+	local a = botMatchDone("normal")
+	check("одно поражение: снова Средний", a:GetAttribute("RematchBot") == "normal" and lobbyRoom(a).againBot == "normal")
+	say(a, "again")
+	check("второй бой идёт", until_(playing, 20))
+	stats.normalLosses = 2 -- проиграл и его
+	check("второй бой доигран", finishMatch())
+	advance(1)
+	check("два подряд: предложен Лёгкий", a:GetAttribute("RematchBot") == "easy" and lobbyRoom(a).againBot == "easy")
+	say(a, "again")
+	check("третий бой идёт", until_(playing, 20))
+	stats.normalLosses = 0 -- победил Лёгкого
+	check("третий бой доигран", finishMatch())
+	check("третий бой был с Лёгким", Profiles.matches[3].info.difficulty == "easy" and Profiles.matches[2].info.difficulty == "normal")
+	advance(1)
+	check("после победы сами не поднимаем", a:GetAttribute("RematchBot") == "easy")
+	advance(Modes.BACK_TO_LOBBY_AFTER + 5)
+	check("предложение кончилось", a:GetAttribute("RematchBot") == nil and #moves == 1)
+end
+
 SCENARIOS["ещё раз: нажал и сразу вышел"] = function()
 	local a = botMatchDone()
 	say(a, "again")

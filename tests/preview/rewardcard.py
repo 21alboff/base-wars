@@ -167,7 +167,7 @@ end
 """
     drive = "RewardEvent.OnClientEvent:Fire(%s)\n" % payload
     if case == "again":
-        drive = 'player:SetAttribute("Rematch", workspace:GetServerTimeNow() + 17)\n' + drive
+        drive = 'player:SetAttribute("RematchBot", "normal")\nplayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 17)\n' + drive
     if case == "collection":
         drive = 'playerGui:FindFirstChild("Collection"):FindFirstChild("Open"):Fire()\n'
     if case in ("stats", "stats-empty"):

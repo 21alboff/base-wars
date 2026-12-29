@@ -491,6 +491,8 @@ function ModeSelect:refresh(lobby, info)
 		self.lobbyButton.Visible = true
 		if room.canAgain then -- после боя с ботом: сразу новый такой же, без возврата в лобби
 			self.againButton.Visible = true
+			local level = self.Config.Bot.levels[room.againBot or ""]
+			self.againButton.Text = "Ещё раз" .. (level and "\n" .. level.name .. " бот" or "")
 			table.insert(rows, { pair = { self.lobbyButton, self.againButton }, nil, bh, 0.5 })
 		else
 			table.insert(rows, { self.lobbyButton, bh })
