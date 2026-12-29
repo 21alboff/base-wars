@@ -631,6 +631,31 @@ SCENARIOS["в группе есть новичок"] = function()
 	check("без профиля урок не пройден", last("Lobby", a).party.green == true)
 end
 
+SCENARIOS["лидер запускает не то, на что согласились"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "invite", b)
+	say(b, "accept", a)
+	local function agree()
+		say(a, "partyMode", "teambot", "easy")
+		say(b, "ready", true)
+		check("друг согласен на Лёгкого", last("Lobby", a).party.allReady)
+	end
+	for _, ask in ipairs({ { "mode", "teambot", "hard" }, { "mode", "bot", "hard" }, { "bot", "hard" }, { "mode", "duel" }, { "pvp" } }) do
+		agree()
+		say(a, table.unpack(ask))
+		advance(1)
+		local name = table.concat(ask, " ")
+		check("без нового согласия не начали: " .. name, #moves == 0 and status(a) == "idle")
+		check("друга спрашивают снова: " .. name, not last("Lobby", b).party.allReady)
+	end
+	agree()
+	say(a, "mode", "bot", "easy") -- то же самое другим путём: согласие в силе
+	advance(1)
+	check("на своё согласие начали", #moves == 1 and moves[1].data.mode == "teambot" and moves[1].data.difficulty == "easy")
+end
+
 SCENARIOS["двое искали пару, сыграли против ботов"] = function()
 	startServer("lobby")
 	local a, b = enter(1), enter(2)

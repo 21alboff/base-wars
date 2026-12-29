@@ -15,7 +15,7 @@
 --   obj:layout(compact)        — телефон: столбик 220 в ширину; компьютер: 420 по центру
 --   obj:refresh(lobby, info)   — info.zone (режим зоны, где стоит герой), info.panel (панель открыта),
 --                                info.free, info.inMatch, info.away (своя база, Арена), info.offerAgain,
---                                info.wins — победы вне урока (nil — профиль ещё не пришёл)
+--                                info.easy — по профилю предлагать Лёгкого бота (nil — профиль ещё не пришёл)
 
 local ModeSelect = {}
 ModeSelect.__index = ModeSelect
@@ -32,6 +32,7 @@ local COLORS = {
 	title = Color3.new(1, 1, 1),
 }
 
+local LEADER_PICKS = "Сложность выбирает лидер группы."
 local SEARCH_W = 400 -- ширина полосы поиска на телефоне
 
 local function make(className, props, parent)
@@ -99,10 +100,10 @@ function ModeSelect.new(parent, opts)
 		local b = button(self.difficultyRow, "Difficulty_" .. id, Config.Bot.levels[id].name, COLORS.neutral, function()
 			local party = self.lastLobby and self.lastLobby.party
 			if party and not party.isLeader then
-				self:flash("Сложность выбирает лидер группы.")
+				self:flash(LEADER_PICKS)
 				return
 			end
-			self.difficulty, self.picked = id, true
+			self.difficulty, self.picked, self.inherited = id, id, nil
 			self:refreshDifficulty()
 			if party and party.isLeader and self.zone then
 				opts.onPartyMode(self.zone, self.difficulty) -- группа соглашается и на сложность
@@ -289,20 +290,30 @@ function ModeSelect:refresh(lobby, info)
 		zone = party.mode
 	end
 	self.zone = zone
-	-- новичок: лёгкий бот, пока побед вне урока меньше Config.Bot.easyUntilWins, — если игрок сам не выбрал другого. Урок можно обойти
-	-- или пропустить (отчёт dot 335), поэтому судим по победам; пока профиль не пришёл (wins = nil) — по уроку
+	local follows = party ~= nil and not party.isLeader
+	if self.note == LEADER_PICKS and not follows then
+		self.note = nil -- вышел из группы или сам стал лидером
+	end
+	-- лидер ушёл, теперь лидер я: остаётся сложность, на которую группа соглашалась (отчёт dot 466)
+	if not party or (party.green and not self.greenBefore) then
+		self.inherited = nil -- группы нет или в неё пришёл новичок: предлагаем заново
+	end
+	if party and self.followed and not follows then
+		self.inherited = party.difficulty
+	end
+	self.followed, self.greenBefore = follows, party ~= nil and party.green == true
+	-- лёгкий бот, пока побед мало или после поражений подряд от Среднего (PlayerStats.wantsEasy), — если игрок сам не
+	-- выбрал другого. Урок можно обойти или пропустить (отчёт dot 335); пока профиль не пришёл — судим по уроку
 	local user = game:GetService("Players").LocalPlayer
 	local green = user:GetAttribute("TutorialDone") ~= true
-	if info.wins then
-		green = info.wins < self.Config.Bot.easyUntilWins
+	if info.easy ~= nil then
+		green = info.easy
 	end
 	if party and party.green then
 		green = true -- в группе есть новичок: первый бой и для опытного лидера с Лёгким
 	end
 	local first = (green or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
-	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
-		self.difficulty = first and "easy" or self.Config.Bot.default
-	end
+	self.difficulty = self.inherited or self.picked or (first and "easy" or self.Config.Bot.default)
 	self:refreshDifficulty()
 	local mode = zone and Modes.get(zone)
 	-- группа больше, чем помещается в режим («1 против бота» группе сервер меняет на «2 против 2 ботов»)

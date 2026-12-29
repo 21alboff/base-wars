@@ -1298,7 +1298,7 @@ local function myParty()
 	return lobby.party
 end
 
-local realWins = nil -- победы вне урока из профиля; nil — профиль ещё не пришёл
+local wantsEasy = nil -- по профилю сначала предлагать Лёгкого бота; nil — профиль ещё не пришёл
 
 local function refreshLobby()
 	-- в матч игрок входит с метки стороны, а первое состояние боя приходит через заставку: меню лобби прячем сразу
@@ -1338,7 +1338,7 @@ local function refreshLobby()
 		player:SetAttribute("LobbyPanel", kind) -- своя метка: SkillsUI показывает «Класс», HomeBaseUI — «Войти в замок»
 	end
 	racePanel.Visible = kind ~= nil
-	modeSelect:refresh(lobby, { zone = zoneMode, panel = kind == "zone" or kind == "party", free = free, inMatch = inMatch, away = away, offerAgain = offerBot, wins = realWins })
+	modeSelect:refresh(lobby, { zone = zoneMode, panel = kind == "zone" or kind == "party", free = free, inMatch = inMatch, away = away, offerAgain = offerBot, easy = wantsEasy })
 	placeLobby()
 	-- рамка лобби ловит касания: она есть, только пока панель открыта
 	lobbyBox.Visible = compact and kind ~= nil
@@ -1517,9 +1517,12 @@ task.spawn(function() -- отдельно: лобби не ждёт, пока п
 	local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
 	require(script.Parent:WaitForChild("ProfileClient")).onChanged(function(profile, status)
 		-- "readonly": настоящий прогресс не загрузился, нули в копии ничего не значат
-		local wins = status ~= "readonly" and PlayerStats.realWins(profile) or nil
-		if wins ~= realWins then
-			realWins = wins
+		local easy = nil
+		if status ~= "readonly" then
+			easy = PlayerStats.wantsEasy(profile, Config.Bot)
+		end
+		if easy ~= wantsEasy then
+			wantsEasy = easy
 			refreshLobby()
 		end
 	end)

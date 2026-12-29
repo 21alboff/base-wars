@@ -8892,6 +8892,11 @@ if SCENARIO == "ui" then
 			chosen("easy", "побед ещё мало, а бот уже не лёгкий")
 			profile(enough, 0)
 			chosen(normal, "побед хватает, а бот всё ещё лёгкий")
+			stats.normalLosses = 2
+			profile(enough, 0)
+			chosen("easy", "два поражения подряд от Среднего, а предложен не лёгкий бот")
+			stats.normalLosses = nil
+			profile(enough, 0)
 			localPlayer:SetAttribute("TutorialDone", false)
 			chosen(normal, "побед хватает, урок обойдён, а бот всё ещё лёгкий")
 			profile(0, 0, "readonly") -- настоящий профиль не загрузился: судим по уроку
@@ -9243,6 +9248,22 @@ if SCENARIO == "ui" then
 				if not string.find(find("BattleUI", "Status").Text, "выбирает лидер", 1, true) then
 					bad("участнику группы не сказали, кто выбирает сложность")
 				end
+				-- лидер вышел, лидер теперь я: сложность группы остаётся; группы больше нет — своя, и строка про лидера гаснет
+				standIn("teambot")
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
+					party = { isLeader = true, mode = "teambot", difficulty = "hard", allReady = false, members = {
+						{ name = "Аня", leader = true, ready = true, me = true }, { name = "Вика", ready = false } } } })
+				if find("BattleUI", "Difficulty_hard").BackgroundColor3 ~= find("BattleUI", "SearchButton").BackgroundColor3 then
+					bad("новый лидер видит не сложность группы")
+				end
+				if string.find(find("BattleUI", "Status").Text, "выбирает лидер", 1, true) then
+					bad("строка «Сложность выбирает лидер» осталась у нового лидера")
+				end
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {} })
+				if picked("hard") then
+					bad("группы нет, а сложность всё ещё её")
+				end
+				standIn(nil)
 			end
 			lobbyState()
 		end

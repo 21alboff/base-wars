@@ -98,6 +98,29 @@ do
 	check(PlayerStats.realWins(d) == 1 and PlayerStats.realWins(nil) == 0 and PlayerStats.realWins({ stats = {} }) == 0, "победы вне урока")
 end
 
+-- После двух поражений подряд от Среднего снова Лёгкий, до следующей победы
+do
+	local bot = { easyUntilWins = 3, easyAfterLosses = 2 }
+	local d, n = fresh(), 0
+	local function play(result, mode, difficulty)
+		n += 1
+		finish(d, result, "e:" .. n, { mode = mode, difficulty = difficulty, seconds = 100, armyLevel = 2, gold = 50 })
+		return PlayerStats.wantsEasy(d, bot)
+	end
+	check(PlayerStats.wantsEasy(d, bot) and PlayerStats.wantsEasy(nil, bot), "новичку Лёгкий")
+	play("win", "bot", "easy")
+	check(play("win", "bot", "easy"), "две победы: ещё Лёгкий")
+	check(not play("win", "bot", "easy"), "три победы: Средний")
+	check(not play("lose", "bot", "normal"), "одно поражение от Среднего ещё ничего не меняет")
+	check(not play("lose", "bot", "hard") and not play("lose", "duel"), "другие поражения не считаются")
+	check(play("lose", "teambot", "normal"), "второе поражение от Среднего: снова Лёгкий")
+	check(play("lose", "bot", "easy") and play("win", "tutorial", "tutorial"), "до победы вне урока так и остаётся")
+	check(not play("win", "bot", "easy"), "победил — снова Средний")
+	play("lose", "bot", "normal")
+	play("win", "bot", "normal")
+	check(not play("lose", "bot", "normal"), "победа между поражениями обрывает счёт")
+end
+
 -- Плохие данные: отрицательные, нечисла, огромные, чужие ключи
 do
 	local d = fresh()

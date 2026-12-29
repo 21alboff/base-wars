@@ -1519,11 +1519,11 @@ end
 ------------------------------------------------------------------
 -- Группы друзей: что видит каждый игрок в лобби
 ------------------------------------------------------------------
--- Новичок: побед вне урока меньше Config.Bot.easyUntilWins; профиля пока нет — судим по уроку (как ModeSelect)
+-- Кому сначала предлагать Лёгкого (PlayerStats.wantsEasy); профиля пока нет — судим по уроку (как ModeSelect)
 local function isGreen(p)
 	local data = not Profiles.isBusy(p) and Profiles.get(p) or nil
 	if data then
-		return PlayerStats.realWins(data) < Config.Bot.easyUntilWins
+		return PlayerStats.wantsEasy(data, Config.Bot)
 	end
 	return p:GetAttribute("TutorialDone") ~= true
 end
@@ -2177,6 +2177,21 @@ local function enqueue(player, mode, difficulty)
 		if not Parties.allReady(party) then
 			StateEvent:FireClient(player, { notice = "Ждём, пока все в группе нажмут «Готов»." })
 			sendLobby(player)
+			return
+		end
+		-- «Готов» нажимали на свой режим и сложность: другое, каким бы путём ни пришло, спрашиваем заново (отчёт dot 465)
+		local def = Modes.get(mode)
+		local function same(id) -- «против бота» группе и есть «2 против 2 ботов»
+			return id == "bot" and "teambot" or id
+		end
+		if same(party.mode) ~= same(mode) or (def and def.vsBots and party.difficulty ~= difficulty) then
+			local i = queueIndex(player)
+			if i and queue[i].members then
+				dropEntry(i)
+			end
+			Parties.setMode(parties, player, mode, difficulty)
+			StateEvent:FireClient(player, { notice = "Режим или сложность сменились: ждём, пока все в группе снова нажмут «Готов»." })
+			sendLobby()
 			return
 		end
 		members = Parties.members(party)
