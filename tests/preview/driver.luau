@@ -13253,6 +13253,11 @@ if SCENARIO == "ui" then
 			for i = 1, #all do
 				local s = find("ShopRow", "Slot" .. i)
 				inside(s, "вещь " .. i .. " из " .. #all)
+				if compact and (s:IsA("GuiButton") or s.Active == true or shown(s.Open)) then
+					bad("вещь на телефоне ловит палец вместо джойстика")
+				elseif not compact and not shown(s.Open) then
+					bad("место вещи не открывает лавку")
+				end
 				for _, p in ipairs(hud or {}) do
 					if p[1].Parent ~= s.Parent and shown(p[1]) then
 						apart({ { s, "вещь " .. i }, p })
