@@ -11501,7 +11501,7 @@ if SCENARIO == "ui" then
 					if shown(time) then
 						apart({ { time, "время хода" }, { line, "новость" } })
 					end
-					ahead += 3.2
+					ahead += require("NewsQueue").LONG + 0.1
 					send({ first, second })
 					if line.Text ~= FOE then
 						bad("телефон: вторая новость не показана следом")
@@ -11536,7 +11536,7 @@ if SCENARIO == "ui" then
 					if not shown(line) or line.Text ~= first.text then
 						bad("телефон: новость прошла под окном решения, игрок её не видел")
 					end
-					ahead += 3.2
+					ahead += require("NewsQueue").LONG + 0.1
 					send({ first, second })
 					if not shown(line) or line.Text ~= second.text then
 						bad("телефон: вторая новость пропала после окна решения")
@@ -14659,7 +14659,19 @@ if SCENARIO == "levelup" then
 		for _, c in ipairs(body:GetChildren()) do
 			n += c.Name == "NoteText" and 1 or 0
 		end
-		check(n == 1, "фразы над героем легли друг на друга: " .. n)
+		check(n == 2, "непрочитанная фраза над героем пропала: " .. n)
+		local lift, half = 0, 0
+		for _, c in ipairs(body:GetChildren()) do
+			local g = c:FindFirstChildOfClass("BillboardGui")
+			lift, half = math.max(lift, g.SizeOffset and g.SizeOffset.Y * g.Size.Y.Offset or 0), half + g.Size.Y.Offset / 2
+		end
+		check(lift >= half - 0.01, "фразы над героем легли друг на друга")
+		Note.show(Vector3.new(0, 8, 0), "Передышка: ворота закрыты до начала хода", Color3.new(1, 1, 1), body)
+		n = 0
+		for _, c in ipairs(body:GetChildren()) do
+			n += c.Name == "NoteText" and 1 or 0
+		end
+		check(n == 1, "повтор той же фразы встал второй строкой: " .. n)
 		body:Destroy()
 	end
 	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)

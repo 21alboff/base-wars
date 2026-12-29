@@ -1,7 +1,9 @@
 -- ModuleScript "NoteText" -> StarterPlayerScripts.Client
 -- Фраза над героем: «Передышка: ворота закрыты до начала хода», «не хватает реликвий». Короткие надписи («+14», «куплено»)
 -- вылетают и тают за 0,7 с (HeroCombat), а фразу длиннее двух слов надо успеть прочитать (отчёт dot 376): она стоит
--- над героем 2,5–5 с по длине, идёт вместе с ним и не ужимается в рамку короткой. Видна одна, новая сменяет прежнюю.
+-- над героем 2,5–5 с по длине, идёт вместе с ним и не ужимается в рамку короткой. Новая сменяет прежнюю,
+-- а если прежнюю ещё не успели прочитать, та поднимается над новой (две башни пали почти вместе, отчёт dot 469).
+-- Больше двух не бывает.
 
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -10,7 +12,8 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local NoteText = { WIDTH = 240, SIZE = 14 }
 
 local FADE = 0.4
-local current = nil
+local FRESH = 2 -- фраза моложе стольких секунд ещё не прочитана
+local current, above = nil, nil -- { holder, gui, text, at, h }: нижняя и поднятая над ней
 
 local function words(text)
 	local n = 0
@@ -32,8 +35,15 @@ function NoteText.show(position, text, color, root)
 	if not time then
 		return false
 	end
-	if current then
-		current:Destroy()
+	local h = UiFit.textLines(text, NoteText.WIDTH, NoteText.SIZE) * 18 + 4
+	if above then
+		above.holder:Destroy()
+		above = nil
+	end
+	local old = current
+	if old and (old.text == text or os.clock() - old.at >= FRESH) then
+		old.holder:Destroy()
+		old = nil
 	end
 	local holder = Instance.new("Attachment")
 	holder.Name = "NoteText"
@@ -44,12 +54,17 @@ function NoteText.show(position, text, color, root)
 		holder.Position = position + Vector3.new(0, 2, 0) -- земля стоит в начале координат
 		holder.Parent = workspace.Terrain
 	end
-	current = holder
+	if old and old.holder.Parent then
+		old.holder.Parent, old.holder.Position = holder.Parent, holder.Position
+		old.gui.SizeOffset = Vector2.new(0, (old.h + h) / 2 / old.h) -- в долях своей высоты: ровно над новой
+		above = old
+	end
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(NoteText.WIDTH, UiFit.textLines(text, NoteText.WIDTH, NoteText.SIZE) * 18 + 4)
+	gui.Size = UDim2.fromOffset(NoteText.WIDTH, h)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 120
 	gui.Parent = holder
+	current = { holder = holder, gui = gui, text = text, at = os.clock(), h = h }
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
