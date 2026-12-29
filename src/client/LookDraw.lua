@@ -485,9 +485,16 @@ local function heroIn(p)
 	if not root then
 		return false
 	end
-	-- по росту: от голеней до макушки. Пол под ногами (3 ниже середины) не считаем, иначе он не стал бы твёрдым (отчёт dot 457)
+	-- по росту: от голеней до макушки. Пол под ногами не считаем, иначе он не стал бы твёрдым (отчёт dot 457).
+	-- До пола у обычного героя 3, у низкого меньше (отчёт dot 466)
+	local human = character:FindFirstChildOfClass("Humanoid")
+	local feet = 3
+	if human and human.RigType == Enum.HumanoidRigType.R15 and human.HipHeight > 0 then
+		feet = human.HipHeight + root.Size.Y / 2
+	end
+	local low = math.min(1.5 - feet, 0)
 	local h = p.Size / 2
-	for _, up in ipairs({ -1.5, 0, 1.5 }) do
+	for _, up in ipairs({ low, low / 2, 0, 1.5 }) do
 		local at = p.CFrame:PointToObjectSpace(root.Position + Vector3.new(0, up, 0))
 		if math.abs(at.X) < h.X + 1.4 and math.abs(at.Y) < h.Y + 1 and math.abs(at.Z) < h.Z + 1.4 then -- герой шириной 2,6
 			return true

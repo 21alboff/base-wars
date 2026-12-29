@@ -4928,6 +4928,16 @@ if SCENARIO == "castledecor" then
 					root.CFrame = CFrame.new(wall.Position + Vector3.new(0, tall + 3, 0))
 					run(2)
 					assert(wall.CanCollide, "деталь под ногами героя не стала твёрдой")
+					-- низкий герой: до пола 2,2 вместо 3 (отчёт dot 466)
+					local human = Instance.new("Humanoid")
+					human.RigType, human.HipHeight, root.Size, human.Parent = Enum.HumanoidRigType.R15, 1.4, Vector3.new(2, 1.6, 1), body
+					LookDraw.set(late, "facade", id)
+					run(60)
+					assert(not wall.CanCollide, "второй облик не снял стену")
+					root.CFrame = CFrame.new(wall.Position + Vector3.new(0, tall + 2.2, 0))
+					LookDraw.set(late, "facade", nil)
+					run(3)
+					assert(wall.CanCollide, "деталь под ногами низкого героя не стала твёрдой")
 					print("-- рост героя: " .. id .. " проверен")
 				end
 				root.CFrame += Vector3.new(0, 200, 0)
