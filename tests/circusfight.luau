@@ -185,6 +185,7 @@ local back = 0
 local bat = fight(60, function(w, _)
 	for _, b in ipairs(w.bombs) do
 		if b.model.Parent and b.hit("Аня") == 0 then
+			check(b.hit("Боря") == nil, "одну бомбу отбили двое")
 			back += 1
 		end
 	end
