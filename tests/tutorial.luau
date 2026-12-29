@@ -319,6 +319,11 @@ do
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, lootIdle = 90 }), {}) == "small", "мало золота — всё равно сдать")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, gave = 3 }), {}) == nil, "уже сдавал — про взнос молчим")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, horn = true }), {}) == "horn", "Рог важнее")
+	local later = snapOf({ pocket = 5, pocketIdle = 20, lootIdle = 90, horn = true, novice = false, hornNews = true })
+	check(T.tip(later, {}) == "horn" and T.tip(later, { horn = true }) == nil, "после советов новичка остаётся один — про Рог, раз за матч")
+	later.hornNews = false
+	check(T.tip(later, {}) == nil, "опытному про Рог не говорим")
+	check(T.hornNews(0) and T.hornNews(T.TIP_VETERAN - 1) and not T.hornNews(T.TIP_VETERAN) and not T.hornNews(nil), "про Рог — до пятнадцати побед")
 	check(not T.tipHolds("small", snapOf({})) and not T.tipHolds("forest", snapOf({ pocket = 1 })) and not T.tipHolds("horn", snapOf({})),
 		"сделал — совет гаснет")
 end

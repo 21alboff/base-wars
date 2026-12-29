@@ -1414,6 +1414,7 @@ local function tipFrame(now, free, busy)
 	end
 	local snap = {
 		novice = novice(),
+		hornNews = ProfileClient.profile ~= nil and ProfileClient.status ~= "readonly" and T.hornNews(PlayerStats.realWins(ProfileClient.profile)),
 		horn = player:GetAttribute("HornOpen") == true and (player:GetAttribute("CD_Horn") or 0) <= workspace:GetServerTimeNow(),
 		pocket = player:GetAttribute("Pocket") or 0,
 		gave = state.gave,

@@ -12594,6 +12594,32 @@ if SCENARIO == "ui" then
 				bad("первый бой: в Рог протрубили, а совет остался")
 			end
 			localPlayer:SetAttribute("HornOpen", nil)
+			-- советы новичка кончились, а про Рог говорим раз за матч; с пятнадцати побед молчим
+			for i, wins in ipairs({ 14, 15 }) do
+				localPlayer:SetAttribute("CD_Horn", nil)
+				begin(40, 919 + i, wins)
+				pass(47)
+				if shown(banner) then
+					bad("Рог: после советов новичка виден совет «" .. banner.Text .. "»")
+				end
+				localPlayer:SetAttribute("HornOpen", true)
+				pass(1)
+				if wins == 14 then
+					says("все три линии")
+					pass(30)
+				end
+				if shown(banner) or shown(ring) then
+					bad("Рог: совет лишний, побед " .. wins)
+				end
+				localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 300)
+				pass(1)
+				localPlayer:SetAttribute("CD_Horn", nil)
+				pass(1)
+				if shown(banner) or shown(ring) then
+					bad("Рог: перезарядился, и совет пришёл второй раз, побед " .. wins)
+				end
+				localPlayer:SetAttribute("HornOpen", nil)
+			end
 			-- большая карта и обычное напоминание про карман не тратят совет: он приходит после них, один раз за матч
 			local map = localPlayer.PlayerGui:FindFirstChild("BattleMapBig")
 			begin(0, 901)
