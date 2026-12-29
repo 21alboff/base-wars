@@ -12578,6 +12578,55 @@ if SCENARIO == "ui" then
 				says("Помогите армии")
 				clean()
 			end
+			do -- лагерь зачищен: сразу к следующему по силам, потом к голему; не пошёл — полный карман; хватает на уровень — домой
+				local set, clean = campMarkers()
+				local was, level = localPlayer.Character, localPlayer:GetAttribute("HeroLevel")
+				local hero, hrp = Instance.new("Model"), Instance.new("Part")
+				hrp.Name, hrp.Parent = "HumanoidRootPart", hero
+				local function at(name)
+					local x, z = require("Tutorial").place(require("Config"), 1, name)
+					hrp.Position = Vector3.new(x, 3, z)
+				end
+				localPlayer.Character = hero
+				localPlayer:SetAttribute("HeroLevel", 1)
+				at("camp1")
+				begin(0, 905)
+				pass(10)
+				if shown(banner) then
+					bad("первый бой: зовут в следующий лагерь, а первый ещё не зачищен")
+				end
+				localPlayer:SetAttribute("Pocket", 14)
+				set(1, false)
+				pass(3)
+				if shown(banner) then
+					bad("первый бой: зовут в следующий лагерь раньше четырёх секунд")
+				end
+				pass(2)
+				says("бегите к лагерю 2", "camp2")
+				at("camp2")
+				pass(1)
+				if shown(banner) or pointer.Enabled then
+					bad("первый бой: герой уже у лагеря, а его всё ещё зовут")
+				end
+				pass(30)
+				if shown(banner) then
+					bad("первый бой: герой бьётся в лагере, а его зовут сдавать золото")
+				end
+				localPlayer:SetAttribute("HeroLevel", 3)
+				localPlayer:SetAttribute("Pocket", 30)
+				set(2, false)
+				pass(5)
+				says("бегите к лагерю 3", "camp3")
+				pass(27)
+				says("В кармане 30")
+				localPlayer:SetAttribute("Pocket", 200)
+				pass(1)
+				says("Хватает на 2 уровень", "treasury")
+				localPlayer.Character = was
+				localPlayer:SetAttribute("Pocket", 0)
+				localPlayer:SetAttribute("HeroLevel", level)
+				clean()
+			end
 			begin(3)
 			pass(60)
 			if shown(banner) then

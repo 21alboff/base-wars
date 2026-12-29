@@ -185,6 +185,10 @@ M.POCKET = {
 		pc = "Отнесите золото на базу, даже если его мало: оно само уйдёт в казну",
 		touch = "Отнесите золото на базу, даже если его мало",
 	},
+	more = { -- лагерь зачищен, а рядом есть ещё живой по силам: без зова ребёнок стоял почти минуту каждого хода (отчёт dot 447)
+		pc = "Звери ещё есть: бегите к лагерю {camp}, {name}",
+		touch = "Звери ещё есть: бегите к лагерю {camp}, {name}",
+	},
 	next = {
 		pc = "Здесь звери отдыхают. Вам по силам лагерь {camp}: {name}",
 		touch = "Здесь звери отдыхают. Вам по силам лагерь {camp}: {name}",
@@ -227,12 +231,16 @@ M.TIP_TIME = 12 -- секунд на экране
 M.TIP_WALK_TIME = 25 -- советы «к пушке» и «к лагерю по силам» висят дольше: туда надо добежать по стрелке
 M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки и кабаны побеждены или только что вернулись
 M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
+M.TIP_MORE_AFTER = 4 -- секунд после добычи или сдачи до зова в следующий лагерь
+M.TIP_MORE_HEALTH = 0.35 -- здоровья меньше — в новый бой не зовём
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
--- Какой совет пора начать: "horn", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был
+-- Какой совет пора начать: "horn", "more", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был
 -- ("forest" клиент разрешает снова, когда побеждённые звери вернулись с новым ходом, отчёт dot 389)
 -- ("next", "cannon" и "help" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
 -- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
+--   more (цифра ближайшего живого лагеря по силам; nil — нет, герой уже в лагере, за пушкой или ранен), moreIdle (секунд
+--   после добычи или сдачи в этом ходу), inCamp (герой в живом лагере); shown.more клиент сбрасывает с новой добычей и сдачей,
 --   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
 --   next (цифра живого лагеря от 3 и выше, который герою по силам), cannon (есть целая пушка); за пушкой оба пусты,
 --   refuse (секунд без добычи после совета про лес или после начала хода), back (секунд, как побеждённые звери вернулись
@@ -244,10 +252,13 @@ function M.tip(snap, shown)
 	if snap.horn and not shown.horn then
 		return "horn"
 	end
+	if snap.more and not snap.pause and (snap.moreIdle or 0) >= M.TIP_MORE_AFTER and not shown.more then
+		return "more"
+	end
 	local pocket = snap.pocket or 0
 	if pocket > 0 then
-		-- от POCKET_HEAVY о том же говорит обычное напоминание
-		local small = pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
+		-- от POCKET_HEAVY о том же говорит обычное напоминание; есть кого бить — сдача подождёт
+		local small = not snap.more and not snap.inCamp and pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
 		return small and not shown.small and "small" or nil
 	end
 	if snap.pause then
@@ -273,6 +284,8 @@ function M.tipHolds(kind, snap)
 		return snap.horn == true
 	elseif kind == "small" then
 		return (snap.pocket or 0) > 0
+	elseif kind == "more" then
+		return snap.more ~= nil
 	elseif kind == "help" then
 		return (snap.pocket or 0) <= 0 and snap.cannon == true
 	elseif kind == "next" then
@@ -284,7 +297,7 @@ function M.tipHolds(kind, snap)
 end
 
 -- Советы, которые зовут за ворота замка: в передышке ворота закрыты, такой совет ждёт начала хода (отчёт dot 376)
-M.TIP_WALK = { forest = true, next = true, cannon = true, help = true }
+M.TIP_WALK = { more = true, forest = true, next = true, cannon = true, help = true }
 
 function M.pocketText(kind, touch, vars, pad)
 	local s = M.POCKET[kind]
