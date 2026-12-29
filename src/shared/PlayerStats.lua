@@ -142,6 +142,12 @@ function PlayerStats.record(data, result, info)
 		addResult(line(s.byMode, m.mode), result)
 		if (m.mode == "bot" or m.mode == "teambot") and botSet[info.difficulty] then
 			addResult(line(s.byBot, info.difficulty), result)
+			if info.difficulty == "normal" and result == "lose" then
+				s.normalLosses = math.min((tonumber(s.normalLosses) or 0) + 1, 1000)
+			end
+		end
+		if result == "win" and m.mode ~= "tutorial" then
+			s.normalLosses = 0
 		end
 	end
 	bump(s.races, cleanId(info.race))
@@ -205,6 +211,13 @@ function PlayerStats.realWins(data)
 		end
 	end
 	return n
+end
+
+-- Предлагать ли сначала Лёгкого бота: побед ещё мало или Средний побеждает раз за разом (отчёты dot 442, 463).
+-- bot — Config.Bot
+function PlayerStats.wantsEasy(data, bot)
+	local s = type(data) == "table" and type(data.stats) == "table" and data.stats or {}
+	return PlayerStats.realWins(data) < bot.easyUntilWins or (tonumber(s.normalLosses) or 0) >= bot.easyAfterLosses
 end
 
 -- Сколько боёв закончено вне учебного
