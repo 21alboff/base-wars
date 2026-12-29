@@ -12801,10 +12801,13 @@ if SCENARIO == "ui" then
 				says("зверей в лесу", "camp1")
 				fakeProfile.stats.normalLosses = lost
 			end
+			begin(9, 910, 0) -- девять боёв без единой победы
+			pass(47)
+			says("зверей в лесу", "camp1")
 			begin(7, 906, 2)
 			pass(47)
 			says("зверей в лесу", "camp1") -- семь боёв, но побед всего две
-			for _, b in ipairs({ { 3, 3 }, { 8, 0 } }) do
+			for _, b in ipairs({ { 3, 3 }, { 8, 1 } }) do
 				begin(b[1], nil, b[2])
 				pass(60)
 				if shown(banner) then

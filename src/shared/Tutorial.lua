@@ -228,7 +228,8 @@ end
 -- Советы первых боёв (отчёт dot 285: против живого соперника новичок не знал про лес, взнос и Рог).
 -- Показываем, пока побед вне урока меньше, чем для Лёгкого бота (Config.Bot.easyUntilWins), но не дольше стольких боёв:
 -- после урока и двух поражений ребёнок оставался без подсказок (отчёт dot 458)
-M.TIP_MATCHES = 8
+M.TIP_MATCHES = 8 -- предел для тех, кто уже хоть раз победил
+M.TIP_VETERAN = 15 -- с такого числа побед советы после поражений не возвращаются (отчёт dot 475)
 M.TIP_TIME = 12 -- секунд на экране
 M.TIP_WALK_TIME = 25 -- советы «к пушке» и «к лагерю по силам» висят дольше: туда надо добежать по стрелке
 M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки и кабаны побеждены или только что вернулись
@@ -238,10 +239,15 @@ M.TIP_MORE_HEALTH = 0.35 -- здоровья меньше — в новый бо
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
 -- Новичок ли игрок. wins и matches — победы и законченные бои вне урока, nil — профиль не пришёл.
--- tooHard (PlayerStats.normalTooHard) — Средний побеждает раз за разом: советы возвращаются до первой победы,
--- сколько бы боёв ни прошло (отчёт dot 473)
+-- tooHard (PlayerStats.normalTooHard) — Средний побеждает раз за разом: советы возвращаются, пока признак
+-- не снят, сколько бы боёв ни прошло (отчёт dot 473)
 function M.novice(wins, matches, untilWins, tooHard)
-	return tooHard == true or wins ~= nil and matches ~= nil and wins < untilWins and matches < M.TIP_MATCHES
+	if wins == nil or matches == nil then
+		return false
+	elseif tooHard and wins < M.TIP_VETERAN then
+		return true
+	end
+	return wins < untilWins and (wins == 0 or matches < M.TIP_MATCHES)
 end
 
 -- Какой совет пора начать: "horn", "more", "small", "forest", "next", "cannon", "help" или nil. shown[вид] = true — в этом матче уже был

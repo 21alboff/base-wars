@@ -308,8 +308,10 @@ do
 	check(T.tip(snapOf({ lootIdle = 90, novice = false }), {}) == nil, "опытному игроку советов нет")
 	local enough = Config.Bot.easyUntilWins
 	check(T.novice(0, 0, enough) and T.novice(enough - 1, T.TIP_MATCHES - 1, enough), "проиграл несколько боёв — советы остаются")
-	check(not T.novice(enough, enough, enough) and not T.novice(0, T.TIP_MATCHES, enough), "три победы или восемь боёв — советы кончаются")
+	check(not T.novice(enough, enough, enough) and not T.novice(1, T.TIP_MATCHES, enough), "три победы или восемь боёв — советы кончаются")
+	check(T.novice(0, T.TIP_MATCHES + 20, enough), "ни одной победы — советы остаются")
 	check(T.novice(enough + 1, T.TIP_MATCHES + 5, enough, true) and not T.novice(enough, T.TIP_MATCHES, enough, false), "Средний побеждает подряд — советы вернулись")
+	check(T.novice(T.TIP_VETERAN - 1, 60, enough, true) and not T.novice(T.TIP_VETERAN, 60, enough, true), "опытному советы не возвращаем")
 	check(not T.novice(nil, nil, enough), "профиль не пришёл — советов нет")
 	local PlayerStats = require("../src/shared/PlayerStats")
 	local data = { stats = { matches = 5, byMode = { tutorial = { matches = 2, wins = 1 }, bot = { matches = 3, wins = 1 } } } }
