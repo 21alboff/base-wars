@@ -385,7 +385,7 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			deposit = function(gold)
 				if m.armies then
 					-- учебный бот получает в казну только долю сданного (Config.Bot.levels.tutorial.incomeMult)
-					local D = Config.Bot.levels[difficulty]
+					local D = Config.Bot.levels[b.brain.difficulty]
 					gold = math.floor(gold * (D and D.incomeMult or 1) + 0.5)
 					deps.Army.forestDeposit(m.armies[side], gold, m.turn or 1, "bot")
 					deps.changed()
@@ -504,6 +504,15 @@ function BotHero.stop(m)
 	end
 	if m then
 		m.botSides = nil
+	end
+end
+
+-- Сменить сложность уже стоящих ботов стороны: герой, опыт и карман остаются
+function BotHero.setLevel(m, side, difficulty)
+	for _, b in ipairs(botsOf(side)) do
+		Brain.setLevel(b.brain, difficulty)
+		setTag(b) -- подпись над героем
+		m.botSides[side] = difficulty
 	end
 end
 

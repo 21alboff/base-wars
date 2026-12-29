@@ -916,6 +916,58 @@ SCENARIOS["ещё раз: вышел из второго боя"] = function()
 	check("увезли в лобби", movesOf(a) == 1)
 end
 
+-- Отчёты dot 463, 464: соперник сбежал, а новичку доставался Средний бот
+SCENARIOS["соперники вышли: против новичка Лёгкий"] = function()
+	startServer("room")
+	local wins = { [1] = 0, [2] = 50, [3] = 50, [4] = 50 }
+	Profiles.get = function(p)
+		return { introSeen = true, stats = { byMode = { duel = { wins = wins[p.UserId] } } } }
+	end
+	Profiles.update = function(p, fn)
+		return fn(Profiles.get(p))
+	end
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	local p = {}
+	for id = 1, 4 do
+		p[id] = enter(id, { data = data })
+	end
+	check("бой идёт", until_(function() return playing() and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	advance(5)
+	local function level(side, slot)
+		local brain = BotHero.has(side, slot) and BotHero.brain(side, slot)
+		return brain and brain.difficulty
+	end
+	require("Heroes").addXp(p[3], 400)
+	leave(p[3])
+	advance(1)
+	check("напарнику оставшегося достаётся обычный бот", level(2, 1) == Config.Bot.default)
+	local xp = BotHero.brain(2, 1).xp
+	leave(p[4])
+	advance(1)
+	check("за опустевшую базу оба бота Лёгкие", level(2, 1) == "easy" and level(2, 2) == "easy")
+	check("опыт прежнего бота на месте", BotHero.brain(2, 1).xp >= xp and xp >= 400)
+	leave(p[2])
+	advance(1)
+	check("напарник новичка остаётся обычным", level(1, 2) == Config.Bot.default)
+end
+
+SCENARIOS["соперник вышел: против опытного Средний"] = function()
+	startServer("room")
+	Profiles.get = function()
+		return { introSeen = true, stats = { byMode = { duel = { wins = 50 } } } }
+	end
+	Profiles.update = function(p, fn)
+		return fn(Profiles.get(p))
+	end
+	local data = ticket("duel", { { 1 }, { 2 } })
+	enter(1, { data = data })
+	local b = enter(2, { data = data })
+	check("бой идёт", until_(function() return playing() and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	leave(b)
+	advance(1)
+	check("сложность обычная", BotHero.has(2, 1) and BotHero.brain(2, 1).difficulty == Config.Bot.default)
+end
+
 -- Отчёты dot 366, 375: вышедший уносил предметы и уровень в лобби и на Арену, а его скелеты воевали без него
 SCENARIOS["вышел из матча с вещами"] = function()
 	startServer("room")

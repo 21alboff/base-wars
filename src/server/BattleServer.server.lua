@@ -1019,6 +1019,37 @@ local function startBot(m, side, difficulty, slot, hero)
 	}, slot, hero)
 end
 
+-- Что говорит профиль игрока; пока его нет — судим по уроку (как ModeSelect)
+local function byProfile(p, ask)
+	local data = not Profiles.isBusy(p) and Profiles.get(p) or nil
+	if data then
+		return ask(data)
+	end
+	return p:GetAttribute("TutorialDone") ~= true
+end
+
+-- Новичок: побед вне урока меньше Config.Bot.easyUntilWins
+local function isGreen(p)
+	return byProfile(p, function(data)
+		return PlayerStats.realWins(data) < Config.Bot.easyUntilWins
+	end)
+end
+
+-- Все люди стороны side вышли, а против них новичок: за базу доигрывает Лёгкий. Среднего новичок почти не обыгрывает,
+-- и бегство соперника делало бой труднее (отчёты dot 463, 464). Иначе nil: сложность обычная.
+-- Пока на стороне есть хоть один человек, бот ему напарник, и слабее он не становится.
+local function standInLevel(m, side)
+	if not (m.humanSides and m.humanSides[side]) or #teamOf(m, side) > 0 then
+		return nil
+	end
+	for _, p in ipairs(teamOf(m, 3 - side)) do
+		if isGreen(p) then
+			return "easy"
+		end
+	end
+	return nil
+end
+
 -- Свободные места стороны занимают боты: в «2 против 2 ботов» у врага два бота, а в «2 на 2»
 -- бот встаёт за того, кто не дошёл до комнаты или вышел из матча
 -- left — герой только что вышедшего игрока { slot, class, xp, shards }: бот на его месте продолжает им же
@@ -1032,6 +1063,11 @@ local function fillBots(m, side, difficulty, left)
 		if s then
 			taken[s] = true
 		end
+	end
+	local standIn = standInLevel(m, side)
+	if standIn then
+		difficulty = standIn
+		BotHero.setLevel(m, side, standIn) -- и бот, который был напарником вышедшего
 	end
 	local need = per - #teamOf(m, side)
 	for slot = 1, per do
@@ -1519,13 +1555,11 @@ end
 ------------------------------------------------------------------
 -- Группы друзей: что видит каждый игрок в лобби
 ------------------------------------------------------------------
--- Кому сначала предлагать Лёгкого (PlayerStats.wantsEasy); профиля пока нет — судим по уроку (как ModeSelect)
-local function isGreen(p)
-	local data = not Profiles.isBusy(p) and Profiles.get(p) or nil
-	if data then
+-- Кому сначала предлагать Лёгкого: новичку и тому, кто раз за разом проигрывает Среднему
+local function wantsEasy(p)
+	return byProfile(p, function(data)
 		return PlayerStats.wantsEasy(data, Config.Bot)
-	end
-	return p:GetAttribute("TutorialDone") ~= true
+	end)
 end
 
 local function partyInfo(p)
@@ -1535,7 +1569,7 @@ local function partyInfo(p)
 	end
 	local list, green = {}, false
 	for _, member in ipairs(party.members) do
-		green = green or isGreen(member)
+		green = green or wantsEasy(member)
 		table.insert(list, {
 			name = member.DisplayName,
 			userId = member.UserId,
