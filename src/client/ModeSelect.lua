@@ -296,6 +296,9 @@ function ModeSelect:refresh(lobby, info)
 	if info.wins then
 		green = info.wins < self.Config.Bot.easyUntilWins
 	end
+	if party and party.green then
+		green = true -- в группе есть новичок: первый бой и для опытного лидера с Лёгким
+	end
 	local first = (green or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
 	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
 		self.difficulty = first and "easy" or self.Config.Bot.default

@@ -9035,7 +9035,9 @@ if SCENARIO == "ui" then
 			if #sent ~= 1 or not string.find(sent[1], "partyMode teambot", 1, true) then
 				bad("«Вдвоём против ботов» не сменила режим группы: " .. table.concat(sent, "; "))
 			end
-			battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 3, party = party(2, "teambot", true) })
+			local agreed = party(2, "teambot", true)
+			agreed.difficulty = string.match(sent[1] or "", "teambot (%a+)") -- сервер возвращает сложность, которую получил
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 3, party = agreed })
 			ahead += 2
 			heartbeat:__fire(1)
 			if #sent ~= 1 or not shown(find("BattleUI", "PartyStart")) then
@@ -9154,6 +9156,50 @@ if SCENARIO == "ui" then
 			find("BattleUI", "ClosePanel").MouseButton1Click:__fire()
 			if shown(find("BattleUI", "RacePanel")) then
 				bad("крестик не закрыл панель")
+			end
+			-- опытный лидер и новичок: пока лидер не выбрал сам, предлагаем Лёгкого и сообщаем серверу
+			do
+				local normal, stats = require("Config").Bot.default, fakeProfile.stats
+				fakeProfile.stats = table.clone(stats)
+				fakeProfile.stats.byMode = { bot = { wins = 50 } }
+				profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				local sent, oldFire = {}, rawget(battle.Lobby, "FireServer")
+				rawset(battle.Lobby, "FireServer", function(_, ...)
+					table.insert(sent, table.concat({ ... }, " "))
+				end)
+				local function group(green, difficulty)
+					battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
+						party = { isLeader = true, mode = "teambot", difficulty = difficulty, green = green, allReady = false, members = {
+							{ name = "Аня", leader = true, ready = true, me = true }, { name = "Боря", ready = false } } } })
+				end
+				local function picked(id, what)
+					if find("BattleUI", "Difficulty_" .. id).BackgroundColor3 ~= find("BattleUI", "PartyReady").BackgroundColor3 then
+						bad(what)
+					end
+				end
+				standIn("teambot")
+				group(false, normal)
+				picked(normal, "опытной группе предложен не обычный бот")
+				heartbeat:__fire(2)
+				if #sent > 0 then
+					bad("сложность группы та же, а клиент её шлёт: " .. table.concat(sent, "; "))
+				end
+				group(true, normal)
+				picked("easy", "группе с новичком предложен не Лёгкий бот")
+				heartbeat:__fire(2)
+				if sent[1] ~= "partyMode teambot easy" then
+					bad("сервер не узнал про Лёгкого для группы: " .. table.concat(sent, "; "))
+				end
+				group(true, "easy")
+				sent = {}
+				heartbeat:__fire(2)
+				if #sent > 0 then
+					bad("сложность уже принята, а клиент её шлёт снова")
+				end
+				rawset(battle.Lobby, "FireServer", oldFire)
+				fakeProfile.stats = stats
+				profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				standIn(nil)
 			end
 			-- участник группы видит сложность лидера, а не свою, и нажатием её не меняет
 			do

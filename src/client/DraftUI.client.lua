@@ -1417,7 +1417,12 @@ local partyModeWait = 0
 local function syncPartyMode(dt)
 	partyModeWait -= dt
 	local party = lobby.party
-	if partyModeWait <= 0 and zoneMode and party and party.isLeader and party.mode ~= zoneMode and lobby.status == "idle" then
+	if partyModeWait > 0 or not zoneMode or not party or not party.isLeader or lobby.status ~= "idle" then
+		return
+	end
+	-- и сложность: новичок зашёл в группу, когда режим уже выбран, — предложенный бот сменился (отчёт dot 461)
+	local def = Modes.get(zoneMode)
+	if party.mode ~= zoneMode or (def and def.vsBots and party.difficulty ~= modeSelect.difficulty) then
 		partyModeWait = 1
 		LobbyEvent:FireServer("partyMode", zoneMode, modeSelect.difficulty)
 	end

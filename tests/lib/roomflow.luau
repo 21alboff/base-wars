@@ -606,6 +606,31 @@ SCENARIOS["вышел, снова начал и снова вышел за ми�
 	check("в матч не унесло", #moves == 0)
 end
 
+SCENARIOS["в группе есть новичок"] = function()
+	local wins = { 50, 0, 3 }
+	Profiles.get = function(p)
+		return { stats = { byMode = { bot = { wins = wins[p.UserId] }, tutorial = { wins = 9 } } } }
+	end
+	startServer("lobby")
+	local a, b, c = enter(1), enter(2), enter(3)
+	advance(2)
+	say(a, "invite", c)
+	say(c, "accept", a)
+	check("двое опытных", last("Lobby", a).party.green == false)
+	say(a, "invite", b)
+	say(b, "accept", a)
+	check("новичок в группе: лидер знает", last("Lobby", a).party.green == true)
+	Profiles.get = function() end -- профиль не загрузился: судим по уроку
+	a:SetAttribute("TutorialDone", true)
+	b:SetAttribute("TutorialDone", true)
+	c:SetAttribute("TutorialDone", true)
+	say(a, "hello")
+	check("без профиля урок пройден у всех", last("Lobby", a).party.green == false)
+	b:SetAttribute("TutorialDone", false)
+	say(a, "hello")
+	check("без профиля урок не пройден", last("Lobby", a).party.green == true)
+end
+
 SCENARIOS["двое искали пару, сыграли против ботов"] = function()
 	startServer("lobby")
 	local a, b = enter(1), enter(2)
