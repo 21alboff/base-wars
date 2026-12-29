@@ -426,7 +426,8 @@ local function showTip(text)
 	tipText.TextTransparency = 0
 	local token = {}
 	tipToken = token
-	task.delay(7, function()
+	local _, words = string.gsub(tipText.Text, "%S+", "")
+	task.delay(math.max(5, 3 + 0.4 * words), function() -- длинную подсказку ребёнок читает 8–9 секунд (отчёт dot 450)
 		if tipToken == token then
 			TweenService:Create(tipText, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
 		end
