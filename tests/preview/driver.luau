@@ -12608,6 +12608,8 @@ if SCENARIO == "ui" then
 				end
 				pass(2)
 				says("бегите к лагерю 2", "camp2")
+				pass(26) -- не пошёл
+				says("даже если его мало", "treasury")
 				at("camp2")
 				pass(1)
 				if shown(banner) or pointer.Enabled then
