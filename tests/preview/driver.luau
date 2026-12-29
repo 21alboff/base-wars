@@ -4747,6 +4747,47 @@ if SCENARIO == "castledecor" then
 		for _, m in ipairs(game:GetService("CollectionService"):GetTagged("LookHouse")) do
 			houses[m:GetAttribute("Look")] = m
 		end
+		-- вышел в лобби посреди прогрева: копий перед камерой нет, а при новом входе облик готовится снова (отчёт dot 452)
+		do
+			local Players, id = game:GetService("Players"), race .. "_Barracks"
+			local had, wait, spawn, threads = Players.LocalPlayer, task.wait, task.spawn, {}
+			local me = had or Instance.new("Model")
+			Players.LocalPlayer = me
+			local was = me:GetAttribute("InHomeBase")
+			task.wait = coroutine.yield
+			task.spawn = function(f, ...)
+				local co = coroutine.create(f)
+				table.insert(threads, co)
+				assert(coroutine.resume(co, ...))
+			end
+			local function run(times)
+				for _ = 1, times do
+					for i = #threads, 1, -1 do
+						if coroutine.status(threads[i]) ~= "dead" then
+							assert(coroutine.resume(threads[i]))
+						end
+					end
+				end
+			end
+			me:SetAttribute("InHomeBase", true)
+			LookDraw.set(houses[id], "facade", id)
+			run(3)
+			assert(workspace:FindFirstChild("LookWarm"), "прогрев не начался")
+			LookDraw.set(houses[id], "facade", nil)
+			me:SetAttribute("InHomeBase", nil)
+			run(2)
+			assert(not workspace:FindFirstChild("LookWarm"), "прогрев не прервался после выхода из замка")
+			me:SetAttribute("InHomeBase", true)
+			LookDraw.set(houses[id], "facade", id)
+			run(3)
+			assert(workspace:FindFirstChild("LookWarm") and not LookDraw.now(houses[id], "facade"), "при новом входе облик не прогревается")
+			run(120)
+			assert(not workspace:FindFirstChild("LookWarm") and LookDraw.now(houses[id], "facade") == id, "после нового входа облик не встал")
+			LookDraw.set(houses[id], "facade", nil)
+			me:SetAttribute("InHomeBase", was)
+			Players.LocalPlayer, task.wait, task.spawn = had, wait, spawn
+			print("-- прогрев прерывается при выходе из замка: " .. id)
+		end
 		for _, b in ipairs(Looks.Buildings[race]) do
 			local m = houses[race .. "_" .. b.id]
 			assert(m and m:GetAttribute("LookFrame") and m:GetAttribute("LookSize"), "редактор не найдёт здание " .. b.id)

@@ -403,7 +403,8 @@ end
 -- Studio, 365b706d). Только потом старое меняется на новое. Дольше PATIENCE не ждём
 local PATIENCE, WARM, FRAMES, NEAR, TINY = 14, 2.8, 45, 3, 0.8 -- за 1,6 с часы и зеркало «Лунного бала» на слабом ПК ещё стояли белыми (Studio, d531f8d3)
 local pictures = {} -- "facade_Раса_Дом" -> true, когда готовы; число — когда начали
-local function warm(list, images)
+-- going() — нужен ли ещё прогрев. Возвращает, дошёл ли он до конца
+local function warm(list, images, going)
 	local folder = Instance.new("Folder")
 	folder.Name = "LookWarm"
 	local shown = {}
@@ -432,7 +433,7 @@ local function warm(list, images)
 	end
 	folder.Parent = workspace
 	local time, frames = 0, 0
-	while time < WARM or frames < FRAMES do
+	while going() and (time < WARM or frames < FRAMES) do
 		local eye = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.identity
 		for i, copy in ipairs(shown) do
 			copy:PivotTo(eye * CFrame.new(((i - 1) % 4 - 1.5) * 0.5, -0.3, -NEAR))
@@ -441,6 +442,7 @@ local function warm(list, images)
 		frames += 1
 	end
 	folder:Destroy()
+	return going()
 end
 
 local function ready(part, look, house)
@@ -455,15 +457,24 @@ local function ready(part, look, house)
 	if not pictures[key] then
 		pictures[key] = os.clock()
 		task.spawn(function()
+			-- вышел из замка: копии перед камерой больше не нужны, при новом входе прогреем снова (отчёт dot 452)
+			local me = game:GetService("Players").LocalPlayer
+			local home = me and me:GetAttribute("InHomeBase")
+			local function going()
+				return not home or me:GetAttribute("InHomeBase") == home
+			end
 			local images = picturesOf(part, look)
 			local all = table.clone(list)
 			table.move(images, 1, #images, #all + 1, all)
 			pcall(ContentProvider.PreloadAsync, ContentProvider, all)
-			pcall(warm, list, images)
-			pictures[key] = true
+			local ok, done = true, going()
+			if done then
+				ok, done = pcall(warm, list, images, going)
+			end
+			pictures[key] = (done or not ok) and true or nil
 		end)
 	end
-	return pictures[key] == true or os.clock() - pictures[key] > PATIENCE
+	return pictures[key] == true or pictures[key] ~= nil and os.clock() - pictures[key] > PATIENCE
 end
 
 -- Сделать деталь твёрдой, но не прямо в герое: он стоял под навесом, а стена вернулась в него (отчёт dot 429)
