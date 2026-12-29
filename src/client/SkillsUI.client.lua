@@ -516,6 +516,9 @@ local function useSlot(slot, input)
 	if player:GetAttribute("MatchSide") == nil then
 		return -- вне матча способностей нет (сервер запрос тоже не примет)
 	end
+	if workspace:GetAttribute("MatchOver") then
+		return -- матч решён, идёт празднование: сервер новых применений не примет
+	end
 	if openLit and openLit(slot) then
 		return
 	end
