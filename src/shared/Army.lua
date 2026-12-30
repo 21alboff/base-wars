@@ -91,6 +91,19 @@ function Army.new(Config)
 		return math.max(0, F.cap - ((st.forestTurn == turn and st.forestThisTurn) or 0))
 	end
 
+	-- Бот с настройками def (Config.Bot.levels) ушёл вперёд соперника enemy, насколько ему можно: новый уровень
+	-- армии пока не берёт, казна копится
+	function M.tooFarAhead(def, st, enemy)
+		if not (def and def.maxLead) then
+			return false
+		end
+		local lead = def.maxLead
+		if def.noLeadBehind and enemy.totalIncome < st.totalIncome then
+			lead = 0
+		end
+		return st.level >= enemy.level + lead
+	end
+
 	-- Если хватает на следующий уровень, открывает выбор. Возвращает true, если выбор открыт сейчас.
 	function M.tryOpenChoice(st, now)
 		if st.choice then

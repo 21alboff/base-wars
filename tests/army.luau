@@ -273,6 +273,24 @@ do
 	end
 end
 
+-- Лёгкий не обгоняет того, кто сдал меньше; сравнялся по золоту — снова до maxLead. Средний, как раньше, до 3 уровней
+do
+	local L = Config.Bot.levels
+	local bot, player = Army.newState(1), Army.newState(1)
+	Army.deposit(bot, 100, "bot")
+	Army.deposit(player, 40, "a")
+	check(Army.tooFarAhead(L.easy, bot, player), "Лёгкий обогнал игрока, который сдал меньше")
+	check(not Army.tooFarAhead(L.normal, bot, player), "Средний ждёт отставшего игрока")
+	player.level = 2
+	check(not Army.tooFarAhead(L.easy, bot, player), "Лёгкий не догоняет игрока")
+	player.level = 1
+	Army.deposit(player, 60, "a")
+	check(not Army.tooFarAhead(L.easy, bot, player), "Лёгкий ждёт игрока, который сдал столько же")
+	bot.level = 2
+	check(Army.tooFarAhead(L.easy, bot, player), "Лёгкий ушёл дальше maxLead")
+	check(not Army.tooFarAhead(nil, bot, player), "сторона без бота никого не ждёт")
+end
+
 if failed == 0 then
 	print("казна и уровни армии работают")
 else
