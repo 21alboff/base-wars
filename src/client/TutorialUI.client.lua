@@ -473,6 +473,7 @@ local shownAt = 0
 local finishUntil = 0
 local depositSeenAt = -math.huge -- когда карман опустел у сундука
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
+local campLootAt = 0 -- когда карман последний раз вырос в лагере, а не за башню или бойцов
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
 local strongTurn, strongLeft = nil, 0 -- урок: сколько секунд этого хода ещё звать в лагерь по силам, потом к пушке
@@ -1004,6 +1005,11 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local pocket = player:GetAttribute("Pocket") or 0
 	if pocket > lastPocket then
 		lootAt = os.clock()
+		for level = 1, #Config.Creeps.levels do
+			if atCamp(level) then -- живой он или нет, не смотрим: золото приходит, когда лагерь уже зачищен
+				campLootAt = lootAt
+			end
+		end
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
@@ -1407,16 +1413,16 @@ local function moreFirst()
 end
 
 -- Полный карман: уже позвали домой — зов в лагерь его не перебивает, пока до казны можно добежать (отчёт dot 493: герой
--- встал из-за пушки, и строка тут же сменилась). Всё-таки пошёл в лагерь и добыл там — снова сначала звери
-local heavyUntil, heavyLoot, heavyCamp = 0, 0, false
+-- встал из-за пушки, и строка тут же сменилась). Всё-таки пошёл в лагерь и добыл там — снова сначала звери; золото
+-- за башню по дороге не в счёт (отчёт dot 502)
+local heavyUntil, heavyLoot = 0, 0
 local function heavyWaits(now)
 	local first, inCamp = moreFirst()
 	if not first then
-		heavyUntil, heavyLoot, heavyCamp = now + T.TIP_WALK_TIME, lootAt, false
+		heavyUntil, heavyLoot = now + T.TIP_WALK_TIME, lootAt
 		return false
 	end
-	heavyCamp = heavyCamp or inCamp == true
-	if heavyCamp and lootAt > heavyLoot then
+	if campLootAt > heavyLoot then
 		heavyUntil = 0
 	end
 	return inCamp or now >= heavyUntil
@@ -1561,9 +1567,11 @@ RunService.RenderStepped:Connect(function()
 
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
+	local body = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local dead = body ~= nil and body.Health <= 0 -- погиб: никуда не зовём до возрождения
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
 	-- Подсказка-событие (вторая способность, магазин) тоже важнее: две просьбы разом новичок не разберёт (отчёт dot 419).
-	if inMatch() and not choosing and not skillWindowOpen() and not (current and T.isEvent(current)) and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
+	if inMatch() and not dead and not choosing and not skillWindowOpen() and not (current and T.isEvent(current)) and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
@@ -1575,7 +1583,7 @@ RunService.RenderStepped:Connect(function()
 	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
 		and not (player:GetAttribute("AtBase") and (player:GetAttribute("Pocket") or 0) > 0)
-		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
+		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), dead or nudge ~= nil)
 	nudge = advice or nudge
 	if nudge and not nudgeSince then
 		nudgeSince = now

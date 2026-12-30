@@ -12892,9 +12892,21 @@ if SCENARIO == "ui" then
 				hrp.Position = Vector3.new(0, 3, 0)
 				pass(1)
 				says("В кармане 40") -- пробегал мимо лагеря
+				localPlayer:SetAttribute("Pocket", 55) -- армия снесла башню
+				pass(1)
+				says("В кармане 55")
+				local hum = Instance.new("Humanoid")
+				hum.MaxHealth, hum.Health, hum.Parent = 100, 0, hero
+				pass(1)
+				if shown(banner) or pointer.Enabled then
+					bad("полный карман: герой погиб, а его всё ещё зовут домой")
+				end
+				hum:Destroy()
+				pass(1)
+				says("В кармане 55")
 				hrp.Position = Vector3.new(x, 3, z)
 				pass(1)
-				localPlayer:SetAttribute("Pocket", 50) -- остался и добыл
+				localPlayer:SetAttribute("Pocket", 65) -- остался и добыл
 				set(1, false)
 				pass(5)
 				says("бегите к лагерю 2", "camp2")
