@@ -357,10 +357,15 @@ local function drawDynamic(view)
 			n += 1
 			local f = view.dots[n]
 			if not f then
-				f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, ZIndex = 3 }, view.dyn)
+				f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BorderSizePixel = 0, ZIndex = 3 }, view.dyn)
 				view.dots[n] = f
 			end
-			f.BackgroundColor3 = d[1] == mySide and UNIT_MINE or UNIT_THEIRS
+			-- яркость цветов почти равная, поэтому в толпе стороны различает форма, как у башен: враг ромбом
+			local own = d[1] == mySide
+			local side = own and 3 or 4
+			f.BackgroundColor3 = own and UNIT_MINE or UNIT_THEIRS
+			f.Size = UDim2.fromOffset(side, side)
+			f.Rotation = own and 0 or 45
 			f.Position = UDim2.fromScale(toMap(d[2], d[3]))
 			f.Visible = true
 		end
