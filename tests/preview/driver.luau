@@ -12835,6 +12835,53 @@ if SCENARIO == "ui" then
 				localPlayer:SetAttribute("HeroLevel", level)
 				clean()
 			end
+			do -- за пушкой позвали сдать полный карман: встал — зовут туда же, а не в лагерь
+				local set, clean = campMarkers()
+				local was, level = localPlayer.Character, localPlayer:GetAttribute("HeroLevel")
+				local hero, hrp = Instance.new("Model"), Instance.new("Part")
+				hrp.Name, hrp.Parent = "HumanoidRootPart", hero
+				hrp.Position = Vector3.new(0, 3, 0)
+				localPlayer.Character = hero
+				localPlayer:SetAttribute("HeroLevel", 1)
+				local function called(id)
+					begin(0, id)
+					localPlayer:SetAttribute("Gunner", 1) -- после begin: выход в лобби его снимает
+					set(1, true)
+					set(2, true)
+					pass(1)
+					localPlayer:SetAttribute("Pocket", 40)
+					pass(40)
+					says("В кармане 40")
+					localPlayer:SetAttribute("Gunner", nil)
+					pass(1)
+					says("В кармане 40")
+				end
+				called(940)
+				pass(20)
+				says("В кармане 40")
+				pass(6) -- домой так и не пошёл
+				says("бегите к лагерю")
+				called(941)
+				local x, z = require("Tutorial").place(require("Config"), 1, "camp1")
+				hrp.Position = Vector3.new(x, 3, z)
+				pass(1)
+				if shown(banner) then
+					bad("полный карман: герой бьётся в лагере, а полоса зовёт домой")
+				end
+				hrp.Position = Vector3.new(0, 3, 0)
+				pass(1)
+				says("В кармане 40") -- пробегал мимо лагеря
+				hrp.Position = Vector3.new(x, 3, z)
+				pass(1)
+				localPlayer:SetAttribute("Pocket", 50) -- остался и добыл
+				set(1, false)
+				pass(5)
+				says("бегите к лагерю 2", "camp2")
+				localPlayer.Character = was
+				localPlayer:SetAttribute("Pocket", 0)
+				localPlayer:SetAttribute("HeroLevel", level)
+				clean()
+			end
 			begin(0, 908) -- прогресс не загрузился: копия пустая, а игрок может быть опытным
 			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "readonly" })
 			pass(60)

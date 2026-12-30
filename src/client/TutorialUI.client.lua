@@ -1403,7 +1403,23 @@ local function moreFirst()
 		return false
 	end
 	local near, inCamp = nearCamp()
-	return inCamp or near ~= nil and (tip == "more" or workedAt() ~= nil and moreFor ~= workedAt())
+	return inCamp or near ~= nil and (tip == "more" or workedAt() ~= nil and moreFor ~= workedAt()), inCamp
+end
+
+-- Полный карман: уже позвали домой — зов в лагерь его не перебивает, пока до казны можно добежать (отчёт dot 493: герой
+-- встал из-за пушки, и строка тут же сменилась). Всё-таки пошёл в лагерь и добыл там — снова сначала звери
+local heavyUntil, heavyLoot, heavyCamp = 0, 0, false
+local function heavyWaits(now)
+	local first, inCamp = moreFirst()
+	if not first then
+		heavyUntil, heavyLoot, heavyCamp = now + T.TIP_WALK_TIME, lootAt, false
+		return false
+	end
+	heavyCamp = heavyCamp or inCamp == true
+	if heavyCamp and lootAt > heavyLoot then
+		heavyUntil = 0
+	end
+	return inCamp or now >= heavyUntil
 end
 
 local tipClock = 0
@@ -1551,7 +1567,7 @@ RunService.RenderStepped:Connect(function()
 		and player:GetAttribute("Depositing") == nil and not player:GetAttribute("AtBase") then -- на базе золото уходит само
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
-		if nudge == "heavy" and moreFirst() then
+		if nudge == "heavy" and heavyWaits(now) then
 			nudge = nil
 		end
 	end
