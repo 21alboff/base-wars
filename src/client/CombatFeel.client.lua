@@ -516,7 +516,21 @@ local function strikeRadius(part, safe)
 	return part.Size.Y / 2 * (safe and 1 or part.CFrame.RightVector.Y)
 end
 
-local function outlineCircle(disc, radius, holder, color)
+-- Светлая полоска по верху красного края: кто путает красный с зелёным, видит её на любой траве, а красное по бокам
+-- для него тёмное (отчёт dot 489). Только у меток удара: у луж и безопасных кругов свои знаки.
+-- ilias её ещё не видел: чтобы убрать, поставьте DANGER_RIM = false.
+local DANGER_RIM = true
+local RIM = Color3.fromRGB(255, 238, 218)
+local function dangerRim(edge, holder)
+	if not DANGER_RIM then
+		return
+	end
+	local p = fxPart(Enum.PartType.Block, Vector3.new(0.26, edge.Size.Y, edge.Size.Z), edge.CFrame * CFrame.new(0, 0.12, 0), RIM)
+	p.Name = "DangerRim"
+	p.Parent = holder
+end
+
+local function outlineCircle(disc, radius, holder, color, rim)
 	local count = math.clamp(math.floor(radius * 1.6), 14, 36)
 	local center, up = disc.Position, disc.RightVector
 	local function edge(i)
@@ -537,6 +551,9 @@ local function outlineCircle(disc, radius, holder, color)
 		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, (to - from).Magnitude * 1.06),
 			CFrame.lookAt((from + to) / 2, to), color or DANGER)
 		p.Parent = holder
+		if rim then
+			dangerRim(p, holder)
+		end
 		parts[i] = p
 		from = to
 	end
@@ -810,6 +827,7 @@ local function outlineRect(cf, size, holder, color)
 			local at = point(k)
 			local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, (at - last).Magnitude * 1.06), CFrame.lookAt((last + at) / 2, at), color or DANGER)
 			p.Parent = holder
+			dangerRim(p, holder)
 			last = at
 		end
 	end
@@ -952,7 +970,7 @@ local function onTelegraph(t)
 				end)
 			end
 			if isCircle then
-				outlineCircle(cf, info.radius, holder, color)
+				outlineCircle(cf, info.radius, holder, color, not info.puddle)
 			else
 				outlineRect(cf, size, holder, color)
 			end
