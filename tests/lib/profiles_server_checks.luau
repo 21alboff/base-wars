@@ -304,6 +304,83 @@ do
 	end
 end
 
+-- Класс героя: выбранный игроком возвращается при следующем входе, маг по умолчанию выбором не считается (отчёт dot 497)
+do
+	local function enter(id, brought)
+		local p = join(id)
+		p:SetAttribute("HeroClass", p:GetAttribute("HeroClass") or "mage") -- как Heroes.onPlayer
+		Heroes.setClass(p, brought)
+		return p
+	end
+	local function pick(p, class) -- как ChooseClass в Heroes
+		p:SetAttribute("ClassPicked", class)
+		p:SetAttribute("HeroClass", class)
+	end
+	local function away(p)
+		leave(p)
+		advance(1)
+	end
+	local p = enter(71)
+	advance(1)
+	check(p:GetAttribute("HeroClass") == "mage" and Profiles.get(p).lastClass == nil, "новичок: маг, выбор не записан")
+	pick(p, "rogue")
+	away(p)
+	check(stored(71).lastClass == "rogue", "выбранный класс записан")
+	p = enter(71)
+	advance(1)
+	check(p:GetAttribute("HeroClass") == "rogue", "на следующий день тот же класс: " .. tostring(p:GetAttribute("HeroClass")))
+	away(p)
+	p = enter(71, "necro")
+	advance(1)
+	check(p:GetAttribute("HeroClass") == "necro" and Profiles.get(p).lastClass == "rogue", "класс из комнаты матча важнее сохранённого")
+	away(p)
+	p = enter(71, "mage")
+	advance(1)
+	check(p:GetAttribute("HeroClass") == "mage" and Profiles.get(p).lastClass == "rogue", "маг из комнаты остаётся магом")
+	pick(p, "mage")
+	away(p)
+	check(stored(71).lastClass == "mage", "мага выбрал сам: записан")
+
+	local bad = Schema.migrate(nil)
+	bad.lastClass = "order"
+	memory.data["p_72"] = { data = bad }
+	p = enter(72)
+	advance(1)
+	check(p:GetAttribute("HeroClass") == "mage", "негодный класс не ставится")
+	away(p)
+
+	-- профиль занят другим сервером: после догрузки сохранённый класс, выбранный за это время или прежний в бою
+	for id, case in pairs({ [73] = "", [74] = "picked", [75] = "arena" }) do
+		local old = Schema.migrate(nil)
+		old.lastClass = "rogue"
+		lockBy(id, old)
+		local b = enter(id)
+		local stop = false
+		task.spawn(function()
+			while not stop do
+				task.wait(30)
+				if not stop then
+					memory.data["p_" .. id].lock.t = os.time()
+				end
+			end
+		end)
+		advance(70)
+		check(Profiles.isBusy(b), "профиль занят")
+		if case == "picked" then
+			pick(b, "necro")
+		elseif case == "arena" then
+			b:SetAttribute("InTrials", true)
+		end
+		stop = true
+		memory.data["p_" .. id].lock = nil
+		advance(90)
+		local want = case == "picked" and "necro" or case == "arena" and "mage" or "rogue"
+		local kept = case == "picked" and "necro" or "rogue"
+		check(b:GetAttribute("HeroClass") == want and Profiles.get(b).lastClass == kept, "после догрузки " .. case .. ": " .. b:GetAttribute("HeroClass"))
+		away(b)
+	end
+end
+
 -- Урок пройден, пока профиль занят другим сервером: отметка попадает в настоящий профиль. А кто прошёл его
 -- раньше, тому после догрузки урок снова не предлагают
 for id, before in pairs({ [31] = false, [32] = true }) do

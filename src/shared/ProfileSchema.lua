@@ -167,6 +167,7 @@ function Schema.defaults()
 			},
 		},
 		lastRace = nil,
+		lastClass = nil, -- класс героя, который игрок выбрал сам в последний раз; пусто = ещё не выбирал
 		tutorial = { done = false, step = 0 },
 		introSeen = false, -- полная заставка начала матча уже показана (Server.MatchIntro)
 		settings = settingsDefaults(),

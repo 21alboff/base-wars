@@ -14,6 +14,19 @@ def read(p):
         return f.read()
 
 
+# Настоящие Heroes.isClass, setClass и restoreClass; сам пересчёт героя заменён записью класса
+def heroes():
+    src = read("src/server/Heroes/init.lua")
+    start = src.index("-- Есть ли такой класс")
+    end = src.index("-- Срок первой способности идёт", start)
+    return "\n".join([
+        'local Config = require("../src/shared/Config")',
+        "Heroes = {}",
+        'local function changeClass(player, class) player:SetAttribute("HeroClass", class) end',
+        src[start:end],
+    ])
+
+
 def main():
     bundle = "\n".join([
         'local Schema = require("../src/shared/ProfileSchema")',
@@ -29,8 +42,10 @@ def main():
         read("src/server/Profiles/init.lua"),
         "end)()",
         'local Races = require("../src/shared/Races")',
+        "local Heroes",
         "do",
-        "local modules = { Races = Races, Profiles = Profiles }",
+        heroes(),
+        "local modules = { Races = Races, Profiles = Profiles, Heroes = Heroes }",
         "local function require(m) return modules[m.__module] end",
         'local script = { Parent = named("Server") }',
         read("src/server/ProfileServer.server.lua"),

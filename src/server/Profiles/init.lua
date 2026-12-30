@@ -736,6 +736,15 @@ function Profiles.setLastRace(player, raceId)
 	end)
 end
 
+function Profiles.setLastClass(player, class)
+	if type(class) ~= "string" then
+		return
+	end
+	Profiles.update(player, function(data)
+		data.lastClass = class
+	end)
+end
+
 -- Сохранить сразу (после покупки). true, если записано.
 function Profiles.saveNow(player)
 	local entry = entries[player]

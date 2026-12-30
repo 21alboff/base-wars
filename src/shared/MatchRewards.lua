@@ -340,7 +340,7 @@ end
 
 MatchRewards.plural = plural
 
--- То же словами, для надписи при входе. Первой строкой — ближайшая награда за печати (отчёт dot 348). Дни и недели считаются по UTC, поэтому «сегодня» и «завтра» примерные.
+-- То же словами, для надписи при входе. Первой строкой — ближайшая награда за печати (отчёт dot 348). Дни и недели считаются по UTC, поэтому «завтра» не пишем: у игрока оно могло уже наступить (отчёт dot 497).
 function MatchRewards.goalText(data, now)
 	local g = MatchRewards.goals(data, now)
 	local text = ""
@@ -353,7 +353,7 @@ function MatchRewards.goalText(data, now)
 			or ("До награды %d %s: %s.\n"):format(lack, plural(lack, "печать", "печати", "печатей"), item.name)
 	end
 	text ..= g.firstToday and ("Сегодня: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
-		or ("Завтра: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
+		or ("+%d печатей за первый матч нового дня."):format(MatchRewards.FIRST_OF_DAY)
 	if g.weekIn then
 		text ..= ("\nНаграда недели, +%d печатей: через %d %s."):format(g.weekBonus, g.weekIn, plural(g.weekIn, "матч", "матча", "матчей"))
 	end

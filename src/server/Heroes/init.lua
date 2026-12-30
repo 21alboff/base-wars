@@ -983,9 +983,25 @@ function Heroes.isClass(class)
 	return type(class) == "string" and table.find(Config.HeroClasses.order, class) ~= nil
 end
 
--- Класс, приехавший с другого сервера (лобби — комната матча): только вне матча и только настоящий
+-- Класс, приехавший с другого сервера (лобби — комната матча): только вне матча и только настоящий.
+-- Он важнее сохранённого в профиле (метка ClassBrought).
 function Heroes.setClass(player, class)
-	if not Heroes.isClass(class) or player:GetAttribute("MatchSide") or player:GetAttribute("HeroClass") == class then
+	if not Heroes.isClass(class) or player:GetAttribute("MatchSide") then
+		return
+	end
+	player:SetAttribute("ClassBrought", true)
+	if player:GetAttribute("HeroClass") ~= class then
+		changeClass(player, class)
+	end
+end
+
+-- Класс из профиля, которым игрок играл в прошлый раз (ставит ProfileServer). Не трогает того, кто уже выбрал сам
+-- (ClassPicked), приехал с классом, сражается или переносится в комнату.
+function Heroes.restoreClass(player, class)
+	if not Heroes.isClass(class) or player:GetAttribute("HeroClass") == class
+		or player:GetAttribute("ClassPicked") or player:GetAttribute("ClassBrought")
+		or player:GetAttribute("MatchSide") or player:GetAttribute("InTrials")
+		or Heroes.classLocked and Heroes.classLocked(player) then
 		return
 	end
 	changeClass(player, class)
@@ -1017,6 +1033,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 			return
 		end
 		if class == player:GetAttribute("HeroClass") then
+			player:SetAttribute("ClassPicked", class)
 			player:SetAttribute("ClassOpen", nil) -- оставил свой класс
 			startSkillClock(player)
 			return
@@ -1027,6 +1044,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		return -- не чаще четырёх раз в секунду: смена класса пересчитывает героя целиком
 	end
 	lastClassAt[player] = now
+	player:SetAttribute("ClassPicked", class) -- выбрал сам: ProfileServer запомнит до следующего захода
 	changeClass(player, class)
 	startSkillClock(player)
 end)
