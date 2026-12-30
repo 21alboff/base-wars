@@ -8899,8 +8899,29 @@ if SCENARIO == "ui" then
 			stats.normalLosses = 2
 			profile(enough, 0)
 			chosen("easy", "два поражения подряд от Среднего, а предложен не лёгкий бот")
+			local why = find("BattleUI", "Status")
+			do -- «Поиск остановлен» с прошлого размера экрана ещё висит: четыре секунды прошли
+				local real = os
+				os = setmetatable({ clock = function()
+					return real.clock() + 10
+				end }, { __index = real })
+				profile(enough, 0)
+				stats.normalLosses = nil
+				profile(enough, 0)
+				stats.normalLosses = 2
+				profile(enough, 0)
+				os = real
+			end
+			if not shown(why) or not why.Text:find("потренируйтесь", 1, true) then
+				bad("Лёгкий вернулся, а почему, не сказано: " .. "«" .. why.Text .. "»")
+			end
+			inside(why, "почему Лёгкий")
+			apart({ { why, "почему Лёгкий" }, { diff, "сложность" }, { find("BattleUI", "SearchButton"), "«В бой»" } })
 			stats.normalLosses = nil
 			profile(enough, 0)
+			if why.Text:find("потренируйтесь", 1, true) then
+				bad("Средний вернулся, а строка про Лёгкого осталась")
+			end
 			localPlayer:SetAttribute("TutorialDone", false)
 			chosen(normal, "побед хватает, урок обойдён, а бот всё ещё лёгкий")
 			profile(0, 0, "readonly") -- настоящий профиль не загрузился: судим по уроку
