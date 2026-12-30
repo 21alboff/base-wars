@@ -200,6 +200,37 @@ for _, p in ipairs(list) do
 end
 clean("удар голема")
 
+-- 1а. Светлая полоска по краю: у меток удара есть, у лужи и безопасного круга нет (отчёт dot 489)
+do
+	local function rims()
+		local n = 0
+		for _, h in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
+			for _, p in ipairs(h:GetChildren()) do
+				n += p.Name == "DangerRim" and 1 or 0
+			end
+		end
+		return n
+	end
+	local cf = CFrame.lookAt(V(0, Geo.walkHeight(0, 0) + 0.15, 0), V(10, Geo.walkHeight(0, 0) + 0.15, 0))
+	local violet = Color3.fromRGB(120, 40, 200)
+	for _, c in ipairs({
+		{ "круг удара", true, CREEPS, function() return circle(0, 0, 9) end },
+		{ "полоса разбега", true, CREEPS, function() return part(CREEPS, "Telegraph", V(6, 0.2, 28), cf) end },
+		{ "метка лужи", false, CREEPS, function() return circle(0, 0, 4.5, violet) end },
+		{ "лужа", false, HAZARDS, function() return circle(0, 0, 4.5, violet, HAZARDS, "Hazard") end },
+		{ "безопасный круг", false, HAZARDS, function() return circle(0, 0, 3.5, Color3.fromRGB(80, 230, 110), HAZARDS, "Hazard") end },
+	}) do
+		local m = c[4]()
+		show(c[3], m)
+		step(0.2)
+		check((rims() >= 8) == c[2] and (c[2] or rims() == 0), c[1] .. ": светлых полосок " .. rims())
+		remove(m)
+		step(0.1)
+		check(rims() == 0, c[1] .. ": полоски остались")
+		clean(c[1])
+	end
+end
+
 -- 2. Замах сбит: метка исчезла, удара нет
 t = circle(0, 0, 9)
 show(CREEPS, t)
