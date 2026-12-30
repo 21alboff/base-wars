@@ -899,6 +899,32 @@ local function hideTiles(m)
 	end
 end
 
+-- Круг Стива на Арене едет за героем: сервер двигает саму метку. Обводка, искры и место будущего удара едут вместе
+-- с ней, иначе у ног остаётся ложная граница (отчёт dot 498). Пол Арены ровный, высоту заново не меряем.
+local function follow(t, info, holder)
+	task.spawn(function()
+		local last = t.Position
+		while t.Parent and holder.Parent do
+			local d = t.Position - last
+			if d.Magnitude > 0.01 then
+				last = t.Position
+				for _, p in ipairs(holder:GetChildren()) do
+					if p:IsA("BasePart") then
+						p.CFrame += d
+					end
+				end
+				for _, i in ipairs({ info, info.zone }) do
+					i.center += d
+					if i.cf then
+						i.cf += d
+					end
+				end
+			end
+			task.wait()
+		end
+	end)
+end
+
 local function onTelegraph(t)
 	if t.Name ~= "Telegraph" or not t:IsA("BasePart") then
 		return
@@ -993,6 +1019,9 @@ local function onTelegraph(t)
 			pe.SpreadAngle = Vector2.new(10, 10)
 			pe.Rate = math.floor(18 * DENSITY)
 			pe.Parent = p
+		end
+		if not onMap(center.X, center.Z) then -- в лагерях метки стоят на месте
+			follow(t, info, holder)
 		end
 		t.AncestryChanged:Connect(function()
 			if t.Parent then
