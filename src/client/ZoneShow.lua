@@ -58,7 +58,10 @@ function Zone.warn(info, alive)
 	if info.kind == "circle" then
 		local pal = info.puddle and VOID or FIRE
 		local r = info.radius
-		Fx.swirl({ cf = discFrame(info), r = r, color = pal.main, life = LONG, open = 0.45, speed = -150, alpha = r > BIG and 0.35 or 0.6, alive = alive, main = true })
+		local cf, from = discFrame(info), info.center
+		Fx.swirl({ at = function()
+			return cf + (info.center - from) -- метка может ехать за героем (Стив на Арене)
+		end, r = r, color = pal.main, life = LONG, open = 0.45, speed = -150, alpha = r > BIG and 0.35 or 0.6, alive = alive, main = true })
 		-- листья поднимаются над зоной, пока существо замахивается
 		for i = 0, 5 do
 			Fx.after(i * 0.4, function()

@@ -362,6 +362,40 @@ end
 clean("Арена")
 workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
 
+-- 7а. Круг едет за героем: обводка и светлый край едут с ним, удар рисуется на новом месте (отчёт dot 498)
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 60, 1430), CameraType = Enum.CameraType.Custom }
+t = part(TRIALS, "Telegraph", V(0.2, 16, 16), CFrame.new(0, 40.15, 1400) * DISC, Enum.PartType.Cylinder)
+show(TRIALS, t)
+step(0.3)
+for _ = 1, 6 do
+	t.CFrame += V(2, 0, 1.5)
+	step(0.1)
+end
+do
+	local n, off = 0, 0
+	for _, h in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
+		for _, p in ipairs(h.Name == "Danger" and h:GetChildren() or {}) do
+			if p.Transparency < 1 then
+				n += 1
+				local d = p.Position - t.Position
+				off = math.max(off, math.abs(math.sqrt(d.X * d.X + d.Z * d.Z) - 8))
+			end
+		end
+	end
+	check(n >= 28 and off < 0.5, string.format("край отстал от круга на %.2f, частей %d", off, n))
+end
+at = t.Position
+remove(t)
+slam(at)
+step(0.3)
+list = spikes(true)
+check(#list > 0, "у сдвинутого круга нет удара")
+for _, p in ipairs(list) do
+	check((V(p.X, 0, p.Z) - V(at.X, 0, at.Z)).Magnitude <= 8 + 2, "удар нарисован не там, где круг")
+end
+clean("едущий круг")
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
+
 -- 8. Размах и рёв
 t = part(CREEPS, "Telegraph", V(20, 0.2, 11.5), lane)
 show(CREEPS, t)
