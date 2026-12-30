@@ -202,10 +202,7 @@ function BotMatch.play(opts)
 			if D and D.afterEnemy and armies[3 - side].level < 2 and (m.turn or 1) < D.afterEnemy then
 				wait = true -- и ждёт первого бойца соперника (как на сервере)
 			end
-			if D and D.maxLead and st.level >= armies[3 - side].level + D.maxLead then
-				wait = true -- не уходит вперёд больше чем на maxLead уровней (как на сервере)
-			end
-			while not wait and not (D and D.maxLead and st.level >= armies[3 - side].level + D.maxLead) and Army.tryOpenChoice(st, 0) do
+			while not wait and not Army.tooFarAhead(D, st, armies[3 - side]) and Army.tryOpenChoice(st, 0) do
 				local lv = st.choice.level
 				local pick = 1
 				if bots[side] then
