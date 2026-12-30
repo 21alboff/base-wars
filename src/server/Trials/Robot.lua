@@ -77,12 +77,13 @@ local function start(m, now, dir, dist, move, tools)
 	local ground = CFrame.lookAt(floor, floor + dir)
 	m.strikeAt = ground
 	if move == "saw" then
-		sector(m, ground, R.SAW_R, R.SAW_MID - R.SAW_HALF, R.SAW_MID + R.SAW_HALF)
+		-- метки шире самого приёма на TOUCH: красное кончается там же, где удар
+		sector(m, ground, R.SAW_R + R.TOUCH, R.SAW_MID - R.SAW_HALF, R.SAW_MID + R.SAW_HALF)
 	elseif move == "steam" then
-		sector(m, ground, R.JET_R, R.JET_TO - R.JET_HALF, R.JET_FROM + R.JET_HALF)
+		sector(m, ground, R.JET_R + R.TOUCH, R.JET_TO - R.JET_HALF, R.JET_FROM + R.JET_HALF)
 	elseif move == "hammer" then
 		m.slamAt = ground * Vector3.new(R.HIT_X, 0, R.HIT_Z)
-		disc(marks(m), m.slamAt, R.HIT_R)
+		disc(marks(m), m.slamAt, R.HIT_R + R.TOUCH)
 	else
 		local holder = marks(m)
 		m.spots = {}

@@ -98,20 +98,22 @@ local function iconButton(name, icon, x, kind, head, text)
 	}, panel)
 	Glass.button(b, kind)
 	Theme.picture(b, "Icon", icon, 32, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
-	HintTip.attach(b, function()
+	local tip = HintTip.attach(b, function() -- пальцем — по удержанию: иначе ребёнок узнаёт, что это выход, когда уже вышел (отчёт dot 501)
 		return head, text
-	end, { mouse = true })
-	return b
+	end, { hold = true })
+	return b, tip
 end
-local exitButton = iconButton("Exit", "exit", -54, "plain", "Выйти с Арены", "Вернуться в лобби.")
+local exitButton, exitTip = iconButton("Exit", "exit", -54, "plain", "Выйти с Арены", "Вернуться в лобби.")
 exitButton.Activated:Connect(function()
-	RequestEvent:FireServer("leave")
+	if not exitTip.held() then
+		RequestEvent:FireServer("leave")
+	end
 end)
 
 -- Оружейная: какой вид держать в руке. Окно в ArmouryUI, открывает его и стойка на месте бойца
-local armouryButton = iconButton("Armoury", "item_twinBlades", -104, "plain", "Оружейная", "Выбрать, какое оружие держать в руке.")
+local armouryButton, armouryTip = iconButton("Armoury", "item_twinBlades", -104, "plain", "Оружейная", "Выбрать, какое оружие держать в руке.")
 armouryButton.Activated:Connect(function()
-	local window = player.PlayerGui:FindFirstChild("ArmouryUI")
+	local window = not armouryTip.held() and player.PlayerGui:FindFirstChild("ArmouryUI")
 	if window then
 		window.Enabled = not window.Enabled
 	end

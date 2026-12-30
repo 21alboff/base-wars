@@ -101,6 +101,12 @@ local function toWall(m, dir) -- сколько стадов от паладин
 	return math.sqrt(math.max(0, along * along + r * r - o:Dot(o))) - along
 end
 
+-- Полоса броска кончается там же, где удар: молот достаёт на HEAD дальше точки разворота. Начинается в двух стадах, за стену не лезет
+local function lane(m)
+	local far = math.min(m.reach + R.HEAD, math.max(toWall(m, m.strikeAt.LookVector) + 1, 14))
+	return Vector3.new((R.THROW_HALF + R.TOUCH) * 2, 0.2, far - 2), m.strikeAt * CFrame.new(0, 0, -(far + 2) / 2)
+end
+
 local function strike(m, heroes, damage, inside, api, tools, from)
 	local landed = {}
 	for _, h in ipairs(heroes) do
@@ -137,7 +143,7 @@ local function start(m, now, dir, hero, move, heroes, tools)
 		fan(marks(m, tools), m.strikeAt)
 	elseif move == "throw" then
 		m.reach = R.REACH
-		mark(marks(m, tools), Vector3.new((R.THROW_HALF + R.TOUCH) * 2, 0.2, m.reach), m.strikeAt * CFrame.new(0, 0, -m.reach / 2 - 2))
+		mark(marks(m, tools), lane(m))
 	elseif move == "eclipse" then
 		local c, list, text = m.center or m.root.Position, {}, {}
 		for i, h in ipairs(heroes) do
@@ -205,8 +211,7 @@ function step.throw(m, t, dt, passed, heroes, hero, api, tools)
 		m.reach = math.clamp(toWall(m, m.strikeAt.LookVector), 14, R.REACH)
 		tools.show(m, "ThrowReach", m.reach)
 		for _, p in ipairs(m.telegraph and m.telegraph:GetChildren() or {}) do
-			p.Size = Vector3.new(p.Size.X, p.Size.Y, m.reach)
-			p.CFrame = m.strikeAt * CFrame.new(0, 0, -m.reach / 2 - 2)
+			p.Size, p.CFrame = lane(m)
 		end
 		flash(m)
 	end
