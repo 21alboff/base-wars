@@ -33,6 +33,7 @@ local COLORS = {
 }
 
 local LEADER_PICKS = "Сложность выбирает лидер группы."
+local EASED_OFF = "Лёгкий: потренируйтесь ещё. Сложность можно выбрать."
 local SEARCH_W = 400 -- ширина полосы поиска на телефоне
 
 local function make(className, props, parent)
@@ -426,9 +427,12 @@ function ModeSelect:refresh(lobby, info)
 			end
 		end
 	elseif open then
-		line = ""
+		-- Лёгкий вернулся после поражений от Среднего: говорим почему, пока игрок не выбрал сам (отчёт dot 495)
+		local easedOff = info.tooHard and not self.picked and not self.inherited and self.difficulty == "easy"
+		line = mode.vsBots and easedOff and EASED_OFF or ""
 		if mode.humans > 1 then
 			line = waitingElsewhere(Modes, lobby, zone)
+				or (mode.vsBots and easedOff and EASED_OFF)
 				or (mode.vsBots and "Напарника подберём сами или позовите друга." or "Против случайных игроков или позовите друзей.")
 		end
 		local waiting = lobby.waiting and lobby.waiting[zone] or 0
