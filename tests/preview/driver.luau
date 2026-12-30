@@ -3776,7 +3776,10 @@ if SCENARIO == "lobby" then
 		check("орудия названы с волной, в которой вышли (" .. tostring(level) .. ", " .. tostring(fielded) .. ")", level ~= nil and fielded == level + 1)
 	end)
 	at(150, function()
-		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
+		-- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода. Лёгкий сам отставшего не обгоняет (noLeadBehind,
+		-- проверено в tests/army.luau), поэтому до начала 2 хода правило выключено
+		require("Config").Bot.levels.easy.noLeadBehind = false
+		require("BotHero").brain(2).hooks.deposit(40)
 	end)
 	at(201, function()
 		-- золота впервые хватило на уровень: одна подсказка, а не на каждую монету
@@ -3799,6 +3802,7 @@ if SCENARIO == "lobby" then
 		A:SetAttribute("Pocket", pocket)
 	end)
 	at(200, function()
+		require("Config").Bot.levels.easy.noLeadBehind = true
 		local s = last("State", A)
 		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
 			s.army.level, s.enemyArmyLevel, tostring(s.message)),
