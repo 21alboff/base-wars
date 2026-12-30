@@ -6286,6 +6286,33 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end)
 			State.OnClientEvent:__fire({ inside = true, weapon = 3, look = 0, weaponXp = 1234567, weaponNeed = 3000000 })
 			check("круг оружия пишет урон: " .. box.Need.Text, box.Need.Text == "1 234 567 / 3 000 000" and box.WeaponLevel.Number.Text == "3")
+			do -- палец держит кнопку: описание вместо нажатия, выход из Арены тоже не срабатывает
+				local delay, wait = task.delay, nil
+				local left = false
+				rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", function(_, what)
+					left = left or what == "leave"
+				end)
+				for _, b in ipairs({ box.Armoury, box.Exit }) do
+					task.delay = function(t, f, ...)
+						wait = wait or f
+					end
+					b.AbsolutePosition, b.AbsoluteSize = Vector2.new(100, 20), Vector2.new(46, 46) -- заглушка место на экране не считает
+					b.InputBegan:__fire({ UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin, Position = Vector3.zero })
+					task.delay = delay
+					wait()
+					wait = nil
+					local tip = pg:FindFirstChild("HintTip")
+					local told = tip and tip.Tip.Visible and tip.Tip.Title.Text
+					b.Activated:__fire()
+					check("удержание кнопки показывает описание: " .. tostring(told), told == (b == box.Exit and "Выйти с Арены" or "Оружейная") and not arms.Enabled and not left)
+				end
+				require("HintTip").hide()
+				box.Exit.Activated:__fire()
+				check("обычное касание выводит с Арены", left)
+				rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", function(_, what, n)
+					asked = what == "look" and n or asked
+				end)
+			end
 			box.Armoury.Activated:__fire()
 			check("оружейная открывается кнопкой", arms.Enabled)
 			arms.Window.Weapon_4.Activated:__fire()

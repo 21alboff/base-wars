@@ -68,10 +68,13 @@ end
 local SLICES = 10
 local function fan(holder, at)
 	local half = math.rad(R.BEAM_FROM - R.BEAM_TO) / SLICES / 2
+	local far = R.BEAM_R + R.TOUCH + 0.15 -- красное кончается там же, где удар; 0,15 — край из прямых кусков внутри дуги
 	for i = 1, SLICES do
-		slice(holder, at * CFrame.Angles(0, -math.rad(R.BEAM_TO) - (2 * i - 1) * half, 0), R.BEAM_R, half)
+		slice(holder, at * CFrame.Angles(0, -math.rad(R.BEAM_TO) - (2 * i - 1) * half, 0), far, half)
 	end
-	mark(holder, Vector3.new(R.BEAM_W, 0.24, R.BEAM_R), at * CFrame.Angles(0, -math.rad(R.BEAM_FROM), 0) * CFrame.new(0, 0.05, -R.BEAM_R / 2)).Transparency = 0.25
+	local wide = R.BEAM_W + R.TOUCH * 0.6
+	mark(holder, Vector3.new(wide, 0.24, far), at * CFrame.Angles(0, -math.rad(R.BEAM_FROM), 0) * CFrame.new(0, 0.05, -far / 2)).Transparency = 0.25
+	mark(holder, Vector3.new(wide, 0.2, far), at * CFrame.Angles(0, -math.rad(R.BEAM_TO), 0) * CFrame.new(0, 0.03, -far / 2)).Transparency = 0.82 -- на краю луч шире своей середины
 end
 
 -- Разрывы кольца: видны с начала замаха и пока кольцо не пройдёт. Начинаются за кругом топота: внутри него бьёт и в разрыве.

@@ -45,12 +45,14 @@ local function disc(parent, at, radius)
 	return p
 end
 
--- Клин струи: две половины от ног факира вперёд
+-- Клин струи: две половины от ног факира вперёд, раздвинутые на TOUCH, между ними полоса. Красное кончается там же, где удар
 local function wedge(parent, at)
 	local half = math.rad(R.STREAM_HALF)
-	local long, wide = R.STREAM_R, R.STREAM_R * math.tan(half)
+	local long, side = R.STREAM_R + R.TOUCH, R.TOUCH / math.cos(half)
+	local wide = long * math.tan(half)
+	mark(parent, Vector3.new(side * 2, 0.2, long), at * CFrame.new(0, 0, -long / 2))
 	for _, s in ipairs({ -1, 1 }) do
-		mark(parent, Vector3.new(0.2, long, wide), at * CFrame.fromMatrix(Vector3.new(s * wide / 2, 0, -long / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0)), "WedgePart")
+		mark(parent, Vector3.new(0.2, long, wide), at * CFrame.fromMatrix(Vector3.new(s * (side + wide / 2), 0, -long / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0)), "WedgePart")
 	end
 end
 
