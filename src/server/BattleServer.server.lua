@@ -829,6 +829,11 @@ local function processArmy(m)
 		local function ahead()
 			return Army.tooFarAhead(def, st, m.armies[3 - side])
 		end
+		-- люди вышли при открытом выборе: бот на их месте этот уровень тоже ждёт. Золото за него ещё в казне
+		if st.choice and def and not m.players[side] and ahead() then
+			st.choice = nil
+			changed = true
+		end
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
 			if not wait and not ahead() and Army.tryOpenChoice(st, now) then
 				changed = true
@@ -1234,7 +1239,8 @@ local function playMatch(m)
 					if gold > 0 then
 						Heroes.addPocket(p, gold)
 					end
-					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — отнесите на базу", xp, gold))
+					-- куда идти, говорит полоса советов: она может звать в лагерь по пути (отчёт dot 494)
+					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман", xp, gold))
 				end
 			end
 			BotHero.addXp(taker, xp)
