@@ -1186,24 +1186,28 @@ for i, id in ipairs(HC.order) do
 		TextColor3 = rgb(c.color),
 		Text = c.name,
 	}, card)
-	local w = c.weapon
-	local lines = {
-		c.stat .. ": " .. c.bonus,
-		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", до " .. w.reach .. " стадов, по " .. w.targets .. " врагам, третий удар по " .. w.finisherTargets) or ("Оружие: " .. c.blade .. ", бьёт вблизи"),
-		"",
-	}
-	for _, slot in ipairs(SLOTS) do
-		local s = c[slot]
-		local names = {}
-		for _, v in ipairs({ "A", "B", "C" }) do
-			if s and s[v] then
-				table.insert(names, s[v].name)
+	-- собирается заново при каждой раскладке: способ ввода может смениться (клавиатура у планшета, сенсорный ноутбук)
+	classBodies[i] = function()
+		local w = c.weapon
+		local lines = {
+			c.stat .. ": " .. c.bonus,
+			w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", до " .. w.reach .. " стадов, по " .. w.targets .. " врагам, третий удар по " .. w.finisherTargets) or ("Оружие: " .. c.blade .. ", бьёт вблизи"),
+			"",
+		}
+		for _, slot in ipairs(SLOTS) do
+			local s = c[slot]
+			local names = {}
+			for _, v in ipairs({ "A", "B", "C" }) do
+				if s and s[v] then
+					table.insert(names, s[v].name)
+				end
+			end
+			local slotName = slot == "R" and "Ультимейт" or HC.keys[slot] and (isTouch() and (slot == "Q" and "Первая способность" or "Вторая способность") or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
+			if s then
+				table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
 			end
 		end
-		local slotName = slot == "R" and "Ультимейт" or HC.keys[slot] and (isTouch() and (slot == "Q" and "Первая способность" or "Вторая способность") or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
-		if s then
-			table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
-		end
+		return table.concat(lines, "\n")
 	end
 	classCardFrames[i] = card
 	classCardTexts[i] = make("TextLabel", {
@@ -1216,7 +1220,7 @@ for i, id in ipairs(HC.order) do
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextColor3 = Color3.fromRGB(225, 225, 235),
-		Text = table.concat(lines, "\n"),
+		Text = classBodies[i](),
 	}, card)
 	card.Activated:Connect(function()
 		ClassEvent:FireServer(id)
@@ -1270,8 +1274,8 @@ UiFit.onResize(classGui, function()
 		card.Position = UDim2.fromOffset(10 + (i - 1) * (cw + 10), 2)
 		local body = classCardTexts[i]
 		body.TextSize = small and 14 or 13
-		classBodies[i] = classBodies[i] or body.Text
-		body.Text = small and (string.gsub(classBodies[i], "\n\n", "\n")) or classBodies[i] -- на низком экране без пустой строки
+		local text = classBodies[i]()
+		body.Text = small and (string.gsub(text, "\n\n", "\n")) or text -- на низком экране без пустой строки
 	end
 end)
 UiFit.fit(classFrame)
