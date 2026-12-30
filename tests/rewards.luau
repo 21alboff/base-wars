@@ -208,7 +208,7 @@ do
 			d.rewards.track[item.id] = true
 		end
 	end
-	check(MatchRewards.goalText(d, sunday) == "Завтра: +30 печатей за первый матч.", MatchRewards.goalText(d, sunday))
+	check(MatchRewards.goalText(d, sunday) == "+30 печатей за первый матч нового дня.", MatchRewards.goalText(d, sunday))
 	g = MatchRewards.goals(d, MONDAY + 7 * DAY)
 	check(g.firstToday and g.weekIn == 3, "новая неделя начинается заново")
 	d = Schema.migrate(nil)

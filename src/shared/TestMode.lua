@@ -45,7 +45,7 @@ function TestMode.copy(real, fresh, now)
 	if fresh then
 		data = Schema.defaults()
 		-- то, что к проверке базы и прокачки не относится, остаётся как у игрока
-		for _, key in ipairs({ "settings", "tutorial", "meta", "lastRace" }) do
+		for _, key in ipairs({ "settings", "tutorial", "meta", "lastRace", "lastClass" }) do
 			data[key] = Schema.deepCopy(real[key])
 		end
 	else

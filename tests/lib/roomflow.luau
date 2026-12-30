@@ -384,6 +384,7 @@ SCENARIOS["время на первую способность идёт с её 
 	fire(game:GetService("ReplicatedStorage"):FindFirstChild("ChooseClass", true).OnServerEvent, a, other)
 	advance(0.5)
 	check("класс выбран, способность ещё нет", a:GetAttribute("ClassOpen") == nil and a:GetAttribute("Skill_Q") == nil)
+	check("выбор запомнится в профиле, а невыбранный нет", a:GetAttribute("ClassPicked") == other and b:GetAttribute("ClassPicked") == nil)
 	check("бой начался в свой срок", until_(function() return workspace:GetAttribute("ClassPickUntil") == nil end, 20) and clock - started <= HC.pickTime + 1)
 	advance(1)
 	check("за игрока ещё не выбрали", a:GetAttribute("Skill_Q") == nil)
@@ -781,6 +782,7 @@ SCENARIOS["полный матч и возврат без записи"] = funct
 	local a = enter(1, { data = data })
 	check("матч с ботом начался", until_(playing, 20))
 	check("класс и раса из билета", a:GetAttribute("HeroClass") == CLASS and a:GetAttribute("Race") == "Kingdom")
+	check("класс из билета важнее сохранённого", a:GetAttribute("ClassBrought") == true and a:GetAttribute("ClassPicked") == nil)
 	check("матч доигран", finishMatch())
 	check("итог записан один раз", #Profiles.matches == 1)
 	save.ok = false

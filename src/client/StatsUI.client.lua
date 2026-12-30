@@ -141,6 +141,7 @@ local botDivider = make("Frame", { Size = UDim2.fromOffset(LEFT_W - 16, 1), Back
 for i = 1, BOT_ROWS do
 	botRows[i] = tableRow(0, {}, Color3.new(1, 1, 1))
 end
+local leftRow = tableRow(0, { "Не доиграно" }, MUTED) -- сколько раз вышел до конца матча
 
 local function fillRow(labels, line, y0)
 	local cells = {
@@ -255,6 +256,16 @@ local function refresh()
 		else
 			hideRow(botRows[i])
 		end
+	end
+	if v.left > 0 then
+		for i, l in ipairs(leftRow) do
+			l.Position = UDim2.fromOffset(COLS[i].x, yy)
+			l.Visible = true
+		end
+		leftRow[2].Text = tostring(v.left)
+		yy += ROW
+	else
+		hideRow(leftRow)
 	end
 	local leftH = yy + 4
 

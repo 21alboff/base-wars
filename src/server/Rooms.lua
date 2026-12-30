@@ -93,7 +93,7 @@ end
 
 -- Вернуть игроков в лобби (на любой публичный сервер игры). parties — группы друзей (списки userId):
 -- в лобби их соберут заново. Все переданные игроки попадают на один сервер.
--- classes — классы героев { [строка userId] = класс }: в профиле их нет, в лобби класс остаётся прежним.
+-- classes — классы героев { [строка userId] = класс }: в лобби класс остаётся прежним (он важнее сохранённого в профиле).
 function Rooms.backToLobby(players, parties, attempt, classes)
 	local options = Instance.new("TeleportOptions")
 	options:SetTeleportData({ backFromMatch = true, parties = parties, room = game.PrivateServerId, attempt = attempt, classes = classes })

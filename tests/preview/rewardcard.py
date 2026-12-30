@@ -97,6 +97,7 @@ if STATS_CASE and not STATS_EMPTY then
 		end
 		PlayerStatsReal.record(fakeProfile, g[1], g[2])
 	end
+	fakeProfile.stats.left = 3
 end
 local psModule = new("ModuleScript", "PlayerStats")
 psModule.Parent = sharedFolder
