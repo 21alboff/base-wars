@@ -1392,7 +1392,9 @@ local function novice()
 	local profile = ProfileClient.profile
 	-- "readonly": настоящий прогресс не загрузился, нули в копии ничего не значат (отчёт dot 467)
 	return profile ~= nil and ProfileClient.status ~= "readonly" and T.novice(PlayerStats.realWins(profile),
-		PlayerStats.realMatches(profile), Config.Bot.easyUntilWins, PlayerStats.normalTooHard(profile, Config.Bot))
+		PlayerStats.realMatches(profile), Config.Bot.easyUntilWins, PlayerStats.normalTooHard(profile, Config.Bot),
+		-- botLevel — название сложности; с живым соперником его нет
+		state ~= nil and state.botLevel == Config.Bot.levels.normal.name and PlayerStats.botWins(profile, "normal") == 0)
 end
 
 -- Новичок бьётся в лагере или ему пора в следующий: напоминание про полный карман подождёт, пока он не пропустит совет

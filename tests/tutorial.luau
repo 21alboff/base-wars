@@ -312,10 +312,15 @@ do
 	check(T.novice(0, T.TIP_MATCHES + 20, enough), "ни одной победы — советы остаются")
 	check(T.novice(enough + 1, T.TIP_MATCHES + 5, enough, true) and not T.novice(enough, T.TIP_MATCHES, enough, false), "Средний побеждает подряд — советы вернулись")
 	check(T.novice(T.TIP_VETERAN - 1, 60, enough, true) and not T.novice(T.TIP_VETERAN, 60, enough, true), "опытному советы не возвращаем")
+	check(T.novice(enough, 60, enough, false, true) and T.novice(T.TIP_VETERAN - 1, 60, enough, false, true)
+		and not T.novice(T.TIP_VETERAN, 60, enough, false, true), "первые бои со Средним — с советами")
+	check(not T.novice(nil, nil, enough, true, true), "профиль не пришёл — советов нет и со Средним")
 	check(not T.novice(nil, nil, enough), "профиль не пришёл — советов нет")
 	local PlayerStats = require("../src/shared/PlayerStats")
 	local data = { stats = { matches = 5, byMode = { tutorial = { matches = 2, wins = 1 }, bot = { matches = 3, wins = 1 } } } }
 	check(PlayerStats.realMatches(data) == 3 and PlayerStats.realWins(data) == 1 and PlayerStats.realMatches({}) == 0, "урок в счёт не идёт")
+	check(PlayerStats.botWins({ stats = { byBot = { normal = { wins = 2 } } } }, "normal") == 2 and PlayerStats.botWins(data, "normal") == 0
+		and PlayerStats.botWins(nil, "normal") == 0, "победы над Средним")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, lootIdle = 90 }), {}) == "small", "мало золота — всё равно сдать")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, gave = 3 }), {}) == nil, "уже сдавал — про взнос молчим")
 	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, horn = true }), {}) == "horn", "Рог важнее")

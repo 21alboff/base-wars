@@ -12624,6 +12624,24 @@ if SCENARIO == "ui" then
 				end
 				localPlayer:SetAttribute("HornOpen", nil)
 			end
+			do -- советы новичка кончились, но Среднего ещё не победил: в бою с ним они идут, в остальных боях нет
+				local byBot = fakeProfile.stats.byBot
+				for i, c in ipairs({ { "Средний", 0, true }, { "Средний", 1 }, { "Сложный", 0 }, { "Лёгкий", 0 }, { nil, 0 } }) do
+					local level, won, want = c[1], c[2], c[3]
+					fakeProfile.stats.byBot = { normal = { matches = 1, wins = won } }
+					begin(20, 930 + i, 5)
+					State:__fire({ phase = "battle", matchId = 930 + i, vsBot = level ~= nil, botLevel = level, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30,
+						wave = 1, waves = 4, myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+						myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+					pass(47)
+					if want then
+						says("зверей в лесу", "camp1")
+					elseif shown(banner) then
+						bad("бой «" .. tostring(level) .. "», побед над Средним " .. won .. ": лишний совет «" .. banner.Text .. "»")
+					end
+				end
+				fakeProfile.stats.byBot = byBot
+			end
 			-- большая карта и обычное напоминание про карман не тратят совет: он приходит после них, один раз за матч
 			local map = localPlayer.PlayerGui:FindFirstChild("BattleMapBig")
 			begin(0, 901)

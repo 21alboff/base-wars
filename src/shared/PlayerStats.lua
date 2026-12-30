@@ -229,6 +229,13 @@ function PlayerStats.normalTooHard(data, bot)
 	return (tonumber(s.normalLosses) or 0) >= bot.easyAfterLosses
 end
 
+-- Побед над ботом этой сложности
+function PlayerStats.botWins(data, difficulty)
+	local s = type(data) == "table" and type(data.stats) == "table" and data.stats or {}
+	local l = type(s.byBot) == "table" and s.byBot[difficulty]
+	return type(l) == "table" and tonumber(l.wins) or 0
+end
+
 -- Предлагать ли сначала Лёгкого бота: побед ещё мало или Средний побеждает раз за разом (отчёты dot 442, 463).
 -- bot — Config.Bot
 function PlayerStats.wantsEasy(data, bot)
