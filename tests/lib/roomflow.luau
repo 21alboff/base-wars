@@ -1044,6 +1044,37 @@ SCENARIOS["соперники вышли: против новичка Лёгки
 	check("напарник новичка остаётся обычным", level(1, 2) == Config.Bot.default)
 end
 
+-- Отчёт dot 494: выбор уровня, открытый вышедшим, Лёгкий забирал сразу, хотя должен ждать отставшего новичка
+SCENARIOS["соперник вышел при открытом выборе: Лёгкий ждёт"] = function()
+	startServer("room")
+	local wins = { 0, 50 }
+	Profiles.get = function(p)
+		return { introSeen = true, stats = { byMode = { duel = { wins = wins[p.UserId] } } } }
+	end
+	Profiles.update = function(p, fn)
+		return fn(Profiles.get(p))
+	end
+	local data = ticket("duel", { { 1 }, { 2 } })
+	enter(1, { data = data })
+	local b = enter(2, { data = data })
+	check("бой идёт", until_(function() return playing() and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	local start, st, mine = BotHero.start, nil, nil
+	BotHero.start = function(m, ...)
+		st, mine = m.armies[2], m.armies[1]
+		st.treasury, st.totalIncome = 60, 60
+		st.choice = { level = 2, deadline = os.clock() + 100, votes = {} }
+		return start(m, ...)
+	end
+	leave(b)
+	advance(2)
+	BotHero.start = start
+	check("за вышедшего Лёгкий", BotHero.has(2, 1) and BotHero.brain(2, 1).difficulty == "easy")
+	check("открытый выбор закончился", until_(function() return st.choice == nil end, 60)) -- казну считают с начала боя
+	check("уровень не взят, золото в казне", st.level == 1 and st.treasury >= 60)
+	mine.totalIncome = 500
+	check("новичок догнал по золоту: бот берёт уровень", until_(function() return st.level == 2 end, 5))
+end
+
 SCENARIOS["соперник вышел: против опытного Средний"] = function()
 	startServer("room")
 	Profiles.get = function()
