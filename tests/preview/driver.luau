@@ -13732,7 +13732,24 @@ if SCENARIO == "ui" then
 	if not UiFitMode.isTouch() then
 		table.insert(problems, "телефон: движение «мыши» от эмулятора переключило на компьютер")
 	end
+	-- карточки классов: «Клавиша Q» или «Первая способность» — по тому, чем играют сейчас, а не при запуске
+	local function classCards(word)
+		local n = 0
+		for _, d in ipairs(find("ClassPicker", "ClassWindow"):GetDescendants()) do
+			if d:IsA("TextLabel") and string.find(d.Text, word, 1, true) then
+				n += 1
+			end
+		end
+		return n
+	end
+	local cards = classCards("Первая способность")
+	if cards == 0 or classCards("Клавиша") > 0 then
+		table.insert(problems, "карточки классов на телефоне называют клавиши")
+	end
 	UIS.LastInputTypeChanged:__fire(Enum.UserInputType.Keyboard)
+	if classCards("Клавиша Q") ~= cards or classCards("Первая способность") > 0 then
+		table.insert(problems, "карточки классов не перешли на клавиши вслед за вводом")
+	end
 	if UiFitMode.isTouch() or skillsLikePhone() then
 		table.insert(problems, "нажали клавишу: раскладка не переключилась на компьютерную")
 	end
@@ -13742,6 +13759,9 @@ if SCENARIO == "ui" then
 	UIS.LastInputTypeChanged:__fire(Enum.UserInputType.Touch)
 	if not UiFitMode.isTouch() or not skillsLikePhone() then
 		table.insert(problems, "коснулись пальцем: раскладка не вернулась к телефонной")
+	end
+	if classCards("Первая способность") ~= cards or classCards("Клавиша") > 0 then
+		table.insert(problems, "карточки классов не вернулись к способностям после касания")
 	end
 	if find("SkillsUI", "Slot_Q"):FindFirstChildOfClass("TextLabel").Text ~= "" then
 		table.insert(problems, "телефон: на кнопке умения осталась клавиша")
