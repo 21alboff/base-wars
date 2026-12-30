@@ -3182,6 +3182,7 @@ if SCENARIO == "lobby" then
 			check("кабан для проверки рывка найден", boar ~= nil)
 			local wasHero, wasBoar, wasHome, wasCenter = root.CFrame, boar.root.CFrame, boar.home, boar.camp.center
 			-- (dx, dz) рывок из точки (x, z) к герою в 11 стадах; возвращает: был ли рывок, путь, насколько ушёл под землю, задел ли героя
+			local bare -- удар ещё считается, а полосы на земле уже нет
 			local function dash(x, z, dx, dz, aside) -- aside: на столько герой сошёл вбок после замаха
 				local t = clock
 				local lift = 3
@@ -3195,9 +3196,11 @@ if SCENARIO == "lobby" then
 				hum.Health = hum.MaxHealth
 				local list = { { player = A, root = root, character = body } }
 				local under, dashed = 0, false
+				bare = false
 				for _ = 1, 60 do
 					t += 0.1
 					CreepsM.think(boar, t, list)
+					bare = bare or boar.dashUntil ~= nil and not (boar.lane and boar.lane.Parent)
 					if aside and boar.windupUntil then
 						root.CFrame = CFrame.new(hx + aside, root.Position.Y, hz)
 					end
@@ -3240,6 +3243,7 @@ if SCENARIO == "lobby" then
 				clock -= 2
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
+				check("полоса кабана лагеря лежит, пока удар считается, и уходит вместе с ним", not bare and boar.lane == nil)
 				local thrown = nil -- отброс героя: по ходу разбега (здесь +Z), а не навстречу кабану
 				for n = #__FIRED, fired + 1, -1 do
 					local f = __FIRED[n]

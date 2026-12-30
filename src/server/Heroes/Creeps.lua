@@ -1193,7 +1193,8 @@ local function finishAttack(c, now, list)
 	local spec = c.spec
 	local pos = c.root.Position
 	local special = c.special
-	-- Полоса разбега видна, пока кабан бежит: удар идёт по ней до самого конца (отчёт dot 121). Имя другое,
+	-- Полоса разбега видна, пока удар ещё считается: на DASH_SEEN дольше самого бега (отчёты dot 121 и 499), убирает
+	-- её конец разбега в think, срок в Debris — на случай, если кабан до него не дожил. Имя другое,
 	-- чтобы клиентские эффекты не приняли её за новую метку замаха.
 	if spec.behavior == "charge" and not special and c.telegraph then
 		local lane = c.telegraph:Clone()
@@ -1201,7 +1202,8 @@ local function finishAttack(c, now, list)
 		lane.Name = "DashLane"
 		lane.Transparency = 0.7
 		lane.Parent = folder
-		Debris:AddItem(lane, math.max(0.1, c.dashRun / spec.dashSpeed))
+		c.lane = lane
+		Debris:AddItem(lane, math.max(0.1, c.dashRun / spec.dashSpeed) + Combat.DASH_SEEN + 0.2)
 	end
 	local strikePos = c.strikePos or pos -- центр метки размаха, удара о землю и рёва
 	clearTelegraph(c)
@@ -1362,6 +1364,10 @@ local function think(c, now, list)
 		end
 		if now >= c.dashUntil + Combat.DASH_SEEN then
 			c.dashUntil = nil
+			if c.lane then
+				c.lane:Destroy()
+				c.lane = nil
+			end
 			c.stunUntil = now + spec.stun
 			signal(c, "StunUntil", workspace:GetServerTimeNow() + spec.stun)
 			api.broadcastHit(nil, c.model, pos, 0, "stun")
