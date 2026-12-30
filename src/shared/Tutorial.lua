@@ -241,10 +241,11 @@ M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане
 -- Новичок ли игрок. wins и matches — победы и законченные бои вне урока, nil — профиль не пришёл.
 -- tooHard (PlayerStats.normalTooHard) — Средний побеждает раз за разом: советы возвращаются до двух побед над Лёгким
 -- или одной над кем посильнее, сколько бы боёв ни прошло (отчёты dot 473, 475)
-function M.novice(wins, matches, untilWins, tooHard)
+-- newBot — идёт бой со Средним, а побед над ним ещё нет: там советы нужнее всего (отчёт dot 490)
+function M.novice(wins, matches, untilWins, tooHard, newBot)
 	if wins == nil or matches == nil then
 		return false
-	elseif tooHard and wins < M.TIP_VETERAN then
+	elseif (tooHard or newBot) and wins < M.TIP_VETERAN then
 		return true
 	end
 	return wins < untilWins and (wins == 0 or matches < M.TIP_MATCHES)
